@@ -47,7 +47,9 @@ def test_version(monkeypatch: pytest.MonkeyPatch):
         assert __version__ in version_text
 
 
-@pytest.mark.parametrize("sub_cmd", ["run", "config", "filter", "unwrap"])
+@pytest.mark.parametrize(
+    "sub_cmd", ["run", "run-parallel", "config", "filter", "unwrap"]
+)
 def test_subcommand_help(monkeypatch: pytest.MonkeyPatch, sub_cmd: str):
     with monkeypatch.context() as m:
         m.setattr(sys, "argv", ["dolphin", sub_cmd, "--help"])

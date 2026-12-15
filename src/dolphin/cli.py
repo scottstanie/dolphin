@@ -25,6 +25,7 @@ def main() -> int:
     tyro.extras.subcommand_cli_from_dict(
         {
             "run": run_cli,
+            "run-parallel": run_parallel_cli,
             "config": ConfigCli,
             "unwrap": run_unwrap,
             "timeseries": run_timeseries,
@@ -57,3 +58,12 @@ def run_cli(
 
     cfg = DisplacementWorkflow.from_yaml(config_file)
     displacement.run(cfg, debug=debug)
+
+
+def run_parallel_cli(config_file: str, /, debug: bool = False) -> None:
+    """Run independent time segments and/or a displacement ensemble from YAML."""
+    from .workflows import parallel_displacement
+    from .workflows.config import ParallelDisplacementWorkflow
+
+    cfg = ParallelDisplacementWorkflow.from_yaml(config_file)
+    parallel_displacement.run(cfg, debug=debug)

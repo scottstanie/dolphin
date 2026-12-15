@@ -28,6 +28,7 @@ def run(
     mask_file: Path | str | None = None,
     add_overviews: bool = True,
     file_date_fmt: str = "%Y%m%d",
+    unw_nodata: float = unwrap.DEFAULT_UNW_NODATA,
 ) -> tuple[list[Path], list[Path]]:
     """Run the displacement workflow on a stack of SLCs.
 
@@ -56,6 +57,8 @@ def run(
         The strftime format used to parse acquisition dates from input
         filenames and to write the date portion of output filenames.
         Default is "%Y%m%d".
+    unw_nodata : float, optional
+        Missing phase sentinel passed to the unwrapper.
 
     Returns
     -------
@@ -93,6 +96,7 @@ def run(
         output_path=output_path,
         unwrap_options=unwrap_options,
         nlooks=nlooks,
+        unw_nodata=unw_nodata,
         temporal_coherence_filename=temporal_coherence_filename,
         similarity_filename=similarity_filename,
         mask_filename=output_mask,

@@ -8,7 +8,7 @@ import multiprocessing as mp
 import os
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +27,7 @@ from ._block_split import (
     split_frame_into_blocks,
     stitch_compressed_slcs,
 )
+from ._phase_uncertainty import get_phase_uncertainty_files
 from ._utils import _create_burst_cfg, _remove_dir_if_empty
 from .config import DisplacementWorkflow
 
@@ -175,6 +176,8 @@ class OutputPaths:
     timeseries_paths: list[Path] | None
     timeseries_residual_paths: list[Path] | None
     reference_point: ReferencePoint | None
+    phase_uncertainty_files: list[Path] = field(default_factory=list)
+    """Per-burst, per-ministack linked-phase products on their native grids."""
 
     @property
     def stitched_temp_coh_file(self) -> Path:
@@ -360,6 +363,14 @@ def run(
             shp_count_file_list.extend(shp_count_files)
             similarity_file_list.extend(similarity_files)
 
+    phase_uncertainty_files = [
+        path
+        for _, child in wrapped_phase_cfgs
+        for path in get_phase_uncertainty_files(
+            child.phase_linking._directory, child.phase_linking.uncertainty_block_grid
+        )
+    ]
+
     # When the frame was split into azimuth blocks, the per-block compressed
     # SLCs overlap in their halos and there is one file per block per date.
     # Mosaic them (like the interferograms) into a single frame-sized
@@ -420,6 +431,7 @@ def run(
             stitched_shp_count_files=stitched_paths.shp_count_files,
             stitched_similarity_files=stitched_paths.similarity_files,
             stitched_crlb_files=stitched_paths.crlb_paths,
+            phase_uncertainty_files=phase_uncertainty_files,
             stitched_closure_phase_files=stitched_paths.closure_phase_files,
             stitched_closure_phase_coh_files=stitched_paths.closure_phase_coh_files,
             stitched_multilooked_coherence_files=stitched_paths.multilooked_coherence_files,
@@ -498,6 +510,7 @@ def run(
         stitched_cor_paths=stitched_paths.interferometric_corr_paths,
         stitched_temp_coh_files=stitched_paths.temp_coh_files,
         stitched_crlb_files=stitched_paths.crlb_paths,
+        phase_uncertainty_files=phase_uncertainty_files,
         stitched_closure_phase_files=stitched_paths.closure_phase_files,
         stitched_closure_phase_coh_files=stitched_paths.closure_phase_coh_files,
         stitched_ps_file=stitched_paths.ps_file,

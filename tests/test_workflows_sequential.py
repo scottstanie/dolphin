@@ -102,3 +102,59 @@ def test_sequential_ministack_sizes(tmp_path, slc_file_list_nc, ministack_size):
         shp_alpha=None,
         shp_nslc=None,
     )
+
+
+def test_native_uncertainty_products_per_ministack(tmp_path):
+    import numpy as np
+
+    from dolphin import io
+    from dolphin.workflows._phase_uncertainty import get_phase_uncertainty_files
+
+    rng = np.random.default_rng(42)
+    shape = (54, 60)
+    z = rng.normal(size=shape) + 1j * rng.normal(size=shape)
+    files = []
+    for i in range(6):
+        f = tmp_path / f"2024010{i + 1}.tif"
+        io.write_arr(
+            arr=(z * np.exp(0.25j * rng.normal(size=shape))).astype("complex64"),
+            output_name=f,
+            nodata=0,
+            geotransform=(500000, 5, 0, 3500000, 0, -5),
+            projection=32611,
+        )
+        files.append(f)
+    v = _readers.VRTStack(files, outfile=tmp_path / "stack.vrt")
+    folder = tmp_path / "linked_phase"
+    sequential.run_wrapped_phase_sequential(
+        slc_vrt_stack=v,
+        output_folder=folder,
+        ministack_size=3,
+        half_window={"x": 3, "y": 3},
+        strides={"x": 3, "y": 2},
+        shp_method="rect",
+        use_evd=True,
+        write_crlb=False,
+        write_closure_phase=False,
+        flatten=False,
+        uncertainty_block_grid=(2, 3),
+    )
+    outputs = get_phase_uncertainty_files(folder, (2, 3))
+    assert get_phase_uncertainty_files(folder, None) == []
+    factors = [p for p in outputs if p.name.startswith("phase_factor_")]
+    assert len(factors) == 6
+    assert len([p for p in outputs if p.name.startswith("phase_rate_std")]) == 1
+    for i, p in enumerate(factors):
+        tags = io.get_raster_metadata(p)
+        assert tags["compressed_inputs"] == str(i // 3)
+        assert tags["temporal_reference"].startswith("2024-01-01")
+        assert tags["acquisition"].startswith(f"2024-01-0{i + 1}")
+        arr = io.load_gdal(p, band=None)
+        assert arr.shape == (6, 27, 20)
+        assert np.isfinite(arr[:, 12, 9]).all()
+        assert io.get_raster_units(p) == "radians"
+    with pytest.raises(ValueError, match="fresh work directory"):
+        get_phase_uncertainty_files(folder, (3, 2))
+    factors[-1].unlink()
+    with pytest.raises(ValueError, match="fresh work directory"):
+        get_phase_uncertainty_files(folder, (2, 3))

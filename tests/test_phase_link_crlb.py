@@ -186,26 +186,26 @@ def test_crlb_with_empirical_coherence(num_acq: int, neighbor_samples: int) -> N
     )
 
     # Basic sanity checks
-    assert not np.any(
-        np.isnan(std_np)
-    ), "NumPy implementation produced NaNs with empirical matrix"
-    assert not np.any(
-        np.isnan(std_jax)
-    ), "JAX implementation produced NaNs with empirical matrix"
-    assert std_np.shape == (
-        num_acq,
-    ), f"Expected shape ({num_acq},), got {std_np.shape}"
-    assert std_jax.shape == (
-        num_acq,
-    ), f"Expected shape ({num_acq},), got {std_jax.shape}"
+    assert not np.any(np.isnan(std_np)), (
+        "NumPy implementation produced NaNs with empirical matrix"
+    )
+    assert not np.any(np.isnan(std_jax)), (
+        "JAX implementation produced NaNs with empirical matrix"
+    )
+    assert std_np.shape == (num_acq,), (
+        f"Expected shape ({num_acq},), got {std_np.shape}"
+    )
+    assert std_jax.shape == (num_acq,), (
+        f"Expected shape ({num_acq},), got {std_jax.shape}"
+    )
     assert std_np[0] == 0.0, "Reference epoch should have zero std"
     assert std_jax[0] == 0.0, "Reference epoch should have zero std"
-    assert np.all(
-        std_np[1:] > 0
-    ), "All non-reference epochs should have positive std (NumPy)"
-    assert np.all(
-        std_jax[1:] > 0
-    ), "All non-reference epochs should have positive std (JAX)"
+    assert np.all(std_np[1:] > 0), (
+        "All non-reference epochs should have positive std (NumPy)"
+    )
+    assert np.all(std_jax[1:] > 0), (
+        "All non-reference epochs should have positive std (JAX)"
+    )
 
     # The empirical and theoretical should be reasonably close, but differ
     # due to sampling variation and potential positive definiteness issues
@@ -220,3 +220,87 @@ def test_crlb_with_empirical_coherence(num_acq: int, neighbor_samples: int) -> N
     assert np.all(std_theoretical[1:]) > 0
     # Allow some tolerance since empirical can vary substantially from theoretical
     assert 0.1 < np.median(std_np[1:]) / np.median(std_theoretical[1:]) < 10.0
+
+
+@pytest.mark.parametrize("use_evd", [True, False])
+@pytest.mark.parametrize("ref", [2, -1])
+def test_phase_and_crlb_share_reference(ref, use_evd):
+    from dolphin.phase_link._core import process_coherence_matrices
+
+    gamma = _get_example("ar1", 6)
+    phase = np.linspace(-0.3, 0.6, len(gamma))
+    coh = gamma * np.exp(1j * (phase[:, None] - phase[None, :]))
+    linked, _, _, sd = process_coherence_matrices(
+        jnp.asarray(coh)[None, None],
+        use_evd=use_evd,
+        reference_idx=ref,
+        num_looks=60,
+        first_real_slc_idx=2,
+    )
+    np.testing.assert_allclose(np.angle(linked[0, 0]), phase - phase[ref], atol=1e-4)
+    expected = compute_lower_bound_std(coh, 60, 0, reference_idx=ref)
+    assert sd[0, 0, ref] == 0
+    np.testing.assert_allclose(sd[0, 0], expected, rtol=1e-4)
+    actual = compute_crlb_jax(jnp.asarray(coh), 60, ref)
+    assert not np.iscomplexobj(actual)
+    np.testing.assert_allclose(actual, expected, rtol=1e-4)
+
+
+def test_crlb_reference_transform_and_screen():
+    gamma = _get_example("ar1", 5)
+    original = np.pad(compute_crlb(gamma, 20, 0), ((1, 0), (1, 0)))
+    transform = np.delete(np.eye(5) - np.eye(5)[2], 2, axis=0)
+    expected = transform @ (original + 0.04 * np.eye(5)) @ transform.T
+    np.testing.assert_allclose(compute_crlb(gamma, 20, 0.04, 2), expected)
+    np.testing.assert_allclose(
+        compute_crlb_jax(jnp.asarray(gamma), 20, 2, 0.04),
+        np.insert(np.sqrt(np.diag(expected)), 2, 0),
+        rtol=1e-5,
+    )
+    for bad in [0, -1, np.nan]:
+        with pytest.raises(ValueError, match="num_looks"):
+            compute_crlb(gamma, bad)
+
+
+def test_invalid_magnitude_model():
+    gamma = np.array([[1, 0.9, 0.9], [0.9, 1, 0.1], [0.9, 0.1, 1]])
+    with pytest.raises(np.linalg.LinAlgError):
+        compute_crlb(gamma, 10)
+    assert np.isnan(compute_crlb_jax(jnp.asarray(gamma), 10, 0)).all()
+
+
+def test_disconnected_acquisitions_are_not_identifiable():
+    # The two pairs are individually informative. The offset between
+    # them remains free, regardless of numerical jitter.
+    pairs = np.eye(4) + np.diag([0.4, 0, 0.2], 1) + np.diag([0.4, 0, 0.2], -1)
+    connected = pairs.copy()
+    connected[2, 1] = connected[1, 2] = 0.1
+    with pytest.raises(np.linalg.LinAlgError, match="identifiable"):
+        compute_crlb(pairs, 12)
+    sig = np.asarray(
+        compute_crlb_jax(jnp.asarray([pairs, connected, np.eye(4)]), 12, 0)
+    )
+    assert np.isnan(sig[[0, 2]]).all()
+    assert np.isfinite(sig[1]).all()
+    assert sig[1, 0] == 0
+    expected = compute_lower_bound_std(connected, 12, aps_variance=0)
+    np.testing.assert_allclose(sig[1], expected, rtol=1e-5)
+
+
+def test_weak_correlation_does_not_cancel_in_fisher():
+    from dolphin.phase_link._core import process_coherence_matrices
+
+    rho = 1e-5
+    gamma = jnp.asarray([[1.0, rho], [rho, 1.0]], dtype=jnp.float32)
+    sigma = compute_crlb_jax(gamma, 5, 0)
+    expected = np.sqrt((1 - rho**2) / (10 * rho**2))
+    np.testing.assert_allclose(sigma[1], expected, rtol=1e-5)
+    _, _, _, phase_sd = process_coherence_matrices(
+        gamma.astype(jnp.complex64)[None, None], use_evd=True, num_looks=5
+    )
+    np.testing.assert_allclose(phase_sd[0, 0, 1], expected, rtol=1e-5)
+    # An explicit ridge on the reduced Fisher matrix remains available.
+    ridge = compute_crlb_jax(gamma, 5, 0, fim_jitter=1e-6)
+    np.testing.assert_allclose(ridge[1], (1 / expected**2 + 1e-6) ** -0.5)
+    with pytest.raises(ValueError, match="finite"):
+        compute_crlb_jax(gamma, 5, 0, fim_jitter=-1)

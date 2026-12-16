@@ -4,14 +4,17 @@ from functools import partial
 
 import jax.numpy as jnp
 import numpy as np
-from jax import Array, jit
+from jax import Array, jit, lax
 from jax.scipy.linalg import cho_factor, cho_solve
 from numpy.linalg import inv
 from numpy.typing import ArrayLike
 
 
 def compute_crlb(
-    coherence_matrix: ArrayLike, num_looks: int, aps_variance: float = 0.01
+    coherence_matrix: ArrayLike,
+    num_looks: float,
+    aps_variance: float = 0.01,
+    reference_idx: int = 0,
 ) -> np.ndarray:
     r"""Compute the Cramer-Rao Lower Bound (CRLB) for phase linking estimation.
 
@@ -19,10 +22,11 @@ def compute_crlb(
     the Fisher information matrix, $X$, is computed as
 
     \begin{equation}
-        X = \frac{2}{L} (\Gamma \circ \Gamma^{-1} - I)
+        X = 2L (\Gamma \circ \Gamma^{-1} - I)
     \end{equation}
 
-    where $\Gamma$ is the complex coherence matrix, $L$ is the number of looks,
+    where $\Gamma$ is the real coherence magnitude matrix in the closing
+    Gaussian model, $L$ is the number of independent looks,
     and $I$ is the identity matrix.
 
     The CRLB is then computed as
@@ -32,16 +36,18 @@ def compute_crlb(
     \end{equation}
 
     where $\mathrm{\Theta}$ is a matrix of partial derivatives, which, for direct
-    phase estimation, is an identity matrix with on extra row of zeros.
+    phase estimation, is the identity with the reference column removed.
 
     If the APS variance is non-zero, the CRLB is modified as
 
     \begin{equation}
-        \mathrm{CRLB} = \mathrm{inv}(\mathrm{\Theta}^T (X + \mathrm{R}_\mathrm{APS}^{-1}) \mathrm{\Theta})
+        \mathrm{CRLB} =
+        [\Theta^T (X - X(X + R_\mathrm{APS}^{-1})^{-1}X) \Theta]^{-1}
     \end{equation}
 
-    where $\mathrm{R}_\mathrm{APS}^{-1}$ is the inverse of the APS covariance matrix,
-    $\mathrm{R}_\mathrm{APS} = \alpha I
+    where $R_\mathrm{APS} = \alpha I$. Equivalently add the covariance of
+    the atmospheric differences, $\alpha (I + \mathbf{1}\mathbf{1}^T)$,
+    to the decorrelation bound.
 
     See Equations (21) and (22) in [@Tebaldini2010MethodsPerformancesMultiPass].
 
@@ -49,65 +55,77 @@ def compute_crlb(
     ----------
     coherence_matrix : ArrayLike
         Complex coherence matrix (N x N)
-    num_looks : int
-        Number of looks used in estimation
+    num_looks : float
+        Number of independent looks.
     aps_variance : float
         Variance of the atmospheric phase screen.
-        If 0, no the portion of the fisher information matrix corresponding
-        to the APS variance is skipped, and only phase decorrelation is considered.
+        Use zero for decorrelation alone.
+    reference_idx : int
+        Acquisition to subtract, including negative indices.
 
     Returns
     -------
     np.ndarray
-        Array (shape (N,)) of standard deviations (in radians) for the estimator
-        variance lower bound at each date.
+        Covariance bound in radians squared, shape (N-1, N-1), with the
+        reference epoch omitted. A sample plug-in is a model diagnostic.
 
-    """  # noqa: E501
-    N = np.asarray(coherence_matrix).shape[0]
+    """
+    gamma = np.abs(coherence_matrix).astype(np.float64)
+    if gamma.ndim != 2 or gamma.shape[0] != gamma.shape[1]:
+        raise ValueError("Expected a square coherence matrix")
+    n = len(gamma)
+    _validate_parameters(n, reference_idx, num_looks, aps_variance)
+    if not np.isfinite(gamma).all() or not np.allclose(gamma, gamma.T):
+        raise ValueError("Expected a finite symmetric magnitude matrix")
+    keep = np.delete(np.arange(n), reference_idx)
+    # An elementwise modulus need not be a valid covariance. Do not
+    # report finite marginal bounds from an indefinite model.
+    np.linalg.cholesky(gamma)
+    product = gamma * inv(gamma)
+    # The row sums vanish. Summing the off-diagonals avoids cancellation
+    # when the correlation is small and the diagonal product is close to one.
+    np.fill_diagonal(product, 0)
+    fisher = 2 * num_looks * (product - np.diag(product.sum(axis=1)))
+    reduced = fisher[np.ix_(keep, keep)]
+    if np.linalg.matrix_rank(reduced) < n - 1:
+        raise np.linalg.LinAlgError("Phase differences are not identifiable")
+    return inv(reduced) + aps_variance * (np.eye(n - 1) + 1)
 
-    # For direct phase estimation, Theta should be (N x (N-1))
-    # This maps N-1 phase differences to N phases
-    Theta = np.zeros((N, N - 1))
-    # First row is 0 (using day 0 as reference)
-    Theta[1:, :] = np.eye(N - 1)  # Last N-1 rows are identity
 
-    # Compute X matrix as in equation (17)
-    abs_coherence = np.abs(coherence_matrix)
-    X = 2 * num_looks * (abs_coherence * inv(abs_coherence) - np.eye(N))
-
-    if aps_variance == 0:
-        # Compute CRLB portions in equation (21)
-        fim = Theta.T @ X @ Theta  # Now should be (N-1 x N-1)
-        inv_fim = inv(fim)
-    else:
-        # Add APS contribution
-        R_aps_inv = np.eye(N) / aps_variance
-        # Otherwise, use full hybrid version, equation (22)
-        A = Theta.T @ X @ inv(X + R_aps_inv) @ X @ Theta
-        fim = Theta.T @ X @ Theta - A
-        inv_fim = inv(fim)
-
-    return inv_fim
+def _validate_parameters(
+    n: int, reference_idx: int, num_looks: float, aps_variance: float
+) -> None:
+    if n < 2 or not -n <= reference_idx < n:
+        raise ValueError("Need at least two dates and a valid reference_idx")
+    if not np.isfinite(num_looks) or num_looks <= 0:
+        raise ValueError("num_looks must be finite and positive")
+    if not np.isfinite(aps_variance) or aps_variance < 0:
+        raise ValueError("aps_variance must be finite and nonnegative")
 
 
 def compute_lower_bound_std(
-    coherence_matrix: ArrayLike, num_looks: int, aps_variance: float = 0.01
+    coherence_matrix: ArrayLike,
+    num_looks: float,
+    aps_variance: float = 0.01,
+    reference_idx: int = 0,
 ) -> np.ndarray:
     """Compute the Cramer Rao lower bound on the phase linking estimator variance.
 
-    Returns the result as a standard standard deviation (in radians) per epoch.
+    Return the standard deviation (in radians) per epoch.
 
     Parameters
     ----------
     coherence_matrix : ArrayLike
         Complex coherence matrix (N x N)
-    num_looks : int
+    num_looks : float
         Number of looks used in estimation
     aps_variance : float
         Variance of the APS, in radians squared.
         If 0, The bound only considers the variance due to phase decorrelation, not
         atmospheric noise.
         Default is 0.01.
+    reference_idx : int
+        Acquisition to subtract, including negative indices.
 
     Returns
     -------
@@ -119,19 +137,15 @@ def compute_lower_bound_std(
         coherence_matrix=coherence_matrix,
         num_looks=num_looks,
         aps_variance=aps_variance,
+        reference_idx=reference_idx,
     )
 
     estimator_stddev = np.sqrt(np.diag(crlb))
-    return np.concatenate(([0], estimator_stddev))
+    return np.insert(estimator_stddev, reference_idx % (len(crlb) + 1), 0.0)
 
 
 def _theta_indices(n: int, ref: int) -> Array:
     return jnp.concatenate([jnp.arange(ref), jnp.arange(ref + 1, n)])
-
-
-def _solve_positive_definite(a: Array, b: Array) -> Array:
-    """Solve a positive-definite system without vectorizing a matrix RHS."""
-    return cho_solve(cho_factor(a), b)
 
 
 def _build_fisher_from_abs_gamma(
@@ -156,55 +170,61 @@ def _build_fisher_from_abs_gamma(
         Fisher Information Matrix
 
     """
-    eyeN = jnp.eye(abs_G.shape[-1], dtype=abs_G.dtype)
-    eyeN = jnp.broadcast_to(eyeN, abs_G.shape)
-    return 2.0 * num_looks * (abs_G * abs_G_inv - eyeN)
+    eye = jnp.eye(abs_G.shape[-1], dtype=abs_G.dtype)
+    offdiag = jnp.where(eye, 0, abs_G * abs_G_inv)
+    return 2.0 * num_looks * (offdiag - eye * offdiag.sum(axis=-1, keepdims=True))
+
+
+def _connected(X: Array, reference_idx: int) -> Array:
+    """Find unidentifiable phase offsets before numerical regularization."""
+    edges = X != 0
+    start = edges[..., reference_idx, :] | (jnp.arange(X.shape[-1]) == reference_idx)
+
+    def expand(state):
+        seen, _ = state
+        reached = seen | jnp.any(edges & seen[..., None, :], axis=-1)
+        return reached, jnp.any(reached != seen)
+
+    # Dense inputs cover the graph immediately. Clipping or lag selection
+    # can leave more than one connected component, which a ridge would hide.
+    seen, _ = lax.while_loop(lambda state: state[1], expand, (start, ~jnp.all(start)))
+    return jnp.all(seen, axis=-1, keepdims=True)
 
 
 def _crlb_from_x(
     X: Array, reference_idx: int, aps_variance: float, fim_jitter: float
 ) -> Array:
-    *batch, N, _ = X.shape
+    N = X.shape[-1]
     idx = _theta_indices(N, reference_idx)
 
-    eyeN = jnp.eye(N, dtype=X.dtype)
-    eyeN1 = jnp.eye(N - 1, dtype=X.dtype)
-    eyeN = jnp.broadcast_to(eyeN, X.shape)
-    eyeN1 = jnp.broadcast_to(eyeN1, (*batch, N - 1, N - 1))
-
-    # Θᵀ X Θ  by indexing
-    F_base = X[..., idx[:, None], idx]
-
-    if aps_variance > 0.0:
-        R_inv = eyeN / aps_variance
-        X_plus_R = X + R_inv + 0.0 * eyeN  # no implicit extra jitter here
-        # (X + R⁻¹)⁻¹ (X Θ) via solve, where Θ selects columns 'idx'
-        X_cols = X[..., :, idx]  # (..., N, N-1)
-        AXTheta = _solve_positive_definite(X_plus_R, X_cols)  # (..., N, N-1)
-        A = (X @ AXTheta)[..., idx, :]  # (..., N-1, N-1)
-        FIM = F_base - A
-    else:
-        FIM = F_base
-
-    # Σ = inverse of FIM
-    if fim_jitter != 0.0:
-        FIM = FIM + fim_jitter * eyeN1
-    # Use `inv` directly (rather than `solve(FIM, eyeN1, ...)`) since passing an
-    # identity matrix as the RHS to request a full inverse hits an ambiguous
-    # batched-solve code path in jax's `cho_solve` that triggers a FutureWarning.
-    Sigma = jnp.linalg.inv(FIM)
-    sig = jnp.sqrt(jnp.diagonal(Sigma, axis1=-2, axis2=-1))
-    return jnp.insert(sig, reference_idx, 0.0, axis=-1)
+    # Remove the reference parameter. Independent screens at two dates
+    # contribute twice the one-date variance to each marginal difference.
+    fisher = X[..., idx[:, None], idx]
+    if fim_jitter:
+        fisher = fisher + fim_jitter * jnp.eye(N - 1, dtype=X.dtype)
+    inverse = cho_solve(
+        cho_factor(fisher),
+        jnp.broadcast_to(jnp.eye(N - 1, dtype=X.dtype), fisher.shape),
+    )
+    variance = jnp.diagonal(inverse, axis1=-2, axis2=-1)
+    sigma = jnp.sqrt(variance + 2 * aps_variance)
+    result = jnp.insert(sigma, reference_idx, 0.0, axis=-1)
+    return jnp.where(
+        _connected(X, reference_idx)
+        & jnp.all(jnp.isfinite(sigma), axis=-1, keepdims=True),
+        result,
+        jnp.nan,
+    )
 
 
 @partial(jit, static_argnums=(1, 2, 3, 4, 5, 6, 7))
 def compute_crlb_jax(
     coherence_matrices: Array,
-    num_looks: int,
+    num_looks: float,
     reference_idx: int,
     aps_variance: float = 0.0,
     gamma_jitter: float = 0.0,
-    fim_jitter: float = 1e-6,
+    fim_jitter: float = 0.0,
     mask_zero_blocks: bool = True,
     zero_tol: float = 1e-7,
 ) -> Array:
@@ -214,7 +234,7 @@ def compute_crlb_jax(
     ----------
     coherence_matrices : Array
         Coherence matrices, shape (..., N, N)
-    num_looks : int
+    num_looks : float
         Number of independent looks, `L`.
     reference_idx : int
         Reference epoch index (time index of 0 output)
@@ -224,7 +244,10 @@ def compute_crlb_jax(
     gamma_jitter : float
         Jitter added to regularize the inversion of |Γ|.
     fim_jitter : float
-        Jitter added to regularize the inversion of the Fisher Information Matrix.
+        Optional diagonal regularization of the reduced Fisher matrix.
+        A positive value supplies artificial information about each phase
+        difference. It can dominate very weak correlations and yields a
+        regularized diagnostic instead of the original bound.
     mask_zero_blocks : bool
         Set output to nan where |Γ| is (near) zero.
         Default is True.
@@ -232,13 +255,22 @@ def compute_crlb_jax(
         Tolerance for zero-blocks
 
     """
-    *_batch, N, _ = coherence_matrices.shape
-    eyeN = jnp.eye(N, dtype=coherence_matrices.dtype)
+    if (
+        coherence_matrices.ndim < 2
+        or coherence_matrices.shape[-2] != coherence_matrices.shape[-1]
+    ):
+        raise ValueError("Expected square coherence matrices")
+    N = coherence_matrices.shape[-1]
+    _validate_parameters(N, reference_idx, num_looks, aps_variance)
+    if any(x < 0 or not np.isfinite(x) for x in (gamma_jitter, fim_jitter, zero_tol)):
+        raise ValueError("Jitter and zero_tol must be finite and nonnegative")
+    reference_idx %= N
+    eyeN = jnp.eye(N, dtype=coherence_matrices.real.dtype)
     eyeNb = jnp.broadcast_to(eyeN, coherence_matrices.shape)
 
     abs_G = jnp.abs(coherence_matrices)
 
-    # Detect obviously singular blocks (your toy Γ=0 case)
+    # Detect empty blocks before the solve.
     block_max = jnp.max(abs_G, axis=(-2, -1), keepdims=True)
     is_zero_block = block_max < zero_tol  # (..., 1, 1)
 
@@ -246,19 +278,19 @@ def compute_crlb_jax(
     abs_G_safe = abs_G + gamma_jitter * eyeNb
     abs_G_safe = jnp.where(is_zero_block, eyeNb, abs_G_safe)
 
-    # `inv` instead of `solve(abs_G_safe, eyeNb, ...)`; see note in `_crlb_from_x`.
-    abs_G_inv = jnp.linalg.inv(abs_G_safe)
-
-    # Build X once and do the inverse-free CRLB from X
-    X = _build_fisher_from_abs_gamma(abs_G, abs_G_inv, num_looks)
+    # Cholesky rejects invalid magnitude models. Match the same jittered
+    # matrix on both sides of the Hadamard product to retain the phase gauge.
+    abs_G_inv = cho_solve(cho_factor(abs_G_safe), eyeNb)
+    X = _build_fisher_from_abs_gamma(abs_G_safe, abs_G_inv, num_looks)
     sig = _crlb_from_x(X, reference_idx, aps_variance, fim_jitter)
 
     if mask_zero_blocks:
         # overwrite sigma on zero blocks to NaN to mimic NumPy error/NaN
         mask = jnp.squeeze(is_zero_block, axis=(-2, -1))
         nanv = jnp.full(sig.shape, jnp.nan, dtype=sig.dtype)
-        sig = jnp.where(mask, nanv, sig)
-    return sig
+        sig = jnp.where(mask[..., None], nanv, sig)
+    symmetric = jnp.all(jnp.isclose(abs_G, abs_G.swapaxes(-1, -2)), axis=(-2, -1))
+    return jnp.where(symmetric[..., None], sig, jnp.nan)
 
 
 def _examples(N=10, gamma0=0.6, rho=0.8):

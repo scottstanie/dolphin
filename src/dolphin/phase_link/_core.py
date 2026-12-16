@@ -20,9 +20,15 @@ from ._closure_phase import (
     closure_phase_coefficient,
     compute_nearest_closure_phases_batch,
 )
-from ._eigenvalues import eigh_largest_stack, eigh_smallest_stack
+from ._eigenvalues import (
+    EMI_SHIFT,
+    GAMMA_JITTER,
+    eigh_largest_stack,
+    eigh_smallest_stack,
+)
 from ._multilooked_coherence import make_batch_extractor
 from ._ps_filling import fill_ps_pixels
+from .uncertainty import PhaseUncertainty, _check_grid, _stack_sandwich
 
 logger = logging.getLogger("dolphin")
 
@@ -83,6 +89,9 @@ class PhaseLinkOutput(NamedTuple):
     multilooked_coherence: np.ndarray
     """The nearest-N coherence magnitudes at each pixel."""
 
+    uncertainty: PhaseUncertainty | None = None
+    """Optional block sandwich on the output grid, with dates after rows and columns."""
+
 
 def run_phase_linking(
     slc_stack: ArrayLike,
@@ -104,6 +113,8 @@ def run_phase_linking(
     compute_crlb: bool = True,
     flatten: bool = True,
     nearest_n_coherence: int = 0,
+    crlb_num_looks: float | None = None,
+    uncertainty_block_grid: tuple[int, int] | None = None,
 ) -> PhaseLinkOutput:
     """Estimate the linked phase for a stack of SLCs.
 
@@ -163,7 +174,7 @@ def run_phase_linking(
         lag for temporal baseline to do short temporal baseline inversion (STBAS)
     first_real_slc_idx : int, optional, default = 0
         The index of the first real SLC in the stack.
-        This is only used for the CRLB computation.
+        Retained for compatibility. The bound uses the phase reference.
         By default 0.
     compute_crlb : bool, optional
         Whether to compute the CRLB, by default True
@@ -174,6 +185,13 @@ def run_phase_linking(
         Number of nearest coherence diagonals to extract and return.
         0 (default) means don't extract. 1 gives first off-diagonal
         (nearest neighbor coherences), 2 gives first 2 diagonals, etc.
+    crlb_num_looks : float, optional
+        Independent look count for the Fisher diagnostic. If omitted the
+        historical square root of the product of half widths is used.
+
+    uncertainty_block_grid : tuple[int, int], optional
+        Compute the empirical sandwich using this many blocks in y and x.
+        Requires flatten=False. Mask PS substitutions and inconsistent solves.
 
     Returns
     -------
@@ -181,6 +199,12 @@ def run_phase_linking(
         A Named tuple with results from phase linking.
 
     """
+    if uncertainty_block_grid is not None:
+        if flatten:
+            raise ValueError("uncertainty_block_grid requires flatten=False")
+        _check_grid(
+            2 * half_window[0] + 1, 2 * half_window[1] + 1, uncertainty_block_grid
+        )
     _, rows, cols = slc_stack.shape
     # Common pre-processing for both CPU and GPU versions:
 
@@ -233,6 +257,7 @@ def run_phase_linking(
         compute_crlb=compute_crlb,
         flatten=flatten,
         nearest_n_coherence=nearest_n_coherence,
+        crlb_num_looks=crlb_num_looks,
     )
 
     # Get the smaller, looked versions of the masks
@@ -271,9 +296,30 @@ def run_phase_linking(
     cpx_phase[:, mask_looked] = np.nan
     temp_coh[mask_looked] = np.nan
     closure_phase_coh[mask_looked] = np.nan
+    crlb_std_dev[:, mask_looked] = np.nan
+
+    uncertainty = None
+    if uncertainty_block_grid is not None:
+        ps_looked = take_looks(ps_mask, *strides, func_type="any")
+        uncertainty = _stack_sandwich(
+            np.asarray(slc_stack_masked),
+            half_window,
+            strides,
+            None if neighbor_arrays is None else np.asarray(neighbor_arrays),
+            cpx_phase,
+            np.asarray(cpl_out.estimator),
+            mask_looked | ps_looked,
+            uncertainty_block_grid,
+            use_evd=use_evd,
+            beta=beta,
+            zero_correlation_threshold=zero_correlation_threshold,
+            reference_idx=reference_idx,
+            baseline_lag=baseline_lag,
+        )
 
     return PhaseLinkOutput(
         cpx_phase=cpx_phase,
+        uncertainty=uncertainty,
         temp_coh=temp_coh,
         shp_counts=np.asarray(cpl_out.shp_counts),
         # Convert the rest to numpy for writing
@@ -300,6 +346,7 @@ def run_cpl(
     first_real_slc_idx: int = 0,
     compute_crlb: bool = True,
     nearest_n_coherence: int = 0,
+    crlb_num_looks: float | None = None,
 ) -> PhaseLinkOutput:
     """Run the Combined Phase Linking (CPL) algorithm.
 
@@ -338,7 +385,7 @@ def run_cpl(
         `baseline_line` must be positive.
     first_real_slc_idx : int, optional, default = 0
         The index of the first real SLC in the stack.
-        This is only used for the CRLB computation.
+        Retained for compatibility. The bound uses the phase reference.
         By default 0.
     compute_crlb : bool, optional
         Whether to compute the CRLB, by default True
@@ -349,6 +396,9 @@ def run_cpl(
         Number of nearest coherence diagonals to extract and return.
         0 (default) means don't extract. 1 gives first off-diagonal
         (nearest neighbor coherences), 2 gives first 2 diagonals, etc.
+    crlb_num_looks : float, optional
+        Independent look count for the Fisher diagnostic. If omitted the
+        historical square root of the product of half widths is used.
 
     Returns
     -------
@@ -424,9 +474,12 @@ def run_cpl(
 
     # For a more conservative uncertainty estimate, use a smaller number of looks
     # rather than `num_looks = (2 * half_window[0] + 1) * (2 * half_window[1] + 1)`
-    num_looks = math.sqrt(half_window[0] * half_window[1])
+    num_looks = crlb_num_looks
+    if num_looks is None:
+        num_looks = math.sqrt(half_window[0] * half_window[1])
+    elif not math.isfinite(num_looks) or num_looks <= 0:
+        raise ValueError("crlb_num_looks must be finite and positive")
 
-    reference_idx = ns + reference_idx if reference_idx < 0 else reference_idx
     cpx_phase, eigenvalues, estimator, crlb_std_dev = process_coherence_matrices(
         C_arrays,
         use_evd=use_evd,
@@ -493,7 +546,7 @@ def process_coherence_matrices(
     beta: float = 0.0,
     zero_correlation_threshold: float = 0.0,
     reference_idx: int = 0,
-    num_looks: int = 1,
+    num_looks: float = 1,
     first_real_slc_idx: int = 0,
     compute_crlb: bool = True,
 ) -> tuple[Array, Array, Array, Array]:
@@ -520,12 +573,12 @@ def process_coherence_matrices(
     reference_idx : int, optional
         The index of the reference acquisition, by default 0
         All outputs are multiplied by the conjugate of the data at this index.
-    num_looks : int, optional
+    num_looks : float, optional
         The number of looks used to form the input correlation data, used
         during CRLB computation.
     first_real_slc_idx : int, optional, default = 0
         The index of the first real SLC in the stack.
-        This is only used for the CRLB computation.
+        Retained for compatibility. The bound uses the phase reference.
         By default 0.
     compute_crlb : bool, optional
         Whether to compute the CRLB
@@ -546,6 +599,12 @@ def process_coherence_matrices(
 
     """
     rows, cols, n, _ = C_arrays.shape
+    if not -n <= reference_idx < n:
+        raise ValueError("reference_idx out of range")
+    if compute_crlb and (not math.isfinite(num_looks) or num_looks <= 0):
+        raise ValueError("num_looks must be finite and positive")
+    reference_idx %= n
+    del first_real_slc_idx  # Compressed and real dates use the same phase gauge.
 
     evd_eig_vals, evd_eig_vecs = eigh_largest_stack(C_arrays * jnp.abs(C_arrays))
 
@@ -563,8 +622,8 @@ def process_coherence_matrices(
     Gamma = jnp.where(Gamma < zero_correlation_threshold, 0, Gamma)
 
     # Attempt to invert Gamma
-    gamma_jitter = 1e-6
-    cho, is_lower = cho_factor(Gamma + gamma_jitter * Id)
+    Gamma = Gamma + GAMMA_JITTER * Id
+    cho, is_lower = cho_factor(Gamma)
 
     # Check: If it fails the cholesky factor, it's close to singular and
     # we should just fall back to EVD
@@ -579,9 +638,9 @@ def process_coherence_matrices(
         # estimate the wrapped phase based on the EMI paper
         # *smallest* eigenvalue decomposition of the (|Gamma|^-1  *  C) matrix
         # We're looking for the lambda nearest to 1. So shift by 0.99
-        # Also, use the evd vectors as iteration starting point:
-        mu = 0.99
-        emi_eig_vals, emi_eig_vecs = eigh_smallest_stack(Gamma_inv * C_arrays, mu)
+        emi_eig_vals, emi_eig_vecs = eigh_smallest_stack(
+            Gamma_inv * C_arrays, EMI_SHIFT
+        )
         # From the EMI paper, normalize the eigenvectors to have norm sqrt(n)
         emi_eig_vecs = (
             jnp.sqrt(n)
@@ -616,9 +675,10 @@ def process_coherence_matrices(
 
     # Compute CRLB for each pixel
     if compute_crlb:
-        # Build X once and do the inverse-free CRLB from X
+        # Reuse the magnitude inverse. A ridge on X itself would cap
+        # reported uncertainty even as the data lose all information.
         X = crlb._build_fisher_from_abs_gamma(Gamma, Gamma_inv, num_looks)
-        crlb_std_dev = crlb._crlb_from_x(X, max(first_real_slc_idx - 1, 0), 0, 1e-6)
+        crlb_std_dev = crlb._crlb_from_x(X, reference_idx, 0, 0)
 
     else:
         crlb_std_dev = jnp.zeros(C_arrays.shape[:-1], dtype=jnp.float32)

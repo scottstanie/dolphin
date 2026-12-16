@@ -314,3 +314,25 @@ def test_run_phase_linking_gaussian_vs_rect(C_truth):
         pl_out_gaussian.temp_coh[5, 5],
         atol=0.1,
     )
+
+
+@pytest.mark.parametrize("use_max_ps", [True, False])
+def test_ps_fill_nonzero_reference(use_max_ps):
+    phi = np.array([0.21, 0.65, 0.13, 0.35])
+    stack = np.broadcast_to(np.exp(1j * phi)[:, None, None], (4, 5, 5)).copy()
+    stack[:, 2, 2] *= np.arange(1, 5)
+    ps = np.zeros((5, 5), dtype=bool)
+    ps[2, 2] = True
+    result = _core.run_phase_linking(
+        stack,
+        HalfWindow(2, 2),
+        Strides(5, 5),
+        use_evd=True,
+        reference_idx=2,
+        ps_mask=ps,
+        use_max_ps=use_max_ps,
+        flatten=False,
+    )
+    npt.assert_allclose(np.angle(result.cpx_phase[:, 0, 0]), phi - phi[2], atol=1e-6)
+    assert result.crlb_std_dev[2, 0, 0] == 0
+    assert result.crlb_std_dev[0, 0, 0] > 0

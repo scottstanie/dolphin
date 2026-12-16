@@ -24,6 +24,7 @@ from dolphin.ps import calc_ps_block
 from dolphin.stack import MiniStackInfo
 from dolphin.utils import DummyProcessPoolExecutor, grow_nodata_region
 
+from ._phase_uncertainty import PhaseUncertaintyFiles
 from .config import ShpMethod
 
 logger = logging.getLogger("dolphin")
@@ -61,6 +62,9 @@ def run_wrapped_phase_single(
     similarity_nearest_n: int | None = None,
     write_closure_phase: bool = True,
     write_crlb: bool = True,
+    crlb_num_looks: float | None = None,
+    uncertainty_block_grid: tuple[int, int] | None = None,
+    mask_input_ps: bool = False,
     nearest_n_coherence: int = 0,
     block_shape: tuple[int, int] = (512, 512),
     baseline_lag: Optional[int] = None,
@@ -121,6 +125,16 @@ def run_wrapped_phase_single(
         output_folder=output_folder,
         like_filename=like_filename,
     )
+
+    uncertainty_files = None
+    if uncertainty_block_grid is not None:
+        uncertainty_files = PhaseUncertaintyFiles.create(
+            ministack,
+            output_folder / "phase_uncertainty",
+            like_filename,
+            strides,
+            uncertainty_block_grid,
+        )
 
     crlb_output_folder = output_folder / "crlb"
     crlb_output_folder.mkdir(exist_ok=True)
@@ -289,6 +303,9 @@ def run_wrapped_phase_single(
                 avg_mag=amp_mean[in_rows, in_cols] if amp_mean is not None else None,
                 first_real_slc_idx=ministack.first_real_slc_idx,
                 compute_crlb=write_crlb,
+                crlb_num_looks=crlb_num_looks,
+                uncertainty_block_grid=uncertainty_block_grid,
+                mask_input_ps=mask_input_ps,
                 nearest_n_coherence=nearest_n_coherence,
                 flatten=flatten,
             )
@@ -339,6 +356,15 @@ def run_wrapped_phase_single(
             ):
                 writer.queue_write(img, f, out_rows.start, out_cols.start)
 
+            if uncertainty_files is not None:
+                assert pl_output.uncertainty is not None
+                uncertainty_files.queue(
+                    writer,
+                    pl_output.uncertainty,
+                    (out_trim_rows, out_trim_cols),
+                    (out_rows.start, out_cols.start),
+                    first_real_slc_idx,
+                )
             if write_crlb:
                 for img, f in zip(
                     pl_output.crlb_std_dev[

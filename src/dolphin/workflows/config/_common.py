@@ -14,6 +14,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     field_validator,
+    model_validator,
 )
 
 from dolphin import __version__ as _dolphin_version
@@ -217,6 +218,23 @@ class PhaseLinkingOptions(BaseModel, extra="forbid"):
             " containing the Cramer-Rao Lower Bound (CRLB) estimates."
         ),
     )
+    crlb_num_looks: float | None = Field(
+        None,
+        gt=0,
+        allow_inf_nan=False,
+        description=(
+            "Independent looks used only for the Fisher bound. None retains "
+            "the historical sqrt(half_window.y * half_window.x) heuristic."
+        ),
+    )
+    uncertainty_block_grid: tuple[int, int] | None = Field(
+        None,
+        description=(
+            "Write per-ministack phase sampling uncertainty and covariance factors. "
+            "Give the number of spatial blocks (rows, columns), e.g. [3, 3]. "
+            "Requires flatten=false. Disabled by default."
+        ),
+    )
     write_closure_phase: bool = Field(
         False,
         description=(
@@ -244,6 +262,19 @@ class PhaseLinkingOptions(BaseModel, extra="forbid"):
             " in areas with strong fringes."
         ),
     )
+
+    @model_validator(mode="after")
+    def _check_uncertainty(self) -> PhaseLinkingOptions:
+        if self.uncertainty_block_grid is not None:
+            if self.flatten:
+                raise ValueError("uncertainty_block_grid requires flatten=False")
+            y, x = self.uncertainty_block_grid
+            h, w = self.half_window.to_looks()
+            if not (1 <= y <= h and 1 <= x <= w and y * x >= 2):
+                raise ValueError(
+                    "uncertainty_block_grid must fit and have at least two blocks"
+                )
+        return self
 
 
 class InterferogramNetwork(BaseModel, extra="forbid"):

@@ -70,6 +70,10 @@ class CorrectionOptions(BaseModel, extra="forbid"):
         return v if v is not None else []
 
 
+# Top-level options that only `ParallelDisplacementWorkflow` can honor.
+PARALLEL_KEYS = ("segment_options", "ensemble_options", "jackknife_options")
+
+
 class DisplacementWorkflow(WorkflowBase):
     """Configuration for the workflow."""
 
@@ -133,6 +137,19 @@ class DisplacementWorkflow(WorkflowBase):
     _check_cslc_file_glob = field_validator("cslc_file_list", mode="before")(
         _read_file_list_or_glob
     )
+
+    @model_validator(mode="after")
+    def _check_ignored_options(self: Self) -> Self:
+        # `extra="allow"` would accept these and run the ordinary workflow.
+        extra = self.model_extra or {}
+        ignored = [k for k in PARALLEL_KEYS if extra.get(k) is not None]
+        if ignored:
+            msg = (
+                f"{', '.join(ignored)} requires ParallelDisplacementWorkflow. Use"
+                " `dolphin run` or `dolphin.workflows.config.load_workflow`."
+            )
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _check_zero_interferogram_network(self: Self) -> Self:

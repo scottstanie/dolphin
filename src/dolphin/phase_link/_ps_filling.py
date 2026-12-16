@@ -14,16 +14,16 @@ logger = logging.getLogger("dolphin")
 
 
 def fill_ps_pixels(
-    cpx_phase: ArrayLike,
-    temp_coh: ArrayLike,
+    cpx_phase: np.ndarray,
+    temp_coh: np.ndarray,
     slc_stack: ArrayLike,
     ps_mask: ArrayLike,
     strides: Strides,
     avg_mag: ArrayLike | None,
     reference_idx: int = 0,
     use_max_ps: bool = True,
-    crlb_std_dev: ArrayLike | None = None,
-):
+    crlb_std_dev: np.ndarray | None = None,
+) -> None:
     """Fill in the PS locations in the MLE estimate with the original SLC data.
 
     Overwrites `cpx_phase`, `temp_coh`, and optionally `crlb_std_dev` in place.
@@ -42,7 +42,7 @@ def fill_ps_pixels(
     strides : Strides
         The decimation (y, x) factors
     avg_mag : ArrayLike, optional
-        The average magnitude of the SLC stack, used to to find the brightest
+        The average magnitude of the SLC stack, used to find the brightest
         PS pixels to fill within each look window.
     reference_idx : int, default = 0
         SLC to use as reference for PS pixels. All pixel values are multiplied
@@ -55,6 +55,8 @@ def fill_ps_pixels(
         filled with the amplitude dispersion as a proxy for phase std deviation.
 
     """
+    slc_stack = np.asarray(slc_stack)
+    ps_mask = np.asarray(ps_mask, dtype=bool)
     if avg_mag is None:
         # Get the average magnitude of the SLC stack
         # nanmean will ignore single NaNs, but not all NaNs, per pixel
@@ -62,7 +64,7 @@ def fill_ps_pixels(
             # ignore the warning about nansum/nanmean of empty slice
             warnings.simplefilter("ignore", category=RuntimeWarning)
             avg_mag = np.nanmean(np.abs(slc_stack), axis=0)
-    mag = avg_mag.copy()
+    mag = np.array(avg_mag, copy=True)
 
     # null out all the non-PS pixels when finding the brightest PS pixels
     mag[~ps_mask] = np.nan
@@ -86,8 +88,7 @@ def fill_ps_pixels(
 
     else:
         # Get the average of all PS pixels within each look window
-        # The referencing to SLC 0 is done in _get_avg_ps
-        avg_ps = _get_avg_ps(slc_stack, ps_mask, strides)[
+        avg_ps = _get_avg_ps(slc_stack, ps_mask, strides, reference_idx)[
             :, : cpx_phase.shape[1], : cpx_phase.shape[2]
         ]
         ps_phases = np.angle(avg_ps[:, ps_mask_looked])
@@ -115,8 +116,15 @@ def fill_ps_pixels(
         amp_disp_looked = amp_disp_looked[
             : crlb_std_dev.shape[1], : crlb_std_dev.shape[2]
         ]
-        # Fill all SLC bands with the same per-pixel amp dispersion value
-        crlb_std_dev[:, ps_mask_looked] = amp_disp_looked[ps_mask_looked]
+        # Match the selected PS when using the brightest one. Dispersion
+        # remains a proxy, but the reference phase difference is exactly zero.
+        proxy = (
+            amp_disp[slc_r_idxs, slc_c_idxs]
+            if use_max_ps
+            else amp_disp_looked[ps_mask_looked]
+        )
+        crlb_std_dev[:, ps_mask_looked] = proxy
+        crlb_std_dev[reference_idx, ps_mask_looked] = 0
 
 
 def _amp_or_one(cpx: np.ndarray) -> np.ndarray:
@@ -126,14 +134,14 @@ def _amp_or_one(cpx: np.ndarray) -> np.ndarray:
 
 
 def _get_avg_ps(
-    slc_stack: np.ndarray, ps_mask: np.ndarray, strides: Strides
+    slc_stack: np.ndarray, ps_mask: np.ndarray, strides: Strides, reference_idx: int = 0
 ) -> np.ndarray:
     # First, set all non-PS pixels to NaN
     slc_stack_nanned = slc_stack.copy()
     slc_stack_nanned[:, ~ps_mask] = np.nan
-    # Reference all ps pixels in the SLC stack to the first SLC
+    # Use the same reference as the linked pixels.
     slc_stack_nanned[:, ps_mask] *= np.exp(
-        -1j * np.angle(slc_stack_nanned[0, ps_mask])
+        -1j * np.angle(slc_stack_nanned[reference_idx, ps_mask])
     )[None]
     # Then, take the average of all PS pixels within each look window
     return take_looks(
@@ -145,7 +153,9 @@ def _get_avg_ps(
 
 
 @njit
-def get_max_idxs(arr: ArrayLike, row_looks: int, col_looks: int):
+def get_max_idxs(
+    arr: np.ndarray, row_looks: int, col_looks: int
+) -> tuple[np.ndarray, np.ndarray]:
     window_height, window_width = row_looks, col_looks
     height, width = arr.shape
 

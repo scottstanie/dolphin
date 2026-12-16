@@ -25,7 +25,6 @@ def main() -> int:
     tyro.extras.subcommand_cli_from_dict(
         {
             "run": run_cli,
-            "run-parallel": run_parallel_cli,
             "config": ConfigCli,
             "unwrap": run_unwrap,
             "timeseries": run_timeseries,
@@ -45,6 +44,9 @@ def run_cli(
 ) -> None:
     """Run the displacement workflow.
 
+    Adding `segment_options`, `ensemble_options` or `jackknife_options` to the
+    YAML selects independent time segments and/or replicates of the workflow.
+
     Parameters
     ----------
     config_file : str
@@ -53,17 +55,7 @@ def run_cli(
         Enable debug logging, by default False.
 
     """
-    from .workflows import displacement
-    from .workflows.config import DisplacementWorkflow
+    from .workflows.config import load_workflow
+    from .workflows.parallel_displacement import run_workflow
 
-    cfg = DisplacementWorkflow.from_yaml(config_file)
-    displacement.run(cfg, debug=debug)
-
-
-def run_parallel_cli(config_file: str, /, debug: bool = False) -> None:
-    """Run independent time segments and/or a displacement ensemble from YAML."""
-    from .workflows import parallel_displacement
-    from .workflows.config import ParallelDisplacementWorkflow
-
-    cfg = ParallelDisplacementWorkflow.from_yaml(config_file)
-    parallel_displacement.run(cfg, debug=debug)
+    run_workflow(load_workflow(config_file), debug=debug)

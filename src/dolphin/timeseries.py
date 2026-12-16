@@ -757,6 +757,7 @@ def create_velocity(
     num_threads: int = 4,
     add_overviews: bool = True,
     file_date_fmt: str = "%Y%m%d",
+    overwrite: bool = False,
 ) -> None:
     """Perform pixel-wise (weighted) linear regression to estimate velocity.
 
@@ -798,9 +799,11 @@ def create_velocity(
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
+    overwrite : bool, optional
+        Refit an existing velocity raster when its inputs have been rewritten.
 
     """
-    if Path(output_file).exists():
+    if Path(output_file).exists() and not overwrite:
         logger.info(f"Output file {output_file} already exists, skipping velocity")
         return
 
@@ -814,6 +817,7 @@ def create_velocity(
         file_list=unw_file_list,
         outfile=out_dir / "velocity_inputs.vrt",
         skip_size_check=True,
+        sort_files=False,
     )
     if bad_pixel_mask is None:
         bad_pixel_mask = np.zeros(unw_reader.shape[-2:], dtype=np.bool_)
@@ -829,6 +833,7 @@ def create_velocity(
             file_list=cor_file_list,
             outfile=out_dir / "cor_inputs.vrt",
             skip_size_check=True,
+            sort_files=False,
         )
     else:
         logger.info("Using unweighted fit for velocity.")
@@ -1291,6 +1296,7 @@ def select_reference_point(
     ccl_file_list: Sequence[Path | str] | None = None,
     block_shape: tuple[int, int] = (256, 256),
     num_threads: int = 4,
+    require_common_component: bool = False,
 ) -> ReferencePoint:
     """Automatically select a reference point for a stack of unwrapped interferograms.
 
@@ -1324,6 +1330,9 @@ def select_reference_point(
     num_threads: int
         Number of parallel blocks to process.
         Default = 5
+    require_common_component: bool
+        Raise if supplied components have no intersection. By default,
+        use quality alone when no common component exists.
 
     Returns
     -------
@@ -1357,15 +1366,19 @@ def select_reference_point(
                 num_threads=num_threads,
             )
         except ReferencePointError:
+            if require_common_component:
+                raise
             msg = "Unable to find a connected component intersection."
             msg += f"Proceeding using only {quality_file = }"
             logger.warning(msg, exc_info=True)
 
-    # Find pixels meeting the threshold criteria
-    is_candidate = quality_file_values > candidate_threshold
-
-    # Restrict candidates to the largest connected component region
-    is_candidate &= isin_largest_conncomp
+    # Keep the same spatial and nodata restrictions if the threshold
+    # must be relaxed. ndimage.label ignores a MaskedArray's mask.
+    quality = np.ma.filled(quality_file_values.astype(float), np.nan)
+    valid = np.isfinite(quality) & isin_largest_conncomp
+    if not valid.any():
+        raise ReferencePointError("No valid quality pixels in the reference region")
+    is_candidate = valid & (quality > candidate_threshold)
 
     # Find connected regions within candidate pixels
     labeled, n_objects = ndimage.label(is_candidate, structure=np.ones((3, 3)))
@@ -1376,7 +1389,7 @@ def select_reference_point(
             f"No pixels above threshold={candidate_threshold}. Choosing best among"
             " available."
         )
-        ref_row, ref_col = argmax_index(quality_file_values)
+        ref_row, ref_col = argmax_index(np.where(valid, quality, -np.inf))
     else:
         # Find the largest region of connected candidate pixels
         label_counts = np.bincount(labeled.ravel())

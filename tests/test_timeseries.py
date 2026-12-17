@@ -240,8 +240,9 @@ class TestInvert:
         output_dir = tmp_path / "output"
         output_dir.mkdir()
         ref_point = (0, 0)
+        # The reduced incidence matrix and VRT must keep the same edge order.
         out_files, out_residuals = timeseries.invert_unw_network(
-            unw_file_list=unw_files,
+            unw_file_list=unw_files[::-1],
             reference=ref_point,
             output_dir=output_dir,
             method=method,
@@ -373,3 +374,28 @@ if __name__ == "__main__":
     sar_phases = make_sar_phases(sar_dates)
     ifg_date_pairs = make_ifg_date_pairs(sar_dates)
     ifgs = make_ifgs(sar_phases)
+
+
+def test_component_counts_keep_pair_order(tmp_path):
+    """Attach every mask to the dates of its own interferogram."""
+    files = []
+    for name, valid in [
+        ("20240313_20240325", True),
+        ("20240301_20240313", False),
+        ("20240301_20240325", True),
+    ]:
+        path = tmp_path / f"{name}.conncomp.tif"
+        io.write_arr(
+            arr=np.full((2, 4), valid, dtype="uint8"),
+            output_name=path,
+            geotransform=(500000, 5, 0, 3500000, 0, -5),
+            projection=32611,
+            nodata=0,
+        )
+        files.append(path)
+    out = tmp_path / "counts"
+    out.mkdir()
+    paths = timeseries.create_nonzero_conncomp_counts(files, out, num_threads=1)
+    assert len(paths) == 3
+    for path, expected in zip(paths, [1, 1, 2], strict=True):
+        npt.assert_array_equal(io.load_gdal(path), expected)

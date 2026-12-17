@@ -1146,11 +1146,14 @@ def invert_unw_network(
 
     A = get_incidence_matrix(ifg_pairs=ifg_tuples, sar_idxs=sar_dates)
 
+    # Each input position is a row of A. Sorting the VRT bands by
+    # filename here would silently assign samples to different edges.
     unw_nodataval = io.get_raster_nodata(unw_file_list[0])
     out_vrt_name = Path(output_dir) / "unw_network.vrt"
     unw_reader = io.VRTStack(
         file_list=unw_file_list,
         outfile=out_vrt_name,
+        sort_files=False,
         skip_size_check=True,
         read_masked=True,
     )
@@ -1164,6 +1167,7 @@ def invert_unw_network(
         conncomp_reader = io.VRTStack(
             file_list=conncomp_file_list,
             outfile=conncomp_vrt_name,
+            sort_files=False,
             skip_size_check=True,
             read_masked=True,
         )
@@ -1171,7 +1175,10 @@ def invert_unw_network(
         logger.info("Masking unw pixels during inversion using connected components.")
     elif cor_file_list is not None and method == "L2":
         cor_reader = io.VRTStack(
-            file_list=cor_file_list, outfile=cor_vrt_name, skip_size_check=True
+            file_list=cor_file_list,
+            outfile=cor_vrt_name,
+            sort_files=False,
+            skip_size_check=True,
         )
         readers = [unw_reader, cor_reader]
         logger.info("Using correlation to weight unw inversion")
@@ -1837,6 +1844,7 @@ def create_nonzero_conncomp_counts(
     conncomp_reader = io.VRTStack(
         file_list=conncomp_file_list,
         outfile=vrt_name,
+        sort_files=False,
         skip_size_check=True,
         read_masked=True,
     )

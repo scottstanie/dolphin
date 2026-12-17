@@ -133,11 +133,12 @@ impl Scatter {
                 }
                 *value = Z::new(z.re as f64, z.im as f64);
             }
-            let block = &mut self.blocks[label];
-            for j in 0..g.n {
+            // DMatrix stores whole columns contiguously. Slice the lower
+            // triangle directly so the inner update can be vectorized.
+            let block = self.blocks[label].as_mut_slice();
+            for (j, col) in block.chunks_exact_mut(g.n).enumerate() {
                 let scale = self.sample[j].conj() * a;
-                let col = block.column_mut(j);
-                for (z, &x) in col.into_iter().zip(&self.sample).skip(j) {
+                for (z, &x) in col[j..].iter_mut().zip(&self.sample[j..]) {
                     *z += x * scale;
                 }
             }
@@ -310,5 +311,45 @@ fn weights(mag: &DMatrix<f64>, opt: Options, estimator: u8) -> Option<DMatrix<f6
             probe[(i, i)] += TOL;
         }
         probe.cholesky().is_none().then(|| mag.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weighted_scatter_skips_incomplete_samples_and_resets_each_cell() {
+        let opt = Options {
+            half_window: [0, 2],
+            strides: [1, 5],
+            ..Options::default()
+        };
+        let grid = Grid::new([3, 1, 5], opt).unwrap();
+        let mut slcs: [C; 15] = std::array::from_fn(|i| C::new(i as f32, 4. - i as f32));
+        slcs[8] = C::new(f32::NAN, 0.);
+        let labels = [0, 0, 1, 1, 2];
+        let w = [1., 0., 0.5, 2., 1.];
+        let mut scatter = Scatter::new(3, 3);
+        assert_eq!(scatter.accumulate(grid, &slcs, Some(&w), &labels, 0), 3);
+        // One occupied sample in each cluster after removing columns 1 and 3.
+        for (block, k) in scatter.blocks.iter().zip([0, 2, 4]) {
+            for j in 0..3 {
+                for i in 0..3 {
+                    let a = slcs[5 * i + k];
+                    let b = slcs[5 * j + k];
+                    let expected = a * b.conj() * w[k];
+                    assert_eq!(
+                        block[(i, j)],
+                        Z::new(expected.re.into(), expected.im.into())
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            scatter.accumulate(grid, &slcs, Some(&[0.; 5]), &labels, 0),
+            0
+        );
+        assert!(scatter.total.iter().all(|&z| z == Z::ZERO));
     }
 }

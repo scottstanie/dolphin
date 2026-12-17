@@ -7,6 +7,8 @@ Supplying --looks and --interp-cutoff additionally replays the affected pairs
 with the phase and correlation interchanged. Only use this for the unmasked
 single-tile runs with Whirlwind interpolation and otherwise default options.
 A mismatch with either original solve aborts the replay.
+With --spatial --audit-masks, count valid observations restored at purely
+imaginary phasors and locate downstream changes at the same pixels.
 """
 
 from __future__ import annotations
@@ -29,10 +31,15 @@ def _read(path: Path) -> np.ndarray:
         return data
 
 
-def _inputs(path: Path) -> tuple[np.ndarray, np.ndarray]:
+def _interferogram(path: Path) -> Path:
     pair = path.name.removesuffix(".unw.tif")
     folder = path.parent.parent / "interferograms"
-    return _read(folder / f"{pair}.int.tif"), _read(folder / f"{pair}.int.cor.tif")
+    return folder / f"{pair}.int.tif"
+
+
+def _inputs(path: Path) -> tuple[np.ndarray, np.ndarray]:
+    image = _interferogram(path)
+    return _read(image), _read(image.with_suffix(".cor.tif"))
 
 
 def _unwrap(
@@ -134,7 +141,49 @@ def diagnose(
     }
 
 
-def spatial_summary(left: Path, right: Path, result: dict[str, Any]) -> dict[str, Any]:
+def _mask_changes(
+    left: Path,
+    right: Path,
+    result: dict[str, Any],
+    grid: tuple,
+) -> tuple[np.ndarray, dict[str, int]]:
+    """Check each change against the snapshot's GDAL mask on the original pair."""
+    affected = np.zeros(grid[0], dtype=bool)
+    restored = removed = quadrature = identical = 0
+    for record in result["differences"]:
+        if not record["mask_changes"]:
+            continue
+        path = Path(record["pair"])
+        old, new = (np.isfinite(_read(root / path)) for root in (left, right))
+        gained = ~old & new
+        affected |= old != new
+        restored += int(gained.sum())
+        removed += int((old & ~new).sum())
+        if not gained.any():
+            continue
+        image = _interferogram(path)
+        with rasterio.open(left / image) as a, rasterio.open(right / image) as b:
+            for src in (a, b):
+                if (src.shape, src.crs, src.transform) != grid:
+                    raise ValueError(f"Different grid for {image}")
+            x = a.read(1)[gained]
+            y = b.read(1)[gained]
+            flagged = a.read_masks(1)[gained] == 0
+            pure = flagged & np.isfinite(x) & (x.real == 0) & (x.imag != 0)
+            quadrature += int(pure.sum())
+            identical += int((pure & (x == y)).sum())
+    return affected, {
+        "mask_pixels": int(affected.sum()),
+        "restored": restored,
+        "removed": removed,
+        "restored_quadrature": quadrature,
+        "identical_quadrature": identical,
+    }
+
+
+def spatial_summary(
+    left: Path, right: Path, result: dict[str, Any], *, audit_masks: bool = False
+) -> dict[str, Any]:
     """Locate displacement and velocity outliers relative to local cycle changes.
 
     Compare a pair of workflows on a shared grid in meters.
@@ -201,7 +250,7 @@ def spatial_summary(left: Path, right: Path, result: dict[str, Any]) -> dict[str
         valid = values[np.isfinite(values)]
         return 1000 * float(valid.max()) if valid.size else None
 
-    return {
+    summary = {
         "dates": len(paths),
         "valid_pixels": int(np.isfinite(velocity).sum()),
         "changed_pairs": sum(bool(r["cycles"]) for r in result["differences"]),
@@ -217,6 +266,18 @@ def spatial_summary(left: Path, right: Path, result: dict[str, Any]) -> dict[str
         "max_rate_elsewhere_mm_y": maximum(velocity[~mask]),
         "max_dates_over_mm": int(hits.max()),
     }
+    if audit_masks:
+        affected, counts = _mask_changes(left, right, result, grid)
+        summary.update(counts)
+        summary.update(
+            disp_pixels_at_masks=int((hits[affected] > 0).sum()),
+            disp_gt_mm_at_masks=int(hits[affected].sum()),
+            velocity_pixels_at_masks=int((velocity[affected] > 1e-3).sum()),
+            max_disp_outside_masks_mm=maximum(peak[~affected]),
+            max_rate_outside_masks_mm_y=maximum(velocity[~affected]),
+            max_rate_mm_y=maximum(velocity),
+        )
+    return summary
 
 
 def main() -> None:
@@ -232,7 +293,14 @@ def main() -> None:
         action="store_true",
         help="Also check displacements and velocity in meters and meters per year.",
     )
+    parser.add_argument(
+        "--audit-masks",
+        action="store_true",
+        help="Trace unwrapped mask changes to the input interferograms.",
+    )
     args = parser.parse_args()
+    if args.audit_masks and not args.spatial:
+        parser.error("--audit-masks requires --spatial")
     output = diagnose(
         args.left,
         args.right,
@@ -241,7 +309,9 @@ def main() -> None:
         args.interp_cutoff,
     )
     if args.spatial:
-        output["spatial"] = spatial_summary(args.left, args.right, output)
+        output["spatial"] = spatial_summary(
+            args.left, args.right, output, audit_masks=args.audit_masks
+        )
     print(json.dumps(output, allow_nan=False))
 
 

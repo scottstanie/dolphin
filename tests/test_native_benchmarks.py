@@ -366,9 +366,66 @@ def test_spatial_summary(tmp_path, monkeypatch, segmented):
     assert summary["max_disp_mm"] == pytest.approx(3)
     assert summary["velocity_at_cycle_pixels"] == 1
     assert summary["max_elsewhere_mm"] == 0
+    assert spatial_summary(a, b, record, audit_masks=True)["mask_pixels"] == 0
     ref.write_text("0,1")
     with pytest.raises(ValueError, match="reference"):
         spatial_summary(a, b, record)
+
+
+def test_mask_audit(tmp_path, monkeypatch):
+    """Separate restored quadrature samples from real changes in the input."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.unwrap_cycles import diagnose, spatial_summary
+
+    left, right = tmp_path / "old", tmp_path / "new"
+    for root in left, right:
+        old = root == left
+        data = [
+            ("interferograms/p.int.tif", [1, 1j, -1j if old else 1, 0, 1], "rad"),
+            ("unwrapped/p.unw.tif", [1, 0, 0, 0, 1] if old else [1, 1, 1, 1, 0], "rad"),
+            ("timeseries/1.tif", [1] * 5 if old else [2, 3, 1, 1, 1], "meters"),
+            (
+                "timeseries/velocity.tif",
+                [1] * 5 if old else [1, 2, 1, 1, 2],
+                "meters / year",
+            ),
+        ]
+        for name, values, unit in data:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            band = np.array([values], dtype="c8" if ".int." in name else "f4")
+            with rasterio.open(
+                path,
+                "w",
+                driver="GTiff",
+                width=5,
+                height=1,
+                count=1,
+                dtype=band.dtype,
+                nodata=0,
+                transform=from_origin(100, 200, 3, 3),
+            ) as ds:
+                ds.write(band, 1)
+                ds.set_band_unit(1, unit)
+                if ".int." in name:
+                    ds.write_mask(band.real != 0)
+        (root / "timeseries/reference_point.txt").write_text("0,0")
+
+    record = diagnose(left, right, (0, 0))
+    summary = spatial_summary(left, right, record, audit_masks=True)
+    assert summary["mask_pixels"] == 4
+    assert summary["restored"] == 3
+    assert summary["removed"] == 1
+    assert summary["restored_quadrature"] == 2
+    assert summary["identical_quadrature"] == 1
+    assert summary["disp_pixels_at_masks"] == summary["disp_gt_mm_at_masks"] == 1
+    assert summary["velocity_pixels_at_masks"] == 2
+    assert summary["max_disp_outside_masks_mm"] == 1000
+    assert summary["max_rate_outside_masks_mm_y"] == 0
 
 
 @pytest.mark.parametrize("through", [True, False])

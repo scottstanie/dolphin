@@ -158,3 +158,47 @@ def test_native_uncertainty_products_per_ministack(tmp_path):
     factors[-1].unlink()
     with pytest.raises(ValueError, match="fresh work directory"):
         get_phase_uncertainty_files(folder, (2, 3))
+
+
+def test_published_ministacks(tmp_path, slc_file_list, monkeypatch):
+    """Use every date in full similarity and retain readable input VRTs."""
+    from shutil import copyfile
+
+    import rasterio
+
+    def make_ministack(ministack, output_folder, **kwargs):
+        output_folder.mkdir()
+        for path in ministack.real_slc_file_list:
+            copyfile(path, output_folder / path.name)
+        copyfile(slc_file_list[0], ministack.get_compressed_slc_info().path)
+        for prefix in (
+            "temporal_coherence",
+            "closure_phase_coh",
+            "similarity",
+            "shp_counts",
+        ):
+            (output_folder / f"{prefix}_{output_folder.name}.tif").touch()
+
+    used = []
+
+    def record(ifg_file_list, output_file, **kwargs):
+        used.extend(p.name for p in ifg_file_list)
+        output_file.touch()
+
+    monkeypatch.setattr(sequential, "run_wrapped_phase_single", make_ministack)
+    monkeypatch.setattr(sequential, "_average_or_rename", lambda *args: None)
+    monkeypatch.setattr(sequential, "create_similarities", record)
+    stack = _readers.VRTStack(slc_file_list, outfile=tmp_path / "stack.vrt")
+    folder = tmp_path / "linked"
+    sequential.run_wrapped_phase_sequential(
+        slc_vrt_stack=stack,
+        output_folder=folder,
+        ministack_size=10,
+        half_window={"x": 1, "y": 1},
+    )
+    indexes = sorted(folder.glob("*.vrt"))
+    assert len(indexes) == 3
+    for i, path in enumerate(indexes):
+        with rasterio.open(path) as src:
+            assert src.read().shape == (10 + i, *stack.shape[1:])
+    assert used == [p.name for p in slc_file_list]

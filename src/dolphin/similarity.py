@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Callable, Literal, Sequence
 
 import numpy as np
@@ -242,8 +243,8 @@ def create_similarities(
     nearest_n: int | None = None,
     backend: PhaseLinkBackend = "jax",
     cubecl_device: int = 0,
-):
-    """Create a similarity raster from as stack of ifg files.
+) -> None:
+    """Create a similarity raster from a stack of interferograms.
 
     Parameters
     ----------
@@ -286,8 +287,6 @@ def create_similarities(
     else:
         raise ValueError(f"Unrecognized {sim_type = }")
 
-    nodata_block = np.full(block_shape, fill_value=np.nan, dtype="float32")
-
     if backend == "jax" and nearest_n is not None:
         incidence_matrix = get_incidence_matrix(
             _create_nearest_n_pairs(len(ifg_file_list) + 1, n=nearest_n)
@@ -298,8 +297,8 @@ def create_similarities(
 
     def calc_sim(readers, rows, cols):
         block = readers[0][:, rows, cols]
-        if np.sum(block) == 0 or np.isnan(block).all():
-            return nodata_block[rows, cols], rows, cols
+        if not np.any(block) or np.isnan(block).all():
+            return np.full(block.shape[-2:], np.nan, dtype=np.float32), rows, cols
 
         if incidence_matrix is not None:
             block = _calc_nearest_diffs(block, incidence_matrix)
@@ -318,29 +317,30 @@ def create_similarities(
         logger.debug(f"{rows = }, {cols = }, {block.shape = }, {out_avg.shape = }")
         return out_avg, rows, cols
 
-    out_dir = Path(output_file).parent
-    reader = VRTStack(ifg_file_list, outfile=out_dir / "sim_inputs.vrt")
-
-    writer = BackgroundRasterWriter(
-        output_file,
-        like_filename=ifg_file_list[0],
-        dtype="float32",
-        driver="GTiff",
-        nodata=np.nan,
-    )
-    process_blocks(
-        [reader],
-        writer,
-        func=calc_sim,
-        block_shape=block_shape,
-        overlaps=(search_radius, search_radius),
-        num_threads=num_threads,
-    )
-    writer.notify_finished()
-
-    if add_overviews:
-        logger.info("Creating overviews for unwrapped images")
-        create_image_overviews(Path(output_file), resampling=Resampling.AVERAGE)
+    # The linked phases move when a ministack is published. Keep their index
+    # private and only publish the similarity TIFF once all tiles are on disk.
+    output = Path(output_file)
+    with TemporaryDirectory(dir=output.parent) as tmp:
+        reader = VRTStack(ifg_file_list, outfile=Path(tmp) / "sim_inputs.vrt")
+        result = Path(tmp) / "similarity.tif"
+        with BackgroundRasterWriter(
+            result,
+            like_filename=ifg_file_list[0],
+            dtype="float32",
+            driver="GTiff",
+            nodata=np.nan,
+        ) as writer:
+            process_blocks(
+                [reader],
+                writer,
+                func=calc_sim,
+                block_shape=block_shape,
+                overlaps=(search_radius, search_radius),
+                num_threads=num_threads,
+            )
+        if add_overviews:
+            create_image_overviews(result, resampling=Resampling.AVERAGE)
+        result.replace(output)
 
 
 def _calc_nearest_diffs(block, incidence_matrix) -> np.ndarray:

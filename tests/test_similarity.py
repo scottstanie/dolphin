@@ -125,3 +125,70 @@ class TestStackSimilarity:
         similarity.create_similarities(
             slc_file_list, output_file=outfile, num_threads=1, block_shape=(64, 64)
         )
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_similarity_private_index(tmp_path, slc_file_list, existing):
+    """Keep temporary indexes private even if an unrelated VRT already exists."""
+    index = tmp_path / "sim_inputs.vrt"
+    if existing:
+        index.write_bytes(b"another run")
+    before = set(tmp_path.iterdir())
+    output = tmp_path / "similarity.tif"
+    similarity.create_similarities(
+        slc_file_list[:3], output, search_radius=2, num_threads=1, add_overviews=False
+    )
+    assert set(tmp_path.iterdir()) == before | {output}
+    if existing:
+        assert index.read_bytes() == b"another run"
+
+
+@pytest.mark.parametrize("empty", [True, False])
+def test_similarity_offset_window(tmp_path, slc_file_list, monkeypatch, empty):
+    """Handle an offset block with all nodata or cancelling, valid spatial samples."""
+    from dolphin import io
+
+    data = np.zeros((2, 5, 10), dtype=np.complex64)
+    if not empty:
+        data[:] = 1
+        data[:, :, 1::2] = -1
+    result = []
+
+    def process(_readers, _writer, func, **kwargs):
+        result.append(func([data], slice(3, 5), slice(8, 10))[0])
+
+    monkeypatch.setattr(io, "process_blocks", process)
+    monkeypatch.setattr(
+        similarity,
+        "median_similarity",
+        lambda ifg_stack, **kwargs: ifg_stack[0].real,
+    )
+    similarity.create_similarities(
+        slc_file_list[:2],
+        tmp_path / "similarity.tif",
+        block_shape=(3, 4),
+        search_radius=2,
+        add_overviews=False,
+    )
+    expected = np.full((2, 2), np.nan) if empty else data[0, 3:, 8:].real
+    np.testing.assert_array_equal(result[0], expected)
+
+
+def test_similarity_write_failure(tmp_path, slc_file_list, monkeypatch):
+    """Propagate a queued write failure without leaving a reusable partial TIFF."""
+    from dolphin import io
+
+    def fail_write(*args, **kwargs):
+        raise OSError("failed to store the tile")
+
+    def process(_readers, writer, **kwargs):
+        writer[:, :] = np.ones(writer.shape, dtype=np.float32)
+
+    monkeypatch.setattr(io.BackgroundRasterWriter, "write", fail_write)
+    monkeypatch.setattr(io, "process_blocks", process)
+    before = set(tmp_path.iterdir())
+    with pytest.raises(OSError, match="failed to store the tile"):
+        similarity.create_similarities(
+            slc_file_list[:2], tmp_path / "similarity.tif", add_overviews=False
+        )
+    assert set(tmp_path.iterdir()) == before

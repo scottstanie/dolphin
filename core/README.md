@@ -20,6 +20,20 @@ cargo run --release --locked --example link -- --gpu
 cargo test --release --locked
 ```
 
+For an application in a sibling directory, add this to its `Cargo.toml`.
+Replace the path with your checkout. The GPU feature is on by default.
+Set `default-features = false` for a CPU-only application.
+
+```toml
+[dependencies]
+dolphin-core = { path = "../dolphin/core" }
+num-complex = "0.4"
+```
+
+Use `examples/link.rs` as a minimal `src/main.rs`. The path dependency
+pins Sarlet's CubeCL revision directly. This keeps the CUDA code that
+loads CUBIN when the application's workspace owns the lockfile.
+
 The example links a synthetic phase ramp and checks every output pixel.
 `link` takes a contiguous `Complex32` slice in acquisition, row, column
 order. Use NaNs for missing samples. Optional nonnegative window weights

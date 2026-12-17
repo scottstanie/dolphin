@@ -25,28 +25,27 @@ pyo3 = { version = "0.23", optional = true }
 numpy = { version = "0.23", optional = true }
 libdeflater = "1.27.1"
 
-[target.'cfg(target_os = "macos")'.dependencies]
-cubecl = { version = "0.10.0", default-features = false, features = ["std", "wgpu", "metal"], optional = true }
+# Cargo applies [patch] only at the workspace root. A direct pin also
+# keeps the Sarlet CUBIN fix when an application depends on this crate.
+[target.'cfg(target_os = "macos")'.dependencies.cubecl]
+version = "0.10.0"
+git = "https://github.com/scottstanie/cubecl"
+rev = "209278b3a8968c326a196798e2137686bd386e1a"
+default-features = false
+features = ["std", "wgpu", "metal"]
+optional = true
 
-[target.'cfg(not(target_os = "macos"))'.dependencies]
-cubecl = { version = "0.10.0", default-features = false, features = ["std", "cuda"], optional = true }
+[target.'cfg(not(target_os = "macos"))'.dependencies.cubecl]
+version = "0.10.0"
+git = "https://github.com/scottstanie/cubecl"
+rev = "209278b3a8968c326a196798e2137686bd386e1a"
+default-features = false
+features = ["std", "cuda"]
+optional = true
 
-# CubeCL's CUDA driver dependency. Use its synchronous copy on the device
-# thread to avoid two temporary host allocations per input.
-cudarc = { version = "0.19", default-features = false, features = ["driver"], optional = true }
-
-# Match Sarlet's CubeCL revision. Loading CUBIN avoids PTX version errors
-# when the CUDA 12 NVRTC minor version exceeds the driver's.
-[patch.crates-io]
-cubecl = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-common = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-core = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-cpp = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-cuda = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-ir = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-macros = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-macros-internal = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-opt = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-runtime = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-wgpu = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
-cubecl-zspace = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+# Use the same CUDA driver bindings as CubeCL to avoid extra host copies.
+[target.'cfg(not(target_os = "macos"))'.dependencies.cudarc]
+version = "0.19"
+default-features = false
+features = ["driver"]
+optional = true

@@ -553,9 +553,9 @@ def weighted_lstsq_single(
 
     # Run the weighted least squares
     x, residuals, _rank, _sing_vals = jnp.linalg.lstsq(A_scaled, b_scaled)
-    # TODO: do we need special handling?
-    # if rank < A.shape[1]:
-    #     # logger.warning("Rank deficient solution")
+    # The minimum-norm coefficient of a missing column is exactly zero.
+    # SVD roundoff here can change the zero-nodata mask of an entire date.
+    x = jnp.where(jnp.any(A_scaled != 0, axis=0), x, 0)
 
     return x, residuals.ravel()
 

@@ -198,6 +198,17 @@ class TestInvert:
         npt.assert_allclose(x[:, 0, 0], [1, 2], atol=1e-6)
         npt.assert_allclose(residual, [[0]], atol=1e-5)
 
+    def test_isolated_dates_are_exactly_zero(self):
+        """Keep roundoff on unsupported dates out of the zero-nodata mask."""
+        pairs = [(i, j) for i in range(5) for j in range(i + 1, min(i + 3, 5))]
+        a = timeseries.get_incidence_matrix(pairs).astype("f4")
+        y = a @ np.arange(1, 5, dtype="f4")
+        # Exclude edges incident on one different date in each pixel.
+        weights = (a == 0).astype("f4")[:, None, :]
+        data = np.broadcast_to(y[:, None, None], weights.shape)
+        fit, _ = timeseries.invert_stack(a, data, weights)
+        npt.assert_array_equal(np.diag(fit[:, 0]), 0)
+
     def test_remove_row_vs_weighted(self, data, A):
         """Check that removing a row/data point is equivalent to zero-weighting it."""
         _sar_dates, _sar_phases, _ifg_date_pairs, ifgs = data

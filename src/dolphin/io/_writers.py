@@ -24,6 +24,7 @@ from typing_extensions import Self
 from dolphin._types import Filename
 
 from ._background import BackgroundWriter
+from ._core import FileInfo, _create_dataset
 from ._utils import _unpack_3d_slices, round_mantissa
 
 __all__ = [
@@ -45,6 +46,10 @@ class BackgroundBlockWriter(BackgroundWriter):
     Set `max_open_files` to keep up to that many TIFFs open until
     `notify_finished`. Other files are opened and closed per write. Only
     enable caching if this writer has exclusive ownership of those files.
+
+    Pass `create` for new rasters whose creation handles must stay open until
+    the last block is written. Reopening a TIFF for updates can lose the
+    requested compression level. These handles count against `max_open_files`.
     """
 
     def __init__(
@@ -54,10 +59,16 @@ class BackgroundBlockWriter(BackgroundWriter):
         debug: bool = False,
         keep_bits: int | None = None,
         max_open_files: int = 0,
+        create: Mapping[Path, FileInfo] | None = None,
         **kwargs,
     ):
-        self._datasets: dict[Path, gdal.Dataset] = {}
         self._max_open_files = 0 if debug else max_open_files
+        new = create or {}
+        if len(new) > self._max_open_files:
+            raise ValueError("Not enough open files for the requested new rasters")
+        # Finish creation before starting the thread. A failed Create call
+        # must leave neither a live worker nor a queue waiting to drain.
+        self._datasets = {k: _create_dataset(k, fi) for k, fi in new.items()}
         super().__init__(nq=max_queue, name="Writer")
         self.keep_bits = keep_bits
         if debug:

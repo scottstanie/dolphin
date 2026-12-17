@@ -15,6 +15,7 @@ from rasterio.windows import Window
 
 from dolphin import io, ps
 from dolphin._native import dolphin_core
+from dolphin.io._core import FileInfo, _create_dataset
 from dolphin.ps._amp_dispersion import FILE_DTYPES, REPACK_OPTIONS
 
 if TYPE_CHECKING:
@@ -62,7 +63,9 @@ class InlinePS:
             if nodata is not None and nodata[rows, cols].all()
         }
 
-    def setup(self, folder: Path, like: Path) -> None:
+    def setup(
+        self, folder: Path, like: Path, *, create: dict[Path, FileInfo] | None = None
+    ) -> None:
         """Stage all three files in the atomic ministack workspace."""
         self.files = {k: folder / p.name for k, p in self.outputs.items()}
         self._checks: dict[str, list[tuple[Window, int]]] = {k: [] for k in self.files}
@@ -78,7 +81,7 @@ class InlinePS:
                 zlevel=self.zstd_level,
                 predictor=REPACK_OPTIONS[k].get("predictor"),
             )
-            io.write_arr(
+            info = FileInfo.from_user_inputs(
                 arr=None,
                 like_filename=like,
                 output_name=path,
@@ -87,6 +90,10 @@ class InlinePS:
                 nodata=ps.NODATA_VALUES[k],
                 options=[f"{key.upper()}={value}" for key, value in options.items()],
             )
+            if create is None:
+                _create_dataset(path, info).FlushCache()
+            else:
+                create[path] = info
 
     def read_slices(self, rows: slice, cols: slice) -> tuple[slice, slice]:
         """Include any trailing partial stride once, for PS output only."""

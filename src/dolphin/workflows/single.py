@@ -23,6 +23,7 @@ from dolphin._decorators import atomic_output
 from dolphin._native import dolphin_core
 from dolphin._types import Filename, HalfWindow, PhaseLinkBackend, ShpBackend, Strides
 from dolphin.io import BlockIndices, StridedBlockManager, VRTStack
+from dolphin.io._core import FileInfo
 from dolphin.io._h5_chunks import open_h5_windows
 from dolphin.phase_link import PhaseLinkRuntimeError, compress, run_phase_linking
 from dolphin.ps import calc_ps_block
@@ -31,6 +32,7 @@ from dolphin.utils import DummyProcessPoolExecutor, grow_nodata_region
 
 from ._compressed import CompressedBlock, write_compressed_slc
 from ._inline_ps import InlinePS
+from ._phase_stripes import PhaseStripes, can_stream
 from ._phase_uncertainty import PhaseUncertaintyFiles
 from .config import ShpMethod
 
@@ -39,6 +41,7 @@ logger = logging.getLogger("dolphin")
 __all__ = ["run_wrapped_phase_single"]
 
 
+_Result = tuple[CompressedBlock, np.ndarray]
 _Block = tuple[BlockIndices, BlockIndices, BlockIndices, BlockIndices, BlockIndices]
 
 
@@ -146,13 +149,14 @@ def run_wrapped_phase_single(
     nrows, ncols = vrt_stack.shape[-2:]
 
     nodata_mask = _get_nodata_mask(mask_file, nrows, ncols)
+    planned: dict[Path, FileInfo] = {}
     if inline_ps is None:
         ps_mask = _get_ps_mask(ps_mask_file, nrows, ncols)
         amp_mean, amp_variance = _get_amp_mean_variance(
             amp_mean_file, amp_dispersion_file
         )
     else:
-        inline_ps.setup(output_folder, vrt_stack.outfile)
+        inline_ps.setup(output_folder, vrt_stack.outfile, create=planned)
 
     xhalf, yhalf = half_window["x"], half_window["y"]
 
@@ -170,31 +174,57 @@ def run_wrapped_phase_single(
     logger.info(f"Total stack size (in pixels): {vrt_stack.shape}")
     # Set up the output folder with empty files to write into
     like_filename = vrt_stack.outfile
-    # A second TIFF pass and a forkserver per burst dominate small jobs.
-    # For large outputs keep the final repack to reclaim stale compressed
-    # tiles evicted from GDAL's cache during partial writes.
-    pixels = (nrows // strides_tup.y) * (ncols // strides_tup.x)
-    linked_bytes = len(input_slc_files) * pixels * np.dtype("c8").itemsize
+    out_shape = nrows // strides_tup.y, ncols // strides_tup.x
+    linked_bytes = (
+        len(input_slc_files) * out_shape[0] * out_shape[1] * np.dtype("c8").itemsize
+    )
+    # Retain creation handles to preserve the requested compression level.
+    # Auxiliary bands still use the existing direct path on small jobs.
+    stream = can_stream(
+        len(input_slc_files) - first_real_slc_idx,
+        out_shape,
+        block_shape[0] // strides_tup.y,
+    )
     pack_on_write = core is not None and linked_bytes <= 64 * 1024**2
     codec = "zstd" if zstd_level is not None else "lzw"
     repack = partial(io.repack_rasters, compression_type=codec, zlevel=zstd_level or 1)
 
-    def tiff_options(half: bool = False) -> list[str] | None:
-        if not pack_on_write:
+    def tiff_options(
+        half: bool = False, *, direct: bool = pack_on_write
+    ) -> list[str] | None:
+        if not direct:
             return io.zstd_options(zstd_level) if zstd_level else None
         opts = io.get_gtiff_options(
-            use_16_bits=half, compression_type=codec, zlevel=zstd_level or 1
+            use_16_bits=half, compression_type=codec, zlevel=zstd_level
         )
         return [f"{k.upper()}={v}" for k, v in opts.items()]
 
-    phase_linked_slc_files = setup_output_folder(
-        ministack=ministack,
-        name_generator=_name_slcs,
-        options=tiff_options(),
-        strides=strides,
-        output_folder=output_folder,
-        like_filename=like_filename,
-    )
+    phase_stripes: PhaseStripes | None = None
+    if stream:
+        phase_linked_slc_files = [
+            output_folder / name for name in _name_slcs(ministack)
+        ]
+        phase_stripes = PhaseStripes(phase_linked_slc_files, out_shape)
+        for path in phase_linked_slc_files:
+            planned[path] = FileInfo.from_user_inputs(
+                arr=None,
+                output_name=path,
+                like_filename=like_filename,
+                nbands=1,
+                options=tiff_options(direct=True),
+                strides=strides,
+                dtype=np.complex64,
+                nodata=0,
+            )
+    else:
+        phase_linked_slc_files = setup_output_folder(
+            ministack=ministack,
+            name_generator=_name_slcs,
+            options=tiff_options(),
+            strides=strides,
+            output_folder=output_folder,
+            like_filename=like_filename,
+        )
 
     uncertainty_files = None
     if uncertainty_block_grid is not None:
@@ -289,7 +319,7 @@ def run_wrapped_phase_single(
     }
 
     for op in output_files.values():
-        io.write_arr(
+        planned[op.filename] = FileInfo.from_user_inputs(
             arr=None,
             like_filename=like_filename,
             output_name=op.filename,
@@ -300,6 +330,8 @@ def run_wrapped_phase_single(
             options=io.zstd_options(zstd_level) if zstd_level else None,
         )
 
+    compressed_path = output_files["compressed_slc"].filename
+    compressed_info = planned.pop(compressed_path)
     # Iterate over the output grid
     block_manager = StridedBlockManager(
         arr_shape=(nrows, ncols),
@@ -322,7 +354,7 @@ def run_wrapped_phase_single(
     Executor = ThreadPoolExecutor if max_workers > 1 else DummyProcessPoolExecutor
     pbar = tqdm(total=len(blocks), **tqdm_kwargs)
 
-    def _process_block(block: _Block, cur_data: np.ndarray) -> CompressedBlock | None:
+    def _process_block(block: _Block, cur_data: np.ndarray) -> _Result | None:
         (
             (out_rows, out_cols),
             (out_trim_rows, out_trim_cols),
@@ -428,23 +460,15 @@ def run_wrapped_phase_single(
                 inner, phase, first_real_slc_idx, ministack.compressed_reference_idx
             )
 
-        # Save each of the MLE estimates (ignoring those corresponding to
-        # compressed SLCs indexes)
-        assert len(pl_output.cpx_phase[first_real_slc_idx:]) == len(
-            phase_linked_slc_files
-        )
-        # ### Save results ###
+        # Link the whole stack, but store only the real (uncompressed) dates.
+        linked = phase[first_real_slc_idx:]
         with write_lock:
-            # ### Save results ###
-            for img, f in zip(
-                pl_output.cpx_phase[first_real_slc_idx:, out_trim_rows, out_trim_cols],
-                phase_linked_slc_files,
-                strict=True,
-            ):
-                data = img.copy() if pack_on_write else img
-                if pack_on_write:
-                    io.round_mantissa(data, keep_bits=12)
-                writer.queue_write(data, f, out_rows.start, out_cols.start)
+            if phase_stripes is None:
+                for img, f in zip(linked, phase_linked_slc_files, strict=True):
+                    data = img.copy() if pack_on_write else img
+                    if pack_on_write:
+                        io.round_mantissa(data, keep_bits=12)
+                    writer.queue_write(data, f, out_rows.start, out_cols.start)
 
             if uncertainty_files is not None:
                 assert pl_output.uncertainty is not None
@@ -522,19 +546,25 @@ def run_wrapped_phase_single(
                     out_cols.start,
                 )
             pbar.update()
-        return CompressedBlock(
-            in_no_pad_rows.start, in_no_pad_cols.start, cur_comp_slc, cur_amp_dispersion
+        return (
+            CompressedBlock(
+                in_no_pad_rows.start,
+                in_no_pad_cols.start,
+                cur_comp_slc,
+                cur_amp_dispersion,
+            ),
+            linked,
         )
 
     windows = open_h5_windows(vrt_stack) if h5_chunk_reader else nullcontext()
 
-    def compressed_blocks() -> Iterator[CompressedBlock]:
+    def process_blocks() -> Iterator[_Result]:
         # Consume in submission order so completed tile rows can be released
         # even if phase workers finish in a different order.
         with windows as h5_read, Executor(max_workers) as exc:
             # Executor.map eagerly schedules the entire iterable on Python
             # <= 3.13. Limit the number of live SLC blocks to the worker count.
-            active: deque[Future[CompressedBlock | None]] = deque()
+            active: deque[Future[_Result | None]] = deque()
             for block, data in _read_blocks(
                 vrt_stack, blocks, block_shape, inline_ps, h5_read
             ):
@@ -548,12 +578,31 @@ def run_wrapped_phase_single(
                 if result is not None:
                     yield result
 
-    writer = io.BackgroundBlockWriter(max_open_files=64)
+    def compressed_blocks() -> Iterator[CompressedBlock]:
+        for block, linked in process_blocks():
+            if phase_stripes is not None:
+                phase_stripes.add(
+                    writer,
+                    block.row // strides_tup.y,
+                    block.col // strides_tup.x,
+                    linked,
+                )
+            yield block
+        if phase_stripes is not None:
+            phase_stripes.finish(writer)
+
+    # Each queued image can span the full width of a tile row. Limit the
+    # queue to at most one stripe's worth of phase bands, even on short stacks.
+    queue_limit = max(1, min(8, len(phase_linked_slc_files)))
+    writer = io.BackgroundBlockWriter(
+        max_open_files=64, max_queue=queue_limit, create=planned
+    )
     try:
         write_compressed_slc(
-            output_files["compressed_slc"].filename,
+            compressed_path,
             (nrows, ncols),
             compressed_blocks(),
+            create=compressed_info,
         )
     finally:
         pbar.close()
@@ -563,7 +612,7 @@ def run_wrapped_phase_single(
         inline_ps.finish()
     logger.info(f"Finished ministack of size {vrt_stack.shape}.")
 
-    if not pack_on_write:
+    if not pack_on_write and phase_stripes is None:
         logger.info("Repacking phase linking outputs for more compression")
         repack(phase_linked_slc_files, keep_bits=12)
 

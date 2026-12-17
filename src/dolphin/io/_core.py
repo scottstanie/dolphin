@@ -809,6 +809,29 @@ def write_arr(
         projection=projection,
         nodata=nodata,
     )
+    ds_out = _create_dataset(output_name, fi, units=units, description=description)
+
+    # Write the actual data
+    if arr is not None:
+        if arr.ndim == 2:
+            arr = arr[np.newaxis, ...]
+        for i in range(fi.nbands):
+            logger.debug(f"Writing band {i + 1}/{fi.nbands}")
+            bnd = ds_out.GetRasterBand(i + 1)
+            bnd.WriteArray(arr[i])
+
+    ds_out.FlushCache()
+    ds_out = None
+
+
+def _create_dataset(
+    output_name: Filename,
+    fi: FileInfo,
+    *,
+    units: str | None = None,
+    description: str | None = None,
+) -> gdal.Dataset:
+    """Create a raster with the same grid, nodata and options as `write_arr`."""
     drv = gdal.GetDriverByName(fi.driver)
     ds_out = drv.Create(
         fspath(output_name),
@@ -841,17 +864,7 @@ def write_arr(
         if description is not None:
             bnd.SetDescription(description)
 
-    # Write the actual data
-    if arr is not None:
-        if arr.ndim == 2:
-            arr = arr[np.newaxis, ...]
-        for i in range(fi.nbands):
-            logger.debug(f"Writing band {i + 1}/{fi.nbands}")
-            bnd = ds_out.GetRasterBand(i + 1)
-            bnd.WriteArray(arr[i])
-
-    ds_out.FlushCache()
-    ds_out = None
+    return ds_out
 
 
 def write_block(

@@ -12,6 +12,7 @@ import rasterio
 from rasterio.windows import Window
 
 from dolphin import io
+from dolphin.io._core import FileInfo
 
 
 class CompressedBlock(NamedTuple):
@@ -69,10 +70,16 @@ def write_compressed_slc(
     path: Path,
     shape: tuple[int, int],
     blocks: Iterable[CompressedBlock],
+    *,
+    create: FileInfo | None = None,
 ) -> None:
     """Write complete tiles and verify both bands before publishing a ministack."""
     checks: dict[tuple[int, int], int] = {}
-    with io.BackgroundBlockWriter(max_open_files=1, max_queue=1) as writer:
+    with io.BackgroundBlockWriter(
+        max_open_files=1,
+        max_queue=1,
+        create={path: create} if create is not None else None,
+    ) as writer:
         for row, images in _tile_rows(blocks, shape):
             for band, image in enumerate(images, start=1):
                 checks[band, row] = crc32(image.astype("<c8", copy=False))

@@ -6,7 +6,7 @@ an optional Python wheel whose only Python dependency is NumPy. The parent
 Dolphin project supplies the tiled raster workflow, masking, PS substitution,
 temporal segmentation, unwrapping and inversion orchestration. The crate
 also exposes compressed chunk decoding, amplitude statistics, spatial searches,
-compression, interferogram correlation, L1 network inversion and velocity fitting.
+compression, interferogram correlation, network inversion and velocity fitting.
 
 ## Try the Rust library
 
@@ -107,7 +107,11 @@ bound disabled.
   spectral solve on CPU. Use `flatten=False` with sampling factors.
   An unavailable bound or unsupported factor is represented by NaN.
 * `Network::new` prepares a connected reduced incidence matrix for repeated
-  L1 solves. The Python functions `invert_l1` and `velocity` run on Rayon.
+  L1 and L2 solves. `invert_l1`, `invert_l2` and `velocity` run on Rayon.
+  In `invert_l2` the weights multiply squared residuals. If removing edges
+  disconnects a pixel, the minimum-norm solution does not establish a
+  physical reference for the detached dates. Inspect the weights before
+  interpreting that result.
   The example below removes the reference column for date zero and fits
   three interferograms on a one-pixel spatial grid.
 * Arrays stay borrowed during native calls that release the GIL. Do not
@@ -116,12 +120,15 @@ bound disabled.
 
 ```python
 import numpy as np
-from dolphin_core import invert_l1, velocity
+from dolphin_core import invert_l1, invert_l2, velocity
 
 a = np.array([[1, 0], [0, 1], [-1, 1]], dtype=np.float32)
 b = np.array([1, 2, 1], dtype=np.float32)[:, None, None]
 fit = invert_l1(a, b)
 np.testing.assert_allclose(fit.phase[:, 0, 0], [1, 2], atol=1e-5)
+weights = np.array([1, 1, 0], dtype=np.float32)[:, None, None]
+filtered = invert_l2(a, b, weights)
+np.testing.assert_allclose(filtered.phase, fit.phase, atol=1e-5)
 rate = velocity([0, 12, 24], np.concatenate((np.zeros_like(b[:1]), fit.phase)))
 np.testing.assert_allclose(rate, 365.25 / 12, atol=1e-4)
 ```

@@ -539,7 +539,7 @@ def test_native_velocity(weighted):
 
 
 def test_native_inversion_validation():
-    """Reject a disconnected graph and unsupported weighted inversion early."""
+    """Reject disconnected graphs and invalid weight stacks early."""
     from dolphin.workflows.config import TimeseriesOptions
 
     with pytest.raises(ValueError, match="disconnected"):
@@ -550,5 +550,94 @@ def test_native_inversion_validation():
         core.velocity([1.0, 2.0], np.ones((3, 1, 1)))
     with pytest.raises(ValueError, match="matching"):
         core.velocity([1.0, 2.0], np.ones((2, 1, 1)), np.ones((2, 3, 4)))
-    with pytest.raises(ValueError, match="supports only L1"):
-        TimeseriesOptions(method="L2", backend="rust")
+    with pytest.raises(ValueError, match="matching"):
+        core.invert_l2([[1.0]], np.ones((1, 2, 3)), weights=np.ones((1, 3, 2)))
+    bad = np.full((1, 2, 3), -1.0)
+    with pytest.raises(ValueError, match="nonnegative"):
+        core.invert_l2([[1.0]], np.ones_like(bad), weights=bad)
+    assert TimeseriesOptions(method="L2", backend="rust").method == "L2"
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_native_least_squares(weighted):
+    """Check non-contiguous input, a missing anchor and uneven final batches."""
+    from dolphin import timeseries as ts
+
+    rng = np.random.default_rng(114)
+    pairs = [(i, j) for i in range(9) for j in range(i + 1, min(i + 4, 9))]
+    a = ts.get_incidence_matrix(pairs)
+    stack = rng.standard_normal((len(a), 3, 11), dtype="f4")[:, :, ::-1]
+    weights = rng.uniform(0.05, 1, stack.shape).astype("f4") if weighted else None
+    if weights is not None:
+        weights[:3, 1, 3] = 0
+        weights[4::5, 2] = 0
+    result = core.invert_l2(a, stack, weights)
+    phase, cost = ts.invert_stack(a, stack, weights)
+    np.testing.assert_allclose(result.phase, phase, atol=1e-5)
+    np.testing.assert_allclose(result.total, cost, atol=2e-5)
+    resids = ts._get_residuals_per_date(a, stack, phase)
+    np.testing.assert_allclose(result.residuals, resids, atol=3e-5)
+    for i, j in np.ndindex(stack.shape[1:]):
+        b = stack[:, i, j]
+        scale = 1 if weights is None else np.sqrt(weights[:, i, j, None])
+        expected = np.linalg.lstsq(a * scale, b[:, None] * scale, rcond=None)[0]
+        np.testing.assert_allclose(
+            result.phase[:, i, j], expected[:, 0], rtol=1e-6, atol=1e-6
+        )
+
+
+@pytest.mark.parametrize("backend", ["jax", "rust"])
+@pytest.mark.parametrize("aux", ["labels", "correlation", "none"])
+def test_l2_raster_inversion(tmp_path, backend, aux):
+    """Reference a network and exclude an outlier using labels or low coherence."""
+    from dolphin import io, timeseries
+
+    dates = ["20240301", "20240313", "20240325"]
+
+    def write(i, j, image, suffix, nodata):
+        path = tmp_path / f"{dates[i]}_{dates[j]}.{suffix}.tif"
+        io.write_arr(
+            arr=image,
+            output_name=path,
+            geotransform=(500000, 5, 0, 3500000, 0, -5),
+            projection=32611,
+            nodata=nodata,
+        )
+        return path
+
+    unw, labels, cor = [], [], []
+    for i, j in [(0, 1), (1, 2), (0, 2)]:
+        phase = np.full((3, 5), 2 + j - i, dtype="f4")
+        phase[0, 0] = 2
+        valid = np.ones_like(phase, dtype="uint8")
+        if i == 1:
+            phase[1, 2] += 9
+            valid[1, 2] = 0
+        if j == 2:
+            valid[2, 4] = 0
+        unw.append(write(i, j, phase, "unw", np.nan))
+        labels.append(write(i, j, valid, "conncomp", 0))
+        cor.append(write(i, j, np.where(valid, 0.8, 0.1).astype("f4"), "cor", 0))
+    out = tmp_path / "results"
+    out.mkdir()
+    paths, _ = timeseries.invert_unw_network(
+        unw,
+        reference=(0, 0),
+        output_dir=out,
+        method="L2",
+        backend=backend,
+        conncomp_file_list=labels if aux == "labels" else None,
+        cor_file_list=cor if aux == "correlation" else None,
+        cor_threshold=0.5,
+        num_threads=1,
+    )
+    result = np.stack([io.load_gdal(p) for p in paths])
+    # Dolphin flips the interferometric phase for the LOS convention.
+    np.testing.assert_allclose(result[:, 1, 1], [-1, -2], atol=1e-5)
+    if aux == "none":
+        np.testing.assert_allclose(result[:, 1, 2], [2, -5], atol=1e-5)
+    else:
+        np.testing.assert_allclose(result[:, 1, 2], [-1, -2], atol=1e-5)
+        assert np.isnan(result[:, 2, 4]).all()
+    total = io.load_gdal(out / "unw_inversion_residuals.tif")
+    np.testing.assert_allclose(total[1, 2], 27 if aux == "none" else 0, atol=1e-5)

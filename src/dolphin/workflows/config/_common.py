@@ -349,9 +349,7 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
     )
     backend: TimeseriesBackend = Field(
         "jax",
-        description=(
-            "Use JAX for inversion and velocity, or Rust CPU for L1 and velocity."
-        ),
+        description="Select JAX or Rust CPU for L1 or L2 inversion and velocity.",
     )
     method: Literal["L1", "L2"] = Field(
         "L1", description="Norm to use during timeseries inversion."
@@ -394,12 +392,6 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
     num_parallel_blocks: int = Field(
         4, description="Number of parallel blocks to process at once."
     )
-
-    @model_validator(mode="after")
-    def _check_solver(self) -> TimeseriesOptions:
-        if self.backend == "rust" and self.method != "L1":
-            raise ValueError("The Rust timeseries backend supports only L1 inversion")
-        return self
 
 
 class WorkerSettings(BaseModel, extra="forbid"):

@@ -79,8 +79,8 @@ def run(
         Path to the output directory.
     method : str, choices = "L1", "L2"
         Inversion method to use when solving Ax = b.
-        Default is L2, which uses least squares to solve Ax = b (faster).
-        "L1" minimizes |Ax - b|_1 at each pixel.
+        The default L1 minimizes absolute residuals at each pixel.
+        L2 minimizes squared residuals.
     reference_candidate_threshold: float
         The threshold for the quality metric to be considered a candidate
         reference point pixel.
@@ -127,7 +127,7 @@ def run(
         for all dates later than it.
     backend : {"jax", "rust"}, optional
         Choose the reference implementation or Dolphin Core on CPU.
-        The native inversion implements the unweighted L1 method.
+        Both support unweighted L1 and ordinary or weighted L2.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -153,8 +153,7 @@ def run(
     """
     if backend not in ("jax", "rust"):
         raise ValueError(f"Unknown timeseries backend {backend!r}")
-    if backend == "rust" and method != "L1":
-        raise ValueError("The Rust timeseries backend supports only L1 inversion")
+    method = InversionMethod(method.upper())
     unwrapped_paths = sorted(unwrapped_paths, key=str)
     output_path = Path(output_dir)
     output_path.mkdir(exist_ok=True, parents=True)
@@ -841,7 +840,7 @@ def create_velocity(
         Default is True.
     backend : {"jax", "rust"}, optional
         Choose the reference implementation or Dolphin Core on CPU.
-        The native inversion implements the unweighted L1 method.
+        Both support weighted velocity fits.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -1094,7 +1093,7 @@ def invert_unw_network(
         Default is 4.
     backend : {"jax", "rust"}, optional
         Choose the reference implementation or Dolphin Core on CPU.
-        The native inversion implements the unweighted L1 method.
+        Both support unweighted L1 and ordinary or weighted L2.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -1109,8 +1108,7 @@ def invert_unw_network(
     """
     if backend not in ("jax", "rust"):
         raise ValueError(f"Unknown timeseries backend {backend!r}")
-    if backend == "rust" and method.upper() != "L1":
-        raise ValueError("The Rust timeseries backend supports only L1 inversion")
+    method = InversionMethod(method.upper())
     core = dolphin_core() if backend == "rust" else None
     if ifg_date_pairs is None:
         ifg_date_pairs = [get_dates(f, fmt=file_date_fmt)[:2] for f in unw_file_list]
@@ -1221,8 +1219,8 @@ def invert_unw_network(
         # where a single nodata-matching unw value (e.g., a pixel that happened
         # to unwrap to 0.0, which equals the nodata sentinel) would otherwise
         # invalidate the entire time series at that pixel. The L1 solver is
-        # robust to isolated outlier rows (breakdown point ~50%); the L2 path
-        # with correlation weights or conncomp flags already censors properly.
+        # robust to isolated outlier rows. The L2 path also checks the
+        # number of supported edges after applying weights or labels.
         n_ifgs_total = stack.shape[0]
         n_unknowns = A.shape[1]
         masked_pixels = (n_ifgs_total - masked_pixel_sum) < n_unknowns
@@ -1238,7 +1236,8 @@ def invert_unw_network(
                 # Weight the inversion by correlation-derived variance
                 cor = readers[1][:, rows, cols]
                 weights = correlation_to_variance(cor, n_cor_looks)
-                weights[cor < cor_threshold] = 0
+                weights[(cor < cor_threshold) | stack.mask | ~np.isfinite(cor)] = 0
+                masked_pixels |= (weights > 0).sum(axis=0) < n_unknowns
                 missing_data_flags = None
         else:
             weights = missing_data_flags = None
@@ -1249,10 +1248,15 @@ def invert_unw_network(
         # TODO: do i want to write residuals too? Do i need
         # to have multiple writers then, or a StackWriter?
         if core is not None:
-            phases, residuals_per_date, residual_sum = core.invert_l1(A, stack)
+            if method == InversionMethod.L1:
+                fit = core.invert_l1(A, stack)
+            else:
+                w = weights if missing_data_flags is None else missing_data_flags
+                fit = core.invert_l2(A, stack, w)
+            phases, residuals_per_date, residual_sum = fit
             residuals_per_date[:, masked_pixels] = np.nan
         else:
-            if method.upper() == "L1":
+            if method == InversionMethod.L1:
                 phases, residual_sum = invert_stack_l1(A, stack)
             else:
                 phases, residual_sum = invert_stack(
@@ -1300,10 +1304,12 @@ def invert_unw_network(
 
         io.set_raster_units(p, units)
 
-    # Residuals are always radians
+    # Per-date absolute misfits are in radians for both objectives.
     for p in out_residuals_paths:
         io.set_raster_units(p, "radians")
-    io.set_raster_units(summed_residuals_path, "radians")
+    io.set_raster_units(
+        summed_residuals_path, "radians" if method == "L1" else "radians^2"
+    )
 
     logger.info("Completed invert_unw_network")
     return out_paths, out_residuals_paths

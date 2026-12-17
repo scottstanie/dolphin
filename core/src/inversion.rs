@@ -1,12 +1,18 @@
 //! Date-network inversion. The incidence matrix is common to all pixels.
 //! Factor once and apply only the nonzeros of the two triangular solves.
 use crate::Error;
-use nalgebra::DMatrix;
+use nalgebra::{DMatrix, DVector};
 use rayon::prelude::*;
 
 const LANES: usize = 8;
 type Batch = [f64; LANES];
 const ZERO: Batch = [0.; LANES];
+
+#[derive(Clone, Copy)]
+enum Loss<'a> {
+    L1(usize),
+    L2(Option<&'a [f32]>),
+}
 
 /// A connected interferogram network with the reference column removed.
 pub struct Network {
@@ -16,7 +22,7 @@ pub struct Network {
 }
 
 /// Inverted phases, absolute residuals incident on each non-reference date,
-/// and the sum of absolute residuals across all edges.
+/// and the minimized objective (absolute or weighted squared residuals).
 pub struct Inversion {
     pub phase: Vec<f32>,
     pub residuals: Vec<f32>,
@@ -110,6 +116,33 @@ impl Network {
     /// images. Use its fixed ADMM iteration count (normally 20), rho=0.4
     /// and relaxation=1. The caller applies masks and the spatial reference.
     pub fn invert_l1(&self, data: &[f32], iterations: usize) -> Result<Inversion, Error> {
+        self.fit(data, Loss::L1(iterations))
+    }
+
+    /// Solve least squares for flattened, date-major images. Each nonnegative
+    /// weight multiplies a squared residual. A zero weight excludes one edge
+    /// from the fit. Per-date diagnostics retain the unweighted misfits.
+    /// If censoring disconnects dates, return the minimum-norm solution.
+    pub fn invert_l2(&self, data: &[f32], weights: Option<&[f32]>) -> Result<Inversion, Error> {
+        if let Some(w) = weights {
+            if w.len() != data.len() || w.iter().any(|&v| v < 0. || !v.is_finite()) {
+                return Err(Error::Invalid(
+                    "expected finite nonnegative weights matching the observations",
+                ));
+            }
+            if w.iter().all(|&v| v == 1.) {
+                return self.fit(data, Loss::L2(None));
+            }
+        }
+        self.fit(data, Loss::L2(weights))
+    }
+
+    fn fit(&self, data: &[f32], loss: Loss<'_>) -> Result<Inversion, Error> {
+        // The first step of Dolphin's L1 solver is the unweighted L2 fit.
+        let iterations = match loss {
+            Loss::L1(count) => count,
+            Loss::L2(_) => 1,
+        };
         let m = self.edges.len();
         let n = self.lower.len();
         if iterations == 0 || data.is_empty() || !data.len().is_multiple_of(m) {
@@ -121,7 +154,7 @@ impl Network {
         let planes = 2 * n + 1;
         let batches = pixels.div_ceil(LANES);
         let mut tiles = vec![[0f32; LANES]; batches * planes];
-        tiles.par_chunks_mut(planes).enumerate().for_each_init(
+        tiles.par_chunks_mut(planes).enumerate().try_for_each_init(
             || {
                 (
                     vec![ZERO; m],
@@ -145,7 +178,21 @@ impl Network {
                         rhs[b][k] += sample as f64;
                     }
                 }
-                self.solve(rhs);
+                if let Loss::L2(Some(weights)) = loss {
+                    for (k, &good) in valid[..size].iter().enumerate() {
+                        if !good {
+                            continue;
+                        }
+                        let x =
+                            self.weighted_fit(|e| (weights[e * pixels + p + k] as f64, obs[e][k]))?;
+                        for i in 0..n {
+                            rhs[i][k] = x[i];
+                        }
+                        rhs[n][k] = 0.;
+                    }
+                } else {
+                    self.solve(rhs);
+                }
                 for _ in 1..iterations {
                     std::mem::swap(rhs, phase);
                     rhs.fill(ZERO);
@@ -171,7 +218,14 @@ impl Network {
                         let residual = (rhs[b][k] - rhs[a][k] - obs[e][k]).abs();
                         phase[a][k] += residual;
                         phase[b][k] += residual;
-                        *t += residual;
+                        *t += match loss {
+                            Loss::L1(_) => residual,
+                            Loss::L2(None) => residual * residual,
+                            Loss::L2(Some(w)) if k < size => {
+                                (w[e * pixels + p + k] as f64) * residual * residual
+                            }
+                            Loss::L2(Some(_)) => 0.,
+                        };
                     }
                 }
                 for i in 0..n {
@@ -186,8 +240,9 @@ impl Network {
                         }
                     }
                 }
+                Ok::<_, Error>(())
             },
-        );
+        )?;
         // Transpose batches into the final date-major arrays directly.
         let unpack = |start: usize, count: usize| {
             let mut dst = vec![0.; count * pixels];
@@ -205,6 +260,62 @@ impl Network {
             residuals: unpack(n, n),
             total: unpack(2 * n, 1),
         })
+    }
+
+    fn weighted_fit(
+        &self,
+        observation: impl Fn(usize) -> (f64, f64),
+    ) -> Result<DVector<f64>, Error> {
+        let m = self.edges.len();
+        let n = self.lower.len();
+        let mut normal = DMatrix::<f64>::zeros(n, n);
+        let mut rhs = DVector::<f64>::zeros(n);
+        for (e, &(a, b)) in self.edges.iter().enumerate() {
+            let (w, y) = observation(e);
+            if a < n {
+                normal[(a, a)] += w;
+                rhs[a] -= w * y;
+            }
+            if b < n {
+                normal[(b, b)] += w;
+                rhs[b] += w * y;
+            }
+            if a < n && b < n {
+                normal[(a.max(b), a.min(b))] -= w;
+            }
+        }
+        let max_diag = normal.diagonal().max();
+        if max_diag == 0. {
+            return Ok(rhs);
+        }
+        let tolerance = f32::EPSILON as f64 * m as f64;
+        if let Some(factor) = normal.cholesky()
+            && factor.l_dirty().diagonal().min() > tolerance * max_diag.sqrt()
+        {
+            factor.solve_mut(&mut rhs);
+            return Ok(rhs);
+        }
+        // Zero weights can remove the anchor of a connected component.
+        // Solve the original scaled system without squaring its condition
+        // number or imposing an arbitrary phase on an unanchored date.
+        let mut design = DMatrix::zeros(m, n);
+        let mut values = DVector::zeros(m);
+        for (e, &(a, b)) in self.edges.iter().enumerate() {
+            let (w, y) = observation(e);
+            let s = w.sqrt();
+            if a < n {
+                design[(e, a)] = -s;
+            }
+            if b < n {
+                design[(e, b)] = s;
+            }
+            values[e] = y * s;
+        }
+        let svd = design
+            .try_svd(true, true, f64::EPSILON, 1000)
+            .ok_or(Error::Invalid("weighted network SVD did not converge"))?;
+        svd.solve(&values, tolerance * svd.singular_values.max())
+            .map_err(Error::Invalid)
     }
 }
 

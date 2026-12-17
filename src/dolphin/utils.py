@@ -138,11 +138,15 @@ def disable_gpu(*, hide_cuda: bool = True) -> None:
     """Run JAX on CPU, optionally keeping CUDA visible to native libraries."""
     import os
 
-    import jax
-
     if hide_cuda:
         os.environ["CUDA_VISIBLE_DEVICES"] = ""
-    jax.config.update("jax_platform_name", "cpu")
+    if sys.modules.get("jax") is not None:
+        import jax
+
+        jax.config.update("jax_platform_name", "cpu")
+    else:
+        # A native run may never load JAX.
+        os.environ["JAX_PLATFORMS"] = "cpu"
 
 
 def gpu_is_available() -> bool:
@@ -427,22 +431,24 @@ def moving_window_mean(
     return uniform_filter(image, size=size)
 
 
-def set_num_threads(num_threads: int):
+def set_num_threads(num_threads: int, *, limit_numba: bool = True) -> None:
     """Set the cap on threads spawned by numpy and numba.
 
     Uses https://github.com/joblib/threadpoolctl for numpy.
     """
     import os
 
-    import numba
     from threadpoolctl import ThreadpoolController
 
     # Set the environment variables for the workers
     controller = ThreadpoolController()
     controller.limit(limits=num_threads)
     # https://numba.readthedocs.io/en/stable/user/threading-layer.html#example-of-limiting-the-number-of-threads
-    num_cpus = get_cpu_count()
-    numba.set_num_threads(min(num_cpus, num_threads))
+    if limit_numba:
+        import numba
+
+        num_cpus = get_cpu_count()
+        numba.set_num_threads(min(num_cpus, num_threads))
     # jax setup is harder, for now
     os.environ["XLA_FLAGS"] = f"--xla_force_host_platform_device_count={num_threads}"
 

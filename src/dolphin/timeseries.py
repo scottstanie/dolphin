@@ -3,24 +3,26 @@ from __future__ import annotations
 import logging
 from datetime import date, datetime
 from enum import Enum
+from functools import cache, wraps
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from typing import Callable, Optional, Protocol, Sequence, TypeVar
+from typing import TYPE_CHECKING, Callable, Optional, Protocol, Sequence, TypeVar
 
-import jax
-import jax.numpy as jnp
 import numpy as np
-from jax import Array, jit, lax, vmap
 from numpy.typing import ArrayLike, NDArray
 from opera_utils import get_dates
 from scipy import ndimage
 
 from dolphin import io
-from dolphin._integer_ambiguities import _round_ambiguities
+from dolphin._native import dolphin_core
 from dolphin._overviews import ImageType, create_overviews
-from dolphin._types import ReferencePoint
+from dolphin._types import P, ReferencePoint, TimeseriesBackend
 from dolphin.stitching import _get_matching_raster
 from dolphin.utils import flatten, format_dates, full_suffix, get_nearest_date_idx
+
+if TYPE_CHECKING:
+    import jax.numpy as jnp
+    from jax import Array
 
 T = TypeVar("T")
 DateOrDatetime = datetime | date
@@ -60,6 +62,7 @@ def run(
     add_overviews: bool = True,
     extra_reference_date: datetime | None = None,
     file_date_fmt: str = "%Y%m%d",
+    backend: TimeseriesBackend = "jax",
 ) -> tuple[list[Path], list[Path] | None, ReferencePoint]:
     """Invert the unwrapped interferograms, estimate timeseries and phase velocity.
 
@@ -122,6 +125,9 @@ def run(
     extra_reference_date : datetime.datetime, optional
         If provided, makes another set of interferograms referenced to this
         for all dates later than it.
+    backend : {"jax", "rust"}, optional
+        Choose the reference implementation or Dolphin Core on CPU.
+        The native inversion implements the unweighted L1 method.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -145,6 +151,10 @@ def run(
     in both ascending and descending tracks imply uplift).
 
     """
+    if backend not in ("jax", "rust"):
+        raise ValueError(f"Unknown timeseries backend {backend!r}")
+    if backend == "rust" and method != "L1":
+        raise ValueError("The Rust timeseries backend supports only L1 inversion")
     unwrapped_paths = sorted(unwrapped_paths, key=str)
     output_path = Path(output_dir)
     output_path.mkdir(exist_ok=True, parents=True)
@@ -207,6 +217,7 @@ def run(
     else:
         logger.info("Inverting network of %s unwrapped ifgs", len(unwrapped_paths))
         inverted_phase_paths, residual_paths = invert_unw_network(
+            backend=backend,
             unw_file_list=unwrapped_paths,
             conncomp_file_list=conncomp_paths,
             reference=ref_point,
@@ -251,6 +262,7 @@ def run(
             velocity_file = output_path / "velocity.tif"
 
         create_velocity(
+            backend=backend,
             unw_file_list=final_ts_paths,
             output_file=velocity_file,
             reference=ref_point,
@@ -439,7 +451,23 @@ def argmax_index(arr: ArrayLike) -> tuple[int, ...]:
     return np.unravel_index(np.argmax(arr), np.shape(arr))
 
 
-@jit
+def _jit_on_demand(func: Callable[P, T]) -> Callable[P, T]:
+    """Compile a reference solver only if a workflow actually calls it."""
+
+    @cache
+    def compiled() -> Callable[P, T]:
+        import jax
+
+        return jax.jit(func)
+
+    @wraps(func)
+    def call(*args: P.args, **kwargs: P.kwargs) -> T:
+        return compiled()(*args, **kwargs)
+
+    return call
+
+
+@_jit_on_demand
 def censored_lstsq(A, B, M):
     """Solves least squares problem subject to missing data in the right hand side.
 
@@ -464,6 +492,8 @@ def censored_lstsq(A, B, M):
     http://alexhwilliams.info/itsneuronalblog/2018/02/26/censored-lstsq/
 
     """
+    import jax.numpy as jnp
+
     # if B is a vector, simply drop out corresponding rows in A
     if B.ndim == 1 or B.shape[1] == 1:
         return jnp.linalg.lstsq(A[M], B[M])[0]
@@ -476,7 +506,7 @@ def censored_lstsq(A, B, M):
     return x, residuals
 
 
-@jit
+@_jit_on_demand
 def weighted_lstsq_single(
     A: ArrayLike,
     b: ArrayLike,
@@ -510,6 +540,8 @@ def weighted_lstsq_single(
         For a 1D `b`, this is a scalar.
 
     """
+    import jax.numpy as jnp
+
     # scale both A and b by sqrt so we are minimizing
     sqrt_weights = jnp.sqrt(weights)
     # Multiply each data point by sqrt(weight)
@@ -526,7 +558,7 @@ def weighted_lstsq_single(
     return x, residuals.ravel()
 
 
-@jit
+@_jit_on_demand
 def invert_stack(
     A: ArrayLike,
     dphi: ArrayLike,
@@ -567,6 +599,9 @@ def invert_stack(
     the entry from the data vector and the corresponding row from `A`.
 
     """
+    import jax.numpy as jnp
+    from jax import vmap
+
     n_ifgs, n_rows, n_cols = dphi.shape
 
     if weights is None:
@@ -649,7 +684,7 @@ def get_incidence_matrix(
     return A
 
 
-@jit
+@_jit_on_demand
 def estimate_velocity_pixel(x: ArrayLike, y: ArrayLike, w: ArrayLike) -> Array:
     """Estimate the velocity from a single pixel's time series.
 
@@ -668,11 +703,13 @@ def estimate_velocity_pixel(x: ArrayLike, y: ArrayLike, w: ArrayLike) -> Array:
         The estimated velocity in (unw unit) / year.
 
     """
+    import jax.numpy as jnp
+
     # Jax polyfit will grab the first *2* dimensions of y to solve in a batch
     return jnp.polyfit(x, y, deg=1, w=w.reshape(y.shape), rcond=None)[0]
 
 
-@jit
+@_jit_on_demand
 def estimate_velocity(
     x_arr: ArrayLike, unw_stack: ArrayLike, weight_stack: ArrayLike | None
 ) -> Array:
@@ -696,6 +733,9 @@ def estimate_velocity(
         E.g. if the unwrapped phase is in radians, the velocity is in rad/year.
 
     """
+    import jax.numpy as jnp
+    from jax import vmap
+
     # TODO: weighted least squares using correlation?
     n_time, n_rows, n_cols = unw_stack.shape
 
@@ -758,6 +798,7 @@ def create_velocity(
     add_overviews: bool = True,
     file_date_fmt: str = "%Y%m%d",
     overwrite: bool = False,
+    backend: TimeseriesBackend = "jax",
 ) -> None:
     """Perform pixel-wise (weighted) linear regression to estimate velocity.
 
@@ -796,6 +837,9 @@ def create_velocity(
     add_overviews : bool, optional
         If True, creates overviews of the new velocity raster.
         Default is True.
+    backend : {"jax", "rust"}, optional
+        Choose the reference implementation or Dolphin Core on CPU.
+        The native inversion implements the unweighted L1 method.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -803,6 +847,9 @@ def create_velocity(
         Refit an existing velocity raster when its inputs have been rewritten.
 
     """
+    if backend not in ("jax", "rust"):
+        raise ValueError(f"Unknown timeseries backend {backend!r}")
+    core = dolphin_core() if backend == "rust" else None
     if Path(output_file).exists() and not overwrite:
         logger.info(f"Output file {output_file} already exists, skipping velocity")
         return
@@ -863,7 +910,12 @@ def create_velocity(
         # Reference the data
         unw_stack = unw_stack - ref_data
         # Fit a line to each pixel with weighted least squares
-        velo = estimate_velocity(x_arr=x_arr, unw_stack=unw_stack, weight_stack=weights)
+        if core is None:
+            velo = estimate_velocity(
+                x_arr=x_arr, unw_stack=unw_stack, weight_stack=weights
+            )
+        else:
+            velo = core.velocity(x_arr, unw_stack, weights)
         return (
             np.where(bad_pixel_mask[rows, cols], 0, velo).astype(np.float32),
             rows,
@@ -990,6 +1042,7 @@ def invert_unw_network(
     block_shape: tuple[int, int] = (256, 256),
     num_threads: int = 4,
     file_date_fmt: str = "%Y%m%d",
+    backend: TimeseriesBackend = "jax",
 ) -> tuple[list[Path], list[Path]]:
     """Perform pixel-wise inversion of unwrapped network to get phase per date.
 
@@ -1037,6 +1090,9 @@ def invert_unw_network(
     num_threads : int
         The parallel blocks to process at once.
         Default is 4.
+    backend : {"jax", "rust"}, optional
+        Choose the reference implementation or Dolphin Core on CPU.
+        The native inversion implements the unweighted L1 method.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -1049,6 +1105,11 @@ def invert_unw_network(
         List of the output files containing the residuals.
 
     """
+    if backend not in ("jax", "rust"):
+        raise ValueError(f"Unknown timeseries backend {backend!r}")
+    if backend == "rust" and method.upper() != "L1":
+        raise ValueError("The Rust timeseries backend supports only L1 inversion")
+    core = dolphin_core() if backend == "rust" else None
     if ifg_date_pairs is None:
         ifg_date_pairs = [get_dates(f, fmt=file_date_fmt)[:2] for f in unw_file_list]
 
@@ -1176,22 +1237,23 @@ def invert_unw_network(
 
         # TODO: do i want to write residuals too? Do i need
         # to have multiple writers then, or a StackWriter?
-        if method.upper() == "L1":
-            phases, residual_sum = invert_stack_l1(A, stack)
+        if core is not None:
+            phases, residuals_per_date, residual_sum = core.invert_l1(A, stack)
+            residuals_per_date[:, masked_pixels] = np.nan
         else:
-            phases, residual_sum = invert_stack(A, stack, weights, missing_data_flags)
-
-        # Compute the full residuals, then sum them per date
-        # residuals_per_date = np.asarray(_get_residuals_per_date(A, stack, phases))
-        residuals_per_date = _get_residuals_per_date(A, stack, phases)
-
-        # Convert to meters, with LOS convention:
+            if method.upper() == "L1":
+                phases, residual_sum = invert_stack_l1(A, stack)
+            else:
+                phases, residual_sum = invert_stack(
+                    A, stack, weights, missing_data_flags
+                )
+            residuals_per_date = _get_residuals_per_date(A, stack, phases)
+            residuals_per_date = np.asarray(
+                residuals_per_date.at[:, masked_pixels].set(np.nan)
+            )
         out_displacement = constant * np.asarray(phases)
         # Set the masked pixels to be nodata in the output, and in the residuals
         out_displacement[:, masked_pixels] = unw_nodataval
-        residuals_per_date = np.asarray(
-            residuals_per_date.at[:, masked_pixels].set(np.nan)
-        )
         residual_sum = np.where(masked_pixels, np.nan, np.asarray(residual_sum))
 
         return (
@@ -1236,7 +1298,7 @@ def invert_unw_network(
     return out_paths, out_residuals_paths
 
 
-@jit
+@_jit_on_demand
 def _get_residuals_per_date(
     A: ArrayLike, x_stack: ArrayLike, b_stack: ArrayLike
 ) -> Array:
@@ -1259,6 +1321,8 @@ def _get_residuals_per_date(
         Residuals per date, shape=(n_dates, n_rows, n_cols)
 
     """
+    import jax.numpy as jnp
+
     resids_all = jnp.abs(
         A @ b_stack.reshape(A.shape[1], -1) - x_stack.reshape(A.shape[0], -1)
     )
@@ -1470,13 +1534,15 @@ def _get_largest_conncomp_mask(
     return isin_largest_conncomp
 
 
-@jax.jit
+@_jit_on_demand
 def _shrinkage(a: jnp.ndarray, kappa: float) -> jnp.ndarray:
     """Apply the shrinkage operator element-wise."""
+    import jax.numpy as jnp
+
     return jnp.maximum(0, a - kappa) - jnp.maximum(0, -a - kappa)
 
 
-@jax.jit
+@_jit_on_demand
 def least_absolute_deviations(
     A: jnp.ndarray,
     b: jnp.ndarray,
@@ -1530,6 +1596,10 @@ def least_absolute_deviations(
     LAD problems which ADMM can solve.
 
     """
+    import jax
+    import jax.numpy as jnp
+    from jax import lax
+
     m, n = A.shape
     x0 = jnp.zeros(n)
     z0 = jnp.zeros(m)
@@ -1555,11 +1625,14 @@ def least_absolute_deviations(
     return x_final, residual
 
 
-@jit
+@_jit_on_demand
 def invert_stack_l1(
     A: ArrayLike, dphi: ArrayLike, max_iter: int = 20
 ) -> tuple[Array, Array]:
     """Solve a stack of LAD problems with a fixed ADMM iteration budget."""
+    import jax
+    from jax import vmap
+
     R = jax.scipy.linalg.cholesky(A.T @ A, lower=True)
 
     # vectorize the solve function to work on 2D and 3D arrays
@@ -1578,8 +1651,12 @@ def invert_stack_l1(
     return phase, residuals
 
 
-@jit
+@_jit_on_demand
 def _invert_stack_l1_integer(A, ambiguities, max_iter):
+    from jax import vmap
+
+    from dolphin._integer_ambiguities import _round_ambiguities
+
     relaxed, _ = invert_stack_l1(A, ambiguities, max_iter=max_iter)
     round_2d = vmap(_round_ambiguities, in_axes=(None, 1, 1), out_axes=(1, 0))
     round_3d = vmap(round_2d, in_axes=(None, 2, 2), out_axes=(2, 1))
@@ -1635,6 +1712,9 @@ def invert_stack_l1_integer(
     or resolve nonunique LAD solutions.
 
     """
+    import jax
+    import jax.numpy as jnp
+
     if np.ma.is_masked(A) or np.ma.is_masked(ambiguities):
         raise ValueError("Remove missing observations; masked values are not zeros")
     A = np.asarray(A)

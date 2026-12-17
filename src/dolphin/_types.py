@@ -68,6 +68,7 @@ class ShpMethod(str, Enum):
 
 PhaseLinkBackend = Literal["jax", "rust", "cubecl"]
 ShpBackend = Literal["jax", "rust"]
+TimeseriesBackend = Literal["jax", "rust"]
 
 
 class Strides(NamedTuple):

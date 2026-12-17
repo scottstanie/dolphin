@@ -1,11 +1,13 @@
 """Extract nearest-N coherence magnitudes from coherence matrices."""
 
-import jax
-import jax.numpy as jnp
-from jax import Array
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from jax import Array
 
 
-@jax.jit
 def extract_multilooked_coherences(
     cov_matrix: Array,
     n: int,
@@ -30,6 +32,8 @@ def extract_multilooked_coherences(
         n_interferograms = sum_{k=1}^{n} (N - k) = n*N - n*(n+1)/2
 
     """
+    import jax.numpy as jnp
+
     diags = []
     for k in range(1, n + 1):
         diag_k = jnp.diag(cov_matrix, k=k)
@@ -52,14 +56,10 @@ def make_batch_extractor(n: int):
         and returns (rows, cols, n_interferograms) coherence magnitudes.
 
     """
+    import jax
 
-    @jax.jit
     def _extract_single(cov_matrix: Array) -> Array:
-        diags = []
-        for k in range(1, n + 1):
-            diag_k = jnp.diag(cov_matrix, k=k)
-            diags.append(jnp.abs(diag_k))
-        return jnp.concatenate(diags)
+        return extract_multilooked_coherences(cov_matrix, n)
 
     @jax.jit
     def extract_batch(cov_matrices: Array) -> Array:

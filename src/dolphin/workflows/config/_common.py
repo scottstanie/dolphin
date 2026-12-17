@@ -18,7 +18,7 @@ from pydantic import (
 )
 
 from dolphin import __version__ as _dolphin_version
-from dolphin._types import Bbox, PhaseLinkBackend, ShpBackend
+from dolphin._types import Bbox, PhaseLinkBackend, ShpBackend, TimeseriesBackend
 from dolphin.io import DEFAULT_HDF5_OPTIONS, DEFAULT_TIFF_OPTIONS
 from dolphin.stack import CompressedSlcPlan
 
@@ -347,6 +347,12 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
             " a single-reference network is used."
         ),
     )
+    backend: TimeseriesBackend = Field(
+        "jax",
+        description=(
+            "Use JAX for inversion and velocity, or Rust CPU for L1 and velocity."
+        ),
+    )
     method: Literal["L1", "L2"] = Field(
         "L1", description="Norm to use during timeseries inversion."
     )
@@ -388,6 +394,12 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
     num_parallel_blocks: int = Field(
         4, description="Number of parallel blocks to process at once."
     )
+
+    @model_validator(mode="after")
+    def _check_solver(self) -> TimeseriesOptions:
+        if self.backend == "rust" and self.method != "L1":
+            raise ValueError("The Rust timeseries backend supports only L1 inversion")
+        return self
 
 
 class WorkerSettings(BaseModel, extra="forbid"):

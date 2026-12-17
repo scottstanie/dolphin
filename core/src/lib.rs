@@ -6,6 +6,8 @@ mod compression;
 mod correlation;
 pub use correlation::phase_correlation;
 mod cpu;
+mod inversion;
+pub use inversion::{Inversion, Network, velocity};
 
 pub use compression::{Compression, compress};
 #[cfg(feature = "gpu")]

@@ -18,6 +18,7 @@ from opera_utils import get_dates
 
 from dolphin import io, timeseries, utils
 from dolphin._log import setup_logging
+from dolphin._native import configure_native_threads
 from dolphin._types import ReferencePoint
 from dolphin.utils import format_dates
 
@@ -278,6 +279,7 @@ def _merge(
     if opts.run_velocity:
         velocity = products[0].parent / "velocity.tif"
         timeseries.create_velocity(
+            backend=opts.backend,
             unw_file_list=products,
             output_file=velocity,
             block_shape=opts.block_shape,
@@ -334,11 +336,16 @@ def run(cfg: ParallelDisplacementWorkflow, debug: bool = False) -> ParallelOutpu
     a point that is valid in every one, then invert. Every replicate reuses
     that point.
     """
+    if cfg.timeseries_options.backend == "rust":
+        configure_native_threads(cfg.worker_settings.threads_per_worker)
     if not cfg.worker_settings.gpu_enabled:
         # A native solve must preserve visible devices, including for a later
         # CubeCL invocation in the same process.
         utils.disable_gpu(hide_cuda=cfg.phase_linking.backend == "jax")
-    utils.set_num_threads(cfg.worker_settings.threads_per_worker)
+    utils.set_num_threads(
+        cfg.worker_settings.threads_per_worker,
+        limit_numba=cfg.phase_linking.backend == "jax",
+    )
     files = cfg.cslc_file_list
     fmt = cfg.input_options.cslc_date_fmt
     dates = [get_dates(p, fmt=fmt)[0] for p in files]

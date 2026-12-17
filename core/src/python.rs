@@ -101,6 +101,8 @@ fn _link<'py>(
 fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add_function(wrap_pyfunction!(_link, module)?)?;
+    module.add_function(wrap_pyfunction!(_invert_l1, module)?)?;
+    module.add_function(wrap_pyfunction!(_velocity, module)?)?;
     module.add_function(wrap_pyfunction!(_unit_phases, module)?)?;
     module.add_function(wrap_pyfunction!(_sandwich, module)?)?;
     module.add_function(wrap_pyfunction!(_compress, module)?)?;
@@ -354,6 +356,60 @@ fn _correlation<'py>(
     let data = ifg.as_slice()?;
     let out = py
         .allow_threads(|| phase_correlation(data, shape, window))
+        .map_err(exception)?;
+    Ok(PyArray1::from_vec(py, out))
+}
+
+type FloatArray<'py> = Bound<'py, PyArray1<f32>>;
+
+#[pyfunction]
+fn _invert_l1<'py>(
+    py: Python<'py>,
+    incidence: numpy::PyReadonlyArray2<'py, f32>,
+    values: PyReadonlyArray3<'py, f32>,
+    iterations: usize,
+) -> PyResult<(FloatArray<'py>, FloatArray<'py>, FloatArray<'py>)> {
+    let shape = [incidence.shape()[0], incidence.shape()[1]];
+    if shape[0] != values.shape()[0] || !incidence.is_c_contiguous() || !values.is_c_contiguous() {
+        return Err(PyValueError::new_err(
+            "expected contiguous incidence and matching stack",
+        ));
+    }
+    let a = incidence.as_slice()?;
+    let data = values.as_slice()?;
+    let out = py
+        .allow_threads(|| Network::new(a, shape)?.invert_l1(data, iterations))
+        .map_err(exception)?;
+    Ok((
+        PyArray1::from_vec(py, out.phase),
+        PyArray1::from_vec(py, out.residuals),
+        PyArray1::from_vec(py, out.total),
+    ))
+}
+
+#[pyfunction]
+#[pyo3(signature=(times, values, weights))]
+fn _velocity<'py>(
+    py: Python<'py>,
+    times: numpy::PyReadonlyArray1<'py, f64>,
+    values: PyReadonlyArray3<'py, f32>,
+    weights: Option<PyReadonlyArray3<'py, f32>>,
+) -> PyResult<FloatArray<'py>> {
+    if times.shape()[0] != values.shape()[0]
+        || !values.is_c_contiguous()
+        || weights
+            .as_ref()
+            .is_some_and(|w| w.shape() != values.shape() || !w.is_c_contiguous())
+    {
+        return Err(PyValueError::new_err(
+            "expected a time per image and matching contiguous weights",
+        ));
+    }
+    let t = times.as_slice()?;
+    let data = values.as_slice()?;
+    let w = weights.as_ref().map(|v| v.as_slice()).transpose()?;
+    let out = py
+        .allow_threads(|| velocity(t, data, w))
         .map_err(exception)?;
     Ok(PyArray1::from_vec(py, out))
 }

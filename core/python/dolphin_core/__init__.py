@@ -15,11 +15,13 @@ from ._dolphin_core import (
     _correlation,
     _glrt,
     _has_nan,
+    _invert_l1,
     _ks,
     _link,
     _sandwich,
     _similarity,
     _unit_phases,
+    _velocity,
 )
 from ._dolphin_core import (
     gpu_backend as _gpu_backend,
@@ -29,6 +31,7 @@ from ._dolphin_core import (
 )
 
 __all__ = [
+    "Inversion",
     "LinkOutput",
     "__version__",
     "brightest",
@@ -36,6 +39,7 @@ __all__ = [
     "glrt_neighbors",
     "gpu_backend",
     "has_nan",
+    "invert_l1",
     "ks_neighbors",
     "phase_correlation",
     "run_cpl",
@@ -43,6 +47,7 @@ __all__ = [
     "set_num_threads",
     "similarity",
     "unit_phases",
+    "velocity",
 ]
 
 
@@ -380,3 +385,48 @@ def sampling_factors(
     return factor.reshape(*phase.shape, math.prod(block_grid)), count.reshape(
         estimator.shape
     )
+
+
+class Inversion(NamedTuple):
+    """Return the L1 fit, incident residuals per date and total per pixel."""
+
+    phase: np.ndarray
+    residuals: np.ndarray
+    total: np.ndarray
+
+
+def invert_l1(incidence: ArrayLike, stack: ArrayLike, max_iter: int = 20) -> Inversion:
+    """Fit an unweighted interferogram network over one block on CPU.
+
+    Pass the reduced incidence matrix with the reference column removed.
+    Stack axes are ordered as interferograms, rows, columns. Use spatially
+    referenced samples and apply the workflow's missing-data policy before
+    solving. The solver uses the same fixed ADMM budget as Dolphin.
+    """
+    a = np.ascontiguousarray(incidence, dtype=np.float32)
+    b = np.ascontiguousarray(stack, dtype=np.float32)
+    if a.ndim != 2 or b.ndim != 3 or a.shape[0] != b.shape[0]:
+        raise ValueError("Expected a matrix and a stack with one image per row")
+    if max_iter < 1:
+        raise ValueError("max_iter must be positive")
+    phase, residuals, total = _invert_l1(a, b, max_iter)
+    shape = (a.shape[1], *b.shape[1:])
+    return Inversion(
+        phase.reshape(shape), residuals.reshape(shape), total.reshape(b.shape[1:])
+    )
+
+
+def velocity(
+    days: ArrayLike, stack: ArrayLike, weights: ArrayLike | None = None
+) -> np.ndarray:
+    """Fit velocities per 365.25 days to a stack of displacement images on CPU.
+
+    Weights multiply the unsquared residual as in `numpy.polyfit`. Return
+    NaN for a pixel with fewer than two distinct weighted dates.
+    """
+    t = np.ascontiguousarray(days, dtype=np.float64)
+    values = np.ascontiguousarray(stack, dtype=np.float32)
+    if t.ndim != 1 or values.ndim != 3 or len(t) != values.shape[0]:
+        raise ValueError("Expected one time per displacement image")
+    w = None if weights is None else np.ascontiguousarray(weights, dtype=np.float32)
+    return _velocity(t, values, w).reshape(values.shape[1:])

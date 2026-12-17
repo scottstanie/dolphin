@@ -17,6 +17,7 @@ from tqdm.auto import tqdm
 
 from dolphin import __version__, timeseries, utils
 from dolphin._log import log_runtime, setup_logging
+from dolphin._native import configure_native_threads
 from dolphin.timeseries import ReferencePoint
 from dolphin.unwrap import DEFAULT_UNW_NODATA
 
@@ -228,11 +229,16 @@ def run(
     # TODO: need to pass the cfg filename for the logger
     logger.debug(cfg.model_dump())
 
+    if cfg.timeseries_options.backend == "rust":
+        configure_native_threads(cfg.worker_settings.threads_per_worker)
     if not cfg.worker_settings.gpu_enabled:
         # A native solve must preserve visible devices, including for a later
         # CubeCL invocation in the same process.
         utils.disable_gpu(hide_cuda=cfg.phase_linking.backend == "jax")
-    utils.set_num_threads(cfg.worker_settings.threads_per_worker)
+    utils.set_num_threads(
+        cfg.worker_settings.threads_per_worker,
+        limit_numba=cfg.phase_linking.backend == "jax",
+    )
 
     grouped = _prepare_grouped_inputs(cfg)
     num_parallel = min(
@@ -487,6 +493,7 @@ def run(
             reference_candidate_threshold=0.95,
             output_dir=ts_opts._directory,
             method=timeseries.InversionMethod(ts_opts.method),
+            backend=ts_opts.backend,
             run_velocity=ts_opts.run_velocity,
             velocity_file=ts_opts._velocity_file,
             mask_path=cfg.mask_file if ts_opts.apply_mask_to_timeseries else None,

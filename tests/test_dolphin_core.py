@@ -454,3 +454,61 @@ for method in ("glrt","ks","gaussian","rect"):
     assert out.uncertainty.factor.shape == (8,7,8,6)
 """
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+@pytest.mark.parametrize("n,iterations", [(4, 1), (7, 20), (25, 20), (78, 20)])
+def test_native_inversion(n, iterations):
+    """Compare the fixed-budget solution and both residual products on a network."""
+    from dolphin import timeseries as ts
+
+    rng = np.random.default_rng(125)
+    edges = [(a, b) for a in range(n) for b in range(a + 1, min(a + 4, n))]
+    # Reverse one row and use an interior temporal reference.
+    edges[0] = edges[0][::-1]
+    a = np.zeros((len(edges), n), np.float32)
+    for i, (ref, sec) in enumerate(edges):
+        a[i, ref] = -1
+        a[i, sec] = 1
+    a = np.delete(a, n // 2, axis=1)
+    stack = rng.standard_normal((len(a), 3, 17), dtype=np.float32)
+    stack[:, 0, 3] = 0
+    stack[::4, 1, 8] += np.float32(2 * np.pi)
+    x, total = ts.invert_stack_l1(a, stack, max_iter=iterations)
+    residual = ts._get_residuals_per_date(a, stack, x)
+    result = core.invert_l1(a, stack[:, :, ::-1], max_iter=iterations)
+    np.testing.assert_allclose(result.phase[:, :, ::-1], x, atol=1.5e-4)
+    np.testing.assert_allclose(result.total[:, ::-1], total, atol=1.5e-4)
+    np.testing.assert_allclose(result.residuals[:, :, ::-1], residual, atol=1.5e-4)
+
+
+@pytest.mark.parametrize("weighted", [True, False])
+def test_native_velocity(weighted):
+    """Use the same observation weights as the reference polyfit."""
+    from dolphin.timeseries import estimate_velocity
+
+    rng = np.random.default_rng(455)
+    days = np.array([0.0, 3.5, 13.6, 21.0, 28.0, 46.0, 52.0])
+    stack = rng.standard_normal((7, 11, 61), dtype="f4")
+    weights = rng.uniform(0.1, 1.0, size=stack.shape).astype("f4") if weighted else None
+    actual = core.velocity(days, stack, weights)
+    expected = estimate_velocity(days, stack, weights)
+    np.testing.assert_allclose(actual, expected, rtol=2e-5, atol=3e-5)
+    if weights is not None:
+        weights[1:, 0, 0] = 0
+        assert np.isnan(core.velocity(days, stack, weights)[0, 0])
+
+
+def test_native_inversion_validation():
+    """Reject a disconnected graph and unsupported weighted inversion early."""
+    from dolphin.workflows.config import TimeseriesOptions
+
+    with pytest.raises(ValueError, match="disconnected"):
+        core.invert_l1([[1.0, 0.0], [1.0, 0.0]], np.zeros((2, 2, 3)))
+    with pytest.raises(ValueError, match="positive"):
+        core.invert_l1([[1.0]], np.ones((1, 2, 3)), max_iter=0)
+    with pytest.raises(ValueError, match="one time"):
+        core.velocity([1.0, 2.0], np.ones((3, 1, 1)))
+    with pytest.raises(ValueError, match="matching"):
+        core.velocity([1.0, 2.0], np.ones((2, 1, 1)), np.ones((2, 3, 4)))
+    with pytest.raises(ValueError, match="supports only L1"):
+        TimeseriesOptions(method="L2", backend="rust")

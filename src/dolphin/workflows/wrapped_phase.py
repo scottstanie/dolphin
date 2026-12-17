@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import datetime
 import logging
-import os
 import time
 from pathlib import Path
 from typing import NamedTuple, Optional, Sequence, cast
@@ -11,7 +10,7 @@ from opera_utils import get_dates, make_nodata_mask
 
 from dolphin import Bbox, Filename, interferogram, masking, ps
 from dolphin._log import log_runtime, setup_logging
-from dolphin._native import dolphin_core
+from dolphin._native import configure_native_threads
 from dolphin.io import VRTStack
 from dolphin.utils import get_nearest_date_idx
 from dolphin.workflows import UnwrapMethod
@@ -115,18 +114,9 @@ def run(
     t0 = time.perf_counter()
     setup_logging(debug=debug, filename=cfg.log_file)
     if cfg.phase_linking.backend != "jax":
-        core = dolphin_core()
+        core = configure_native_threads(cfg.worker_settings.threads_per_worker)
         if cfg.phase_linking.backend == "cubecl":
             logger.info("Using CubeCL on %s", core.gpu_backend())
-        if "RAYON_NUM_THREADS" not in os.environ:
-            requested = cfg.worker_settings.threads_per_worker
-            active = core.set_num_threads(requested)
-            if active != requested:
-                logger.warning(
-                    "Dolphin Core already has %s threads. Set RAYON_NUM_THREADS "
-                    "before starting Python to change the pool size.",
-                    active,
-                )
     if tqdm_kwargs is None:
         tqdm_kwargs = {}
     work_dir = cfg.work_directory

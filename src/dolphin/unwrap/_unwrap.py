@@ -13,7 +13,6 @@ from tqdm.auto import tqdm
 from dolphin import io
 from dolphin._types import Filename
 from dolphin.goldstein import goldstein
-from dolphin.interpolation import interpolate
 from dolphin.utils import DummyProcessPoolExecutor, full_suffix
 from dolphin.workflows import UnwrapMethod, UnwrapOptions
 
@@ -433,6 +432,8 @@ def unwrap(
             coherent_pixel_mask &= sim >= sim_cutoff
 
         logger.info(f"Interpolating {pre_interp_ifg_filename} -> {interp_ifg_filename}")
+        from dolphin.interpolation import interpolate
+
         modified_ifg = interpolate(
             ifg=pre_interp_ifg,
             weights=coherent_pixel_mask,

@@ -1,5 +1,7 @@
 """Load the optional Rust implementation only when explicitly requested."""
 
+import logging
+import os
 from types import ModuleType
 
 
@@ -15,3 +17,17 @@ def dolphin_core() -> ModuleType:
             "'python -m pip install ./core' from the Dolphin checkout."
         ) from exc
     return dolphin_core
+
+
+def configure_native_threads(requested: int) -> ModuleType:
+    """Set the Rayon budget before the first compute call in this process."""
+    core = dolphin_core()
+    if "RAYON_NUM_THREADS" not in os.environ:
+        active = core.set_num_threads(requested)
+        if active != requested:
+            logging.getLogger("dolphin").warning(
+                "Dolphin Core already has %s threads. Set RAYON_NUM_THREADS "
+                "before starting Python to change the pool size.",
+                active,
+            )
+    return core

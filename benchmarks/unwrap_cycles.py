@@ -132,6 +132,77 @@ def diagnose(
     }
 
 
+def spatial_summary(left: Path, right: Path, result: dict[str, Any]) -> dict[str, Any]:
+    """Locate displacement and velocity outliers relative to local cycle changes.
+
+    Compare a pair of segmented workflows on a shared grid in meters.
+    Count distinct pixels separately from pixel-date observations.
+    """
+    prefix = Path("observed/merged_timeseries")
+    point = tuple(result["reference_pixel"])
+    for folder in left, right:
+        ref = folder / "observed/reference/reference_point.txt"
+        if tuple(map(int, ref.read_text().strip().split(","))) != point:
+            raise ValueError("Expected matching reference pixels")
+
+    with rasterio.open(left / prefix / "velocity.tif") as ds:
+        grid = (ds.shape, ds.crs, ds.transform)
+
+    def delta(path: Path, unit: str) -> np.ndarray:
+        def load(root: Path) -> np.ndarray:
+            with rasterio.open(root / path) as src:
+                if grid != (src.shape, src.crs, src.transform):
+                    raise ValueError(f"Different grid for {path}")
+                if unit and src.units[0] != unit:
+                    raise ValueError(f"Expected {unit} for {path}")
+                return src.read(1, masked=True).astype("float64").filled(np.nan)
+
+        return load(right) - load(left)
+
+    velocity = np.abs(delta(prefix / "velocity.tif", "meters / year"))
+    cycles = np.zeros(velocity.shape, dtype=int)
+    for record in result["differences"]:
+        if not record["cycles"]:
+            continue
+        change = delta(Path(record["pair"]), "")
+        if not np.isfinite(change[point]):
+            raise ValueError("Missing reference pixel for a changed pair")
+        cycles += np.abs(change - change[point]) > np.pi
+    mask = cycles > 0
+    hits = np.zeros(velocity.shape, dtype=int)
+    peak = np.zeros_like(velocity)
+    paths = sorted((left / prefix).glob("[0-9]*.tif"))
+    if not paths or [p.name for p in paths] != sorted(
+        p.name for p in (right / prefix).glob("[0-9]*.tif")
+    ):
+        raise ValueError("Expected matching displacements")
+    for path in paths:
+        values = np.abs(delta(prefix / path.name, "meters"))
+        hits += values > 1e-3
+        np.fmax(peak, values, out=peak)
+
+    def maximum(values: np.ndarray) -> float | None:
+        valid = values[np.isfinite(values)]
+        return 1000 * float(valid.max()) if valid.size else None
+
+    return {
+        "dates": len(paths),
+        "valid_pixels": int(np.isfinite(velocity).sum()),
+        "changed_pairs": sum(bool(r["cycles"]) for r in result["differences"]),
+        "cycles": int(cycles.sum()),
+        "cycle_pixels": int(mask.sum()),
+        "disp_gt_mm": int(hits.sum()),
+        "disp_pixels": int((hits > 0).sum()),
+        "disp_at_cycle_pixels": int(hits[mask].sum()),
+        "max_disp_mm": maximum(peak),
+        "max_elsewhere_mm": maximum(peak[~mask]),
+        "velocity_pixels": int((velocity > 1e-3).sum()),
+        "velocity_at_cycle_pixels": int((velocity[mask] > 1e-3).sum()),
+        "max_rate_elsewhere_mm_y": maximum(velocity[~mask]),
+        "max_dates_over_mm": int(hits.max()),
+    }
+
+
 def main() -> None:
     """Report differing pairs and optional cross checks as JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -140,6 +211,11 @@ def main() -> None:
     parser.add_argument("--reference-pixel", type=int, required=True, nargs=2)
     parser.add_argument("--looks", type=float)
     parser.add_argument("--interp-cutoff", type=float)
+    parser.add_argument(
+        "--spatial",
+        action="store_true",
+        help="Also check merged time series in meters.",
+    )
     args = parser.parse_args()
     output = diagnose(
         args.left,
@@ -148,6 +224,8 @@ def main() -> None:
         args.looks,
         args.interp_cutoff,
     )
+    if args.spatial:
+        output["spatial"] = spatial_summary(args.left, args.right, output)
     print(json.dumps(output, allow_nan=False))
 
 

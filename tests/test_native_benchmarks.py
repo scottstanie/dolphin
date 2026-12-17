@@ -215,3 +215,87 @@ def test_replay_glrt(tmp_path, monkeypatch):
     counts[2, 2] += 1
     with pytest.raises(AssertionError):
         replay_glrt.replay(ref, native)
+
+
+def test_spatial_summary(tmp_path, monkeypatch):
+    """Separate persistent time series errors from the number of distinct pixels."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.unwrap_cycles import diagnose, spatial_summary
+
+    a, b = tmp_path / "first", tmp_path / "second"
+    for root in a, b:
+        observed = root / "observed"
+        ref = observed / "reference/reference_point.txt"
+        ref.parent.mkdir(parents=True)
+        ref.write_text("0,0")
+        for file, unit, sample in [
+            (
+                "segment_0000_0003/unwrapped/20230101_20230102.unw.tif",
+                "radians",
+                2 * np.pi,
+            ),
+            ("merged_timeseries/20230101_20230102.tif", "meters", 0.003),
+            ("merged_timeseries/20230101_20230103.tif", "meters", 0.002),
+            ("merged_timeseries/velocity.tif", "meters / year", 0.01),
+        ]:
+            path = observed / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            values = np.zeros((2, 3), dtype="f4")
+            if root == b:
+                values[0, 1] = sample
+                if unit == "radians":
+                    values += 2 * np.pi
+            with rasterio.open(
+                path,
+                "w",
+                driver="GTiff",
+                width=3,
+                height=2,
+                dtype="float32",
+                count=1,
+                transform=from_origin(100, 200, 3, 3),
+            ) as ds:
+                ds.write(values, 1)
+                ds.set_band_unit(1, unit)
+    record = diagnose(a, b, (0, 0))
+    summary = spatial_summary(a, b, record)
+    assert record["differences"][0]["cycles"] == 6
+    assert summary["cycle_pixels"] == summary["disp_pixels"] == 1
+    assert summary["disp_gt_mm"] == summary["disp_at_cycle_pixels"] == 2
+    assert summary["max_disp_mm"] == pytest.approx(3)
+    assert summary["velocity_at_cycle_pixels"] == 1
+    assert summary["max_elsewhere_mm"] == 0
+    ref.write_text("0,1")
+    with pytest.raises(ValueError, match="reference"):
+        spatial_summary(a, b, record)
+
+
+def test_burst_support_override(monkeypatch, tmp_path):
+    """Leave unmodified JAX runs free of the new support field by default."""
+    from argparse import Namespace
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.parallel_bursts import config
+
+    args = Namespace(
+        backend="jaxcpu",
+        workers=4,
+        threads=1,
+        dates=25,
+        block=(384, 384),
+        stitch=True,
+        strides=(3, 6),
+        half=(5, 11),
+        zstd=False,
+        h5_chunks=False,
+        shp_backend=None,
+    )
+    settings = config(args, ["slc.h5"], tmp_path, "jax")["phase_linking"]
+    assert "backend" not in settings and "shp_backend" not in settings
+    args.shp_backend = "rust"
+    settings = config(args, ["slc.h5"], tmp_path, "jax")["phase_linking"]
+    assert settings["shp_backend"] == "rust"

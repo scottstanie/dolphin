@@ -106,6 +106,7 @@ def config(
         },
         "phase_linking": {
             **({"backend": backend} if backend != "jax" else {}),
+            **({"shp_backend": args.shp_backend} if args.shp_backend else {}),
             "half_window": dict(zip(("y", "x"), args.half, strict=True)),
             "ministack_size": args.dates,
             "use_evd": True,
@@ -210,6 +211,7 @@ def benchmark(args: argparse.Namespace) -> None:
         "stitch": args.stitch,
         "opera_archive": args.archive is not None,
         "h5_chunk_reader": args.h5_chunks,
+        "shp_backend": args.shp_backend,
         "zstd": args.zstd,
         "workers": args.workers,
         "threads": args.threads,
@@ -251,6 +253,11 @@ def main() -> None:
     parser.add_argument("--workers", type=int)
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--h5-chunks", action="store_true")
+    parser.add_argument(
+        "--shp-backend",
+        choices=("jax", "rust"),
+        help="Override GLRT only. Native runs with --shp-backend jax use JAX CPU.",
+    )
     parser.add_argument(
         "--zstd", action="store_true", help="Use lossless ZSTD level 1."
     )

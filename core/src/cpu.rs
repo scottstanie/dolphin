@@ -221,12 +221,10 @@ pub(crate) fn finish(c: &mut [C], solver: &mut Solver, opt: Options, dst: &mut [
     }
 }
 
-// Sum each unordered triangle once. The extra term preserves Dolphin's
-// trace formula when an unsupported date has a zero diagonal.
+// Sum each unordered triangle once. An absent date has no weighted edges.
 fn closure_coherence(c: &[C], mag: &[f32], n: usize) -> f32 {
-    let missing = (0..n).filter(|i| c[i * (n + 1)].re == 0.).count();
-    let mut num = missing as f64 / 3.;
-    let mut den = num;
+    let mut num = 0.0f64;
+    let mut den = 0.0f64;
     for i in 0..n {
         for j in i + 1..n {
             let z = c[i * n + j];
@@ -242,7 +240,7 @@ fn closure_coherence(c: &[C], mag: &[f32], n: usize) -> f32 {
         }
     }
     if den > 0. {
-        (num / den).max(0.) as f32
+        (num / den).clamp(0., 1.) as f32
     } else {
         0.
     }

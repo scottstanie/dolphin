@@ -80,6 +80,7 @@ fn missing_and_disconnected_observations() {
     let a = link(&z, [3, 5, 5], None, opt, Backend::Cpu).unwrap();
     let p = a.pixels().next().unwrap();
     assert!(p.temporal_coherence.is_nan());
+    assert_eq!(p.closure_coherence, 0.);
     assert!(p.phase.as_flattened().iter().all(|v| v.is_nan()));
 }
 

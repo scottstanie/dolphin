@@ -307,6 +307,8 @@ def run(
             h5_chunk_reader=cfg.worker_settings.h5_chunk_reader,
             zstd_level=cfg.output_options.phase_zstd_level,
             flatten=cfg.phase_linking.flatten,
+            evd_max_updates=cfg.phase_linking.evd_max_updates,
+            evd_tolerance=cfg.phase_linking.evd_tolerance,
             block_shape=cfg.worker_settings.block_shape,
             max_workers=max_workers,
             **kwargs,

@@ -122,6 +122,8 @@ def run_cpl(
     crlb_num_looks: float | None = None,
     backend: Literal["rust", "cubecl"] = "rust",
     cubecl_device: int = 0,
+    evd_max_updates: int = 49,
+    evd_tolerance: float = 1e-5,
 ) -> LinkOutput:
     """Link a complex (dates, rows, columns) block using Dolphin conventions.
 
@@ -132,6 +134,10 @@ def run_cpl(
     device raises an error. Components retain their eigenvector magnitude.
     Use Dolphin's `run_phase_linking` for unit phases, mask handling, PS
     replacement and optional sandwich uncertainty.
+
+    `evd_max_updates` counts matrix-vector updates. `evd_tolerance` is the
+    Euclidean change in the unit vector. Both apply to all power iterations,
+    including flattening and EVD fallback. EMI inverse iteration is unchanged.
     """
     if backend not in ("rust", "cubecl"):
         raise ValueError(f"Unknown dolphin-core backend {backend!r}")
@@ -145,6 +151,8 @@ def run_cpl(
         raise ValueError("Expected positive strides and nonnegative widths")
     if baseline_lag is not None and baseline_lag < 1:
         raise ValueError("baseline_lag must be positive")
+    if not 1 <= evd_max_updates <= 2**31 - 2:
+        raise ValueError("evd_max_updates must be in [1, 2147483646]")
     if crlb_num_looks is not None and (
         not math.isfinite(crlb_num_looks) or crlb_num_looks <= 0
     ):
@@ -176,6 +184,8 @@ def run_cpl(
         baseline_lag,
         looks if compute_crlb else None,
         weights,
+        evd_max_updates,
+        evd_tolerance,
     ).reshape(*out_shape, -1)
 
     if weights is None:

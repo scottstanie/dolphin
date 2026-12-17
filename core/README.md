@@ -121,10 +121,39 @@ when comparing the Rust and Python APIs. Python defaults to EMI with
 flattening and a Fisher bound. The Rust defaults leave flattening and the
 bound disabled.
 
+## Check power iteration
+
+Each EVD pass uses up to 49 matrix-vector updates. It stops when the
+Euclidean change in the normalized vector is at most `1e-5`. These defaults
+match the uncertainty workflow. Two close leading eigenvalues can slow
+convergence. A small component can also have a large phase error after the
+vector as a whole has almost stopped changing.
+
+Try a longer run with a tighter tolerance on the same block.
+
+```python
+refined = core.run_cpl(
+    z, (5, 5), (4, 4), backend="rust", use_evd=True,
+    flatten=False, compute_crlb=False, evd_max_updates=1000, evd_tolerance=1e-7,
+)
+change = np.angle(refined.cpx_phase * out.cpx_phase.conj())
+```
+
+The Rust `Options` fields have the same names. The settings apply to the
+preliminary EVD for flattening and to the EVD fallback when EMI fails.
+Inverse iteration for EMI keeps its original stopping rule. A larger limit
+can increase runtime. Reaching it does not certify convergence. From the
+Dolphin checkout, `benchmarks/phase_link_core.py --check-evd` compares
+unflattened EVD against a direct double-precision solve outside the timer.
+
 ## Execution details
 
 * The CPU path uses Rayon for spatial work, with double-precision
-  factorizations for EMI and Fisher calculations.
+  factorizations for EMI and Fisher calculations. For stacks of at least
+  32 dates with more than one third zero weights, the CPU compacts each
+  reduction lane independently to preserve accumulation order. Flattening
+  retains the original coherence matrices when they fit in 64 MiB per
+  call. Above that limit it recomputes them one window at a time.
 * CubeCL computes local covariance, optional flattening, weighted EVD
   and coherence diagnostics. It also solves EMI and Fisher systems for
   up to 48 dates in workgroup memory. Larger systems and poorly conditioned

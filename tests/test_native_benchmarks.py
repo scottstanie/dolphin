@@ -43,6 +43,46 @@ def test_phase_link_process_time_and_exact_comparison(monkeypatch, capsys):
     assert timing["median_s"] == 3 and timing["median_cpu_s"] == 7
 
 
+def test_direct_evd_checks_all_non_ps_windows(monkeypatch):
+    """Handle a nonzero reference, masks, edge windows and missing observations."""
+    import numpy as np
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.phase_link_core import check_evd
+
+    phases = np.exp(1j * np.array([0.0, 0.25, -0.5]))
+    stack = np.broadcast_to(phases[:, None, None], (3, 7, 11)).copy()
+    stack[1, 1, 3] = np.nan
+    phase = np.broadcast_to(
+        (phases * phases[2].conj())[:, None, None], (3, 3, 5)
+    ).copy()
+    phase[1, 2, 4] *= np.exp(0.5j)
+    phase[:, 1, 1] = np.nan
+    ps = np.zeros((7, 11), bool)
+    ps[0, 0] = True
+    weights = np.full((3, 5, 3, 5), 0.5)
+    weights[1, 2] = 0
+    options = {
+        "half_window": (1, 2),
+        "strides": (2, 2),
+        "reference_idx": -1,
+        "use_evd": True,
+        "flatten": False,
+        "neighbor_arrays": weights,
+        "ps_mask": ps,
+    }
+    result = check_evd(stack, options, phase)
+    assert result["ps"] == result["unsupported"] == result["invalid_output"] == 1
+    assert result["compared"] == 12 and result["phases"] == 24
+    assert result["above_1mrad"] == result["pixels_above_100mrad"] == 1
+    assert result["max_rad"] == pytest.approx(0.5)
+    assert result["median_rad"] < 1e-12
+    weights.fill(0)
+    assert check_evd(stack, options, phase)["max_rad"] is None
+    with pytest.raises(ValueError, match="unflattened"):
+        check_evd(stack, dict(options, flatten=True), phase)
+
+
 def test_replay_phase_outliers(monkeypatch):
     """Separate the iteration error from perturbations of the linked phase."""
     import numpy as np

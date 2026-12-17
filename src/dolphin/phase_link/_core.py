@@ -105,6 +105,8 @@ def run_phase_linking(
     uncertainty_block_grid: tuple[int, int] | None = None,
     backend: PhaseLinkBackend = "jax",
     cubecl_device: int = 0,
+    evd_max_updates: int = 49,
+    evd_tolerance: float = 1e-5,
 ) -> PhaseLinkOutput:
     """Estimate the linked phase for a stack of SLCs.
 
@@ -188,6 +190,11 @@ def run_phase_linking(
         Install the optional `dolphin-core` package for either native option.
     cubecl_device : int, optional
         Index among visible CUDA devices. Use zero for Metal.
+    evd_max_updates : int, optional
+        Limit each power iteration to this many updates. The default is 49.
+    evd_tolerance : float, optional
+        Stop when the unit eigenvector changes by at most this Euclidean
+        distance. Applies to EVD, including flattening and EMI fallback.
 
     Returns
     -------
@@ -263,6 +270,8 @@ def run_phase_linking(
         crlb_num_looks=crlb_num_looks,
         backend=backend,
         cubecl_device=cubecl_device,
+        evd_max_updates=evd_max_updates,
+        evd_tolerance=evd_tolerance,
     )
 
     # Get the smaller, looked versions of the masks
@@ -363,6 +372,8 @@ def run_cpl(
     crlb_num_looks: float | None = None,
     backend: PhaseLinkBackend = "jax",
     cubecl_device: int = 0,
+    evd_max_updates: int = 49,
+    evd_tolerance: float = 1e-5,
 ) -> PhaseLinkOutput:
     """Run the Combined Phase Linking (CPL) algorithm.
 
@@ -421,6 +432,11 @@ def run_cpl(
         Install the optional `dolphin-core` package for either native option.
     cubecl_device : int, optional
         Index among visible CUDA devices. Use zero for Metal.
+    evd_max_updates : int, optional
+        Limit each power iteration to this many updates. The default is 49.
+    evd_tolerance : float, optional
+        Stop when the unit eigenvector changes by at most this Euclidean
+        distance. Applies to EVD, including flattening and EMI fallback.
 
     Returns
     -------
@@ -460,6 +476,8 @@ def run_cpl(
             crlb_num_looks=crlb_num_looks,
             backend=backend,
             cubecl_device=cubecl_device,
+            evd_max_updates=evd_max_updates,
+            evd_tolerance=evd_tolerance,
         )
         return PhaseLinkOutput(**linked._asdict())
 
@@ -486,6 +504,8 @@ def run_cpl(
             C_arrays_full,
             use_evd=True,
             compute_crlb=False,
+            evd_max_updates=evd_max_updates,
+            evd_tolerance=evd_tolerance,
         )
         cpx_phase0 = jnp.moveaxis(cpx_phase0, -1, 0)
         cpx_up = upsample_nearest(cpx_phase0, slc_stack.shape[1:], use_jax=True)
@@ -548,6 +568,8 @@ def run_cpl(
         num_looks=num_looks,
         first_real_slc_idx=first_real_slc_idx,
         compute_crlb=compute_crlb,
+        evd_max_updates=evd_max_updates,
+        evd_tolerance=evd_tolerance,
     )
     # Get the temporal coherence
     temp_coh = metrics.estimate_temp_coh(cpx_phase, C_arrays)
@@ -597,6 +619,8 @@ def process_coherence_matrices(
     num_looks: float = 1,
     first_real_slc_idx: int = 0,
     compute_crlb: bool = True,
+    evd_max_updates: int = 49,
+    evd_tolerance: float = 1e-5,
 ) -> tuple[Array, Array, Array, Array]:
     """Estimate the linked phase for a stack of coherence matrices.
 
@@ -631,6 +655,11 @@ def process_coherence_matrices(
     compute_crlb : bool, optional
         Whether to compute the CRLB
         Default is True.
+    evd_max_updates : int, optional
+        Limit each power iteration to this many updates. The default is 49.
+    evd_tolerance : float, optional
+        Stop when the unit eigenvector changes by at most this Euclidean
+        distance. Applies to EVD, including flattening and EMI fallback.
 
     Returns
     -------
@@ -657,6 +686,8 @@ def process_coherence_matrices(
         num_looks=num_looks,
         first_real_slc_idx=first_real_slc_idx,
         compute_crlb=compute_crlb,
+        evd_max_updates=evd_max_updates,
+        evd_tolerance=evd_tolerance,
     )
 
 

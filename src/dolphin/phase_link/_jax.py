@@ -23,6 +23,8 @@ from ._eigenvalues import eigh_largest_stack, eigh_smallest_stack
         "num_looks",
         "first_real_slc_idx",
         "compute_crlb",
+        "evd_max_updates",
+        "evd_tolerance",
     ),
 )
 def process_coherence_matrices(
@@ -34,6 +36,8 @@ def process_coherence_matrices(
     num_looks: float = 1,
     first_real_slc_idx: int = 0,
     compute_crlb: bool = True,
+    evd_max_updates: int = 49,
+    evd_tolerance: float = 1e-5,
 ) -> tuple[Array, Array, Array, Array]:
     """Solve the JAX reference problem for a batch of coherence matrices."""
     rows, cols, n, _ = C_arrays.shape
@@ -44,7 +48,11 @@ def process_coherence_matrices(
     reference_idx %= n
     del first_real_slc_idx  # Compressed and real dates use the same phase gauge.
 
-    evd_eig_vals, evd_eig_vecs = eigh_largest_stack(C_arrays * jnp.abs(C_arrays))
+    evd_eig_vals, evd_eig_vecs = eigh_largest_stack(
+        C_arrays * jnp.abs(C_arrays),
+        max_updates=evd_max_updates,
+        tolerance=evd_tolerance,
+    )
 
     Gamma = jnp.abs(C_arrays)
 

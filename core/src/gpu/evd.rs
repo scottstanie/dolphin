@@ -17,6 +17,8 @@ pub fn power(
     matrix: &Array<f32>,
     params: &Array<u32>,
     out: &mut Array<f32>,
+    evd_max_updates: u32,
+    evd_tol_squared: f32,
     #[comptime] chunks: usize,
     #[comptime] preliminary: bool,
     #[comptime] prepared: bool,
@@ -55,9 +57,16 @@ pub fn power(
     sync_cube();
     let mut diff: f32 = 1.0f32;
     let mut value: f32 = 0.0f32;
-    let mut iter: u32 = 1u32;
+    let mut updates: u32 = 0u32;
+    let mut limit = evd_max_updates;
+    let mut tolerance = evd_tol_squared;
+    if emi {
+        limit = 49u32;
+        tolerance = 1e-10f32;
+    }
     let mut zero_norm = false;
-    while iter <= 50 {
+    // The final matrix product computes the Rayleigh quotient.
+    while updates <= limit {
         let mut norm: f32 = 0.0f32;
         let mut quotient: f32 = 0.0f32;
         #[unroll]
@@ -70,7 +79,7 @@ pub fn power(
                     let pos = 2 * ((p * n + j) * n + i);
                     let mut a = c[pos];
                     let mut b = c[pos + 1];
-                    if emi && (diff <= 1e-10 || iter >= 50) {
+                    if emi && (diff <= tolerance || updates >= limit) {
                         a = matrix[pos];
                         b = matrix[pos + 1];
                     }
@@ -84,7 +93,7 @@ pub fn power(
             xi[r] = im;
         }
         sync_cube();
-        if diff <= 1e-10 || iter >= 50 {
+        if diff <= tolerance || updates >= limit {
             value = plane_sum::<f32>(quotient);
             break;
         }
@@ -110,7 +119,7 @@ pub fn power(
         }
         sync_cube();
         diff = plane_sum::<f32>(change);
-        iter += 1u32;
+        updates += 1u32;
     }
     let a = vr[reference];
     let b = vi[reference];

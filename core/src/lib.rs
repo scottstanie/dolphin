@@ -59,6 +59,11 @@ pub struct Options {
     /// Request a Fisher bound with this effective number of looks.
     pub crlb_looks: Option<f32>,
     pub flatten: bool,
+    /// Maximum number of power updates, including the preliminary EVD pass.
+    /// Dolphin initializes the counter at one and stops before 50.
+    pub evd_max_updates: u32,
+    /// Stop power iteration at this Euclidean change of the unit vector.
+    pub evd_tolerance: f64,
 }
 
 impl Default for Options {
@@ -74,7 +79,15 @@ impl Default for Options {
             nearest: 0,
             crlb_looks: None,
             flatten: false,
+            evd_max_updates: 49,
+            evd_tolerance: 1e-5,
         }
+    }
+}
+
+impl Options {
+    fn evd_tolerance_squared(self) -> f32 {
+        (self.evd_tolerance * self.evd_tolerance) as f32
     }
 }
 
@@ -140,6 +153,12 @@ impl Grid {
         }
         if opt.crlb_looks.is_some_and(|l| !l.is_finite() || l <= 0.) {
             return Err(Error::Invalid("crlb_num_looks must be finite and positive"));
+        }
+        if !(1..i32::MAX as u32).contains(&opt.evd_max_updates) {
+            return Err(Error::Invalid("evd_max_updates must be in [1, 2147483646]"));
+        }
+        if !(0.0..1.0).contains(&opt.evd_tolerance) {
+            return Err(Error::Invalid("evd_tolerance must be in [0, 1)"));
         }
         opt.nearest = opt.nearest.min(n - 1);
         Ok(Self {

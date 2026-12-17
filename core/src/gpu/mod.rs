@@ -277,6 +277,8 @@ impl<'a> Batch<'a> {
             arg(&matrix),
             arg(&self.params),
             arg(result),
+            opt.evd_max_updates,
+            opt.evd_tolerance_squared(),
             self.grid.n.div_ceil(32),
             preliminary,
             prepared,

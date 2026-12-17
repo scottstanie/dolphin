@@ -12,6 +12,25 @@ from dolphin.phase_link.simulate import simulate_coh
 N = 20
 
 
+def test_slow_power_iteration():
+    """Check the update count and tolerance independently of the native package."""
+    a = np.array([[[[1, -0.01j], [0.01j, 1]]]], "c8")
+
+    def lag(**kwargs):
+        _, v = eigh_largest_stack(a, **kwargs)
+        return np.angle(v[0, 0, 1] * v[0, 0, 0].conj())
+
+    npt.assert_allclose(lag(max_updates=1), 2 * np.arctan(0.01), atol=1e-6)
+    assert lag(tolerance=0.5) == lag(max_updates=1)
+    assert lag() == lag(max_updates=49, tolerance=1e-5)
+    assert abs(lag() - np.pi / 2) > 0.5
+    npt.assert_allclose(lag(max_updates=1000, tolerance=1e-7), np.pi / 2, atol=2e-5)
+    with pytest.raises(ValueError, match="evd_max_updates"):
+        lag(max_updates=0)
+    with pytest.raises(ValueError, match="evd_tolerance"):
+        lag(tolerance=1)
+
+
 def get_eigvec_phase_difference(a, b):
     """Compare the phase difference of two eigenvectors (or stacks).
 

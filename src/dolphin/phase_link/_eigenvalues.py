@@ -14,6 +14,7 @@ from functools import partial
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 from jax import Array, jit, vmap
 from jax.lax import while_loop
 from jax.typing import ArrayLike
@@ -75,8 +76,10 @@ def eigh_smallest_stack(
     return eig_vals.real, eig_vecs
 
 
-@jit
-def eigh_largest_stack(C_arrays: ArrayLike) -> tuple[Array, Array]:
+@partial(jit, static_argnames=("max_updates", "tolerance"))
+def eigh_largest_stack(
+    C_arrays: ArrayLike, *, max_updates: int = 49, tolerance: float = 1e-5
+) -> tuple[Array, Array]:
     """Get the largest (eigenvalue, eigenvector) for each pixel in a 3D stack.
 
     Returns real eigenvalues, assuming the arrays are Hermitian.
@@ -86,6 +89,10 @@ def eigh_largest_stack(C_arrays: ArrayLike) -> tuple[Array, Array]:
     C_arrays : ArrayLike
         The stack of coherence matrices.
         Shape = (rows, cols, nslc, nslc)
+    max_updates : int, optional
+        Maximum number of power updates per output pixel.
+    tolerance : float, optional
+        Stop at this Euclidean change in the normalized vector.
 
     Returns
     -------
@@ -97,7 +104,16 @@ def eigh_largest_stack(C_arrays: ArrayLike) -> tuple[Array, Array]:
         Shape = (rows, cols, nslc)
 
     """
-    eig_vals, eig_vecs = vmap(vmap(power_iteration))(C_arrays)
+    if (
+        not isinstance(max_updates, (int, np.integer))
+        or not 1 <= max_updates <= 2**31 - 2
+    ):
+        raise ValueError("evd_max_updates must be an integer in [1, 2147483646]")
+    if not 0 <= tolerance < 1:
+        raise ValueError("evd_tolerance must be in [0, 1)")
+    # The loop starts its counter at one, before any matrix-vector products.
+    solve = partial(power_iteration, tol=tolerance, max_iters=int(max_updates) + 1)
+    eig_vals, eig_vecs = vmap(vmap(solve))(C_arrays)
     return eig_vals.real, eig_vecs
 
 

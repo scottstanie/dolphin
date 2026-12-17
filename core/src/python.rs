@@ -42,7 +42,7 @@ fn gpu_backend() -> PyResult<&'static str> {
 
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
-#[pyo3(signature = (slcs, half_window, strides, reference, use_evd, beta, threshold, nearest, flatten, gpu, device, lag, crlb_looks, weights))]
+#[pyo3(signature = (slcs, half_window, strides, reference, use_evd, beta, threshold, nearest, flatten, gpu, device, lag, crlb_looks, weights, evd_max_updates=49, evd_tolerance=1e-5))]
 fn _link<'py>(
     py: Python<'py>,
     slcs: PyReadonlyArray3<'py, Complex32>,
@@ -59,6 +59,8 @@ fn _link<'py>(
     lag: Option<usize>,
     crlb_looks: Option<f32>,
     weights: Option<PyReadonlyArray4<'py, f32>>,
+    evd_max_updates: u32,
+    evd_tolerance: f64,
 ) -> PyResult<Bound<'py, PyArray1<f32>>> {
     let shape = [slcs.shape()[0], slcs.shape()[1], slcs.shape()[2]];
     let options = Options {
@@ -72,6 +74,8 @@ fn _link<'py>(
         nearest,
         crlb_looks,
         flatten,
+        evd_max_updates,
+        evd_tolerance,
     };
     let grid = Grid::new(shape, options).map_err(exception)?;
     if let Some(w) = &weights

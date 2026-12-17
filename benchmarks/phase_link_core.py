@@ -137,7 +137,12 @@ def _phase_error(a: complex, b: complex) -> float:
     return float(abs(np.angle(a * np.conj(b))))
 
 
-def _iterate(matrix: np.ndarray, emi: bool) -> tuple[np.ndarray, int, np.ndarray]:
+def _iterate(
+    matrix: np.ndarray,
+    emi: bool,
+    evd_max_updates: int = 49,
+    evd_tolerance: float = 1e-5,
+) -> tuple[np.ndarray, int, np.ndarray]:
     """Replay Dolphin's stopping rule and a longer run in double precision."""
     from dolphin.phase_link._constants import EMI_SHIFT
 
@@ -145,14 +150,14 @@ def _iterate(matrix: np.ndarray, emi: bool) -> tuple[np.ndarray, int, np.ndarray
     if emi:
         matrix = np.linalg.inv(matrix - EMI_SHIFT * np.eye(n))
     v = np.full(n, 1 / np.sqrt(n), dtype=np.complex128)
-    # Both production solvers start the counter at one and stop before 50.
+    limit, tolerance = (49, 1e-5) if emi else (evd_max_updates, evd_tolerance)
     step = 0
-    while step < 49:
+    while step < limit:
         step += 1
         previous = v
         v = matrix @ v
         v /= np.linalg.norm(v)
-        if np.linalg.norm(v - previous) <= 1e-5:
+        if np.linalg.norm(v - previous) <= tolerance:
             break
     longer = v
     for _ in range(step, 1000):
@@ -209,7 +214,12 @@ def replay_outliers(
         if not sol.valid:
             window["status"] = "indeterminate"
             continue
-        v, steps, longer = _iterate(c * sol.weights, bool(sol.emi))
+        v, steps, longer = _iterate(
+            c * sol.weights,
+            bool(sol.emi),
+            options.get("evd_max_updates", 49),
+            options.get("evd_tolerance", 1e-5),
+        )
         window.update(status="ok", estimator="EMI" if sol.emi else "EVD", steps=steps)
         details = []
         for date in dates:
@@ -231,6 +241,87 @@ def replay_outliers(
             )
         window["errors"] = details
     return records
+
+
+def check_evd(
+    stack: np.ndarray, options: dict, phase: np.ndarray
+) -> dict[str, int | float | None]:
+    """Compare unflattened weighted EVD to a direct complex128 Hermitian solve.
+
+    Exclude PS substitutions, unsupported dates and nonunique leading vectors.
+    Exclude the phase reference from error statistics. No part of this
+    diagnostic runs inside the phase-linking timer.
+    """
+    if not options["use_evd"] or options["flatten"]:
+        raise ValueError("The direct check requires unflattened EVD")
+    sy, sx = options["strides"]
+    hy, hx = options["half_window"]
+    h, w = 2 * hy + 1, 2 * hx + 1
+    n, rows, cols = stack.shape
+    ny, nx = rows // sy, cols // sx
+    if phase.shape != (n, ny, nx):
+        raise ValueError("Unexpected output shape")
+    ref = options["reference_idx"] % n
+    dates = np.arange(n) != ref
+    keep = np.ones((ny, nx), dtype=bool)
+    missing = np.isnan(stack).any(axis=0)
+    if "ps_mask" in options:
+        ps = options["ps_mask"] & ~missing
+        keep &= ~ps[: ny * sy, : nx * sx].reshape(ny, sy, nx, sx).any(axis=(1, 3))
+    weights = options.get("neighbor_arrays")
+    skipped = int((~keep).sum())
+    unsupported = ambiguous = invalid = 0
+    errors = []
+    windows = np.lib.stride_tricks.sliding_window_view(stack, (h, w), axis=(1, 2))
+    holes = np.lib.stride_tricks.sliding_window_view(missing, (h, w))
+    ys, xs = np.nonzero(keep)
+    # Bound the working set even on long ministacks.
+    batch = max(1, min(128, 2**20 // (n * (n + h * w))))
+    for start in range(0, ys.size, batch):
+        y, x = ys[start : start + batch], xs[start : start + batch]
+        oy = np.clip(y * sy + sy // 2 - hy, 0, rows - h)
+        ox = np.clip(x * sx + sx // 2 - hx, 0, cols - w)
+        samples = windows[:, oy, ox].swapaxes(0, 1).astype("c16")
+        samples = np.where(holes[oy, ox][:, None], 0, samples)
+        if weights is not None:
+            samples *= np.sqrt(weights[y, x].astype("f8"))[:, None]
+        samples = samples.reshape(len(y), n, h * w)
+        c = samples @ samples.conj().swapaxes(1, 2)
+        power = c.diagonal(axis1=1, axis2=2).real.copy()
+        good = (power > 1e-6).all(axis=1)
+        unsupported += int((~good).sum())
+        if not good.any():
+            continue
+        power = power[good]
+        c = c[good] / np.sqrt(power[:, :, None] * power[:, None, :])
+        values, vectors = np.linalg.eigh(c * np.abs(c))
+        v = vectors[:, :, -1]
+        unique = (values[:, -1] - values[:, -2] > 1e-10 * values[:, -1]) & (
+            np.abs(v).min(axis=1) > 1e-12
+        )
+        ambiguous += int((~unique).sum())
+        observed = phase[:, y[good], x[good]].T
+        valid = np.isfinite(observed).all(axis=1) & (np.abs(observed) > 0).all(axis=1)
+        invalid += int((unique & ~valid).sum())
+        target = v * v[:, [ref]].conj()
+        delta = np.angle(observed * target.conj())
+        errors.append(np.abs(delta[unique & valid][:, dates]))
+    err = np.concatenate(errors) if errors else np.empty((0, n - 1))
+    return {
+        "windows": ny * nx,
+        "ps": skipped,
+        "unsupported": unsupported,
+        "ambiguous": ambiguous,
+        "invalid_output": invalid,
+        "compared": len(err),
+        "phases": err.size,
+        "above_1mrad": int((err > 1e-3).sum()),
+        "above_100mrad": int((err > 0.1).sum()),
+        "pixels_above_100mrad": int((err > 0.1).any(axis=1).sum()),
+        "median_rad": float(np.median(err)) if err.size else None,
+        "p99_rad": float(np.quantile(err, 0.99)) if err.size else None,
+        "max_rad": float(err.max()) if err.size else None,
+    }
 
 
 def main() -> None:
@@ -255,6 +346,13 @@ def main() -> None:
     p.add_argument("--emi", action="store_true")
     p.add_argument("--crlb", action="store_true")
     p.add_argument("--flatten", action="store_true")
+    p.add_argument("--evd-max-updates", type=int, default=49)
+    p.add_argument("--evd-tolerance", type=float, default=1e-5)
+    p.add_argument(
+        "--check-evd",
+        action="store_true",
+        help="Compare to a direct complex128 solve outside the timer.",
+    )
     p.add_argument("--nearest", type=int, default=0)
     p.add_argument("--reference-idx", type=int, default=0)
     p.add_argument("--beta", type=float, default=0.0)
@@ -271,7 +369,14 @@ def main() -> None:
         p.error("--diagnose requires --compare and an unflattened block")
     if args.repeats < 1:
         p.error("--repeats must be positive")
+    if args.check_evd and (args.emi or args.flatten):
+        p.error("--check-evd requires unflattened EVD")
     stack, kwargs = inputs(args)
+    # The unmodified uncertainty branch accepts only the original stopping rule.
+    if args.evd_max_updates != 49 or args.evd_tolerance != 1e-5:
+        kwargs.update(
+            evd_max_updates=args.evd_max_updates, evd_tolerance=args.evd_tolerance
+        )
     digest = hashlib.sha256(stack)
     for v in kwargs.values():
         digest.update(v if isinstance(v, np.ndarray) else repr(v).encode())
@@ -334,6 +439,8 @@ def main() -> None:
         "valid_pixels": int(np.isfinite(result["temp_coh"]).sum()),
         "emi_pixels": int(result["estimator"].sum()),
     }
+    if args.check_evd:
+        report["direct_evd"] = check_evd(stack, kwargs, result["cpx_phase"])
     if args.save:
         np.savez(args.save, sha256=digest.hexdigest(), **result)
     if args.compare:

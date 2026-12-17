@@ -116,6 +116,8 @@ def run_wrapped_phase_single(
     inline_ps: InlinePS | None = None,
     h5_chunk_reader: bool = False,
     zstd_level: int | None = None,
+    evd_max_updates: int = 49,
+    evd_tolerance: float = 1e-5,
     **tqdm_kwargs,
 ):
     """Estimate wrapped phase for one ministack.
@@ -385,6 +387,8 @@ def run_wrapped_phase_single(
                 backend=backend,
                 cubecl_device=cubecl_device,
                 flatten=flatten,
+                evd_max_updates=evd_max_updates,
+                evd_tolerance=evd_tolerance,
             )
         except PhaseLinkRuntimeError as e:
             # note: this is a warning instead of info, since it should

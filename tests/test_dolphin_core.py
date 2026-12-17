@@ -243,6 +243,54 @@ def test_similarity(func, backend):
     np.testing.assert_allclose(actual, expected, atol=1e-6)
 
 
+def test_evd_stopping_rule_on_a_slow_window(backend):
+    """Recover a known quarter-cycle phase when the power spectrum is crowded."""
+    slc = np.array([[[1, 0, 0]], [[0.1j, np.sqrt(0.99), 0]]], "c8")
+
+    def solve(**kwargs):
+        linked = run_phase_linking(
+            slc,
+            HalfWindow(0, 1),
+            Strides(1, 3),
+            backend=backend,
+            use_evd=True,
+            flatten=False,
+            compute_crlb=False,
+            **kwargs,
+        )
+        return np.angle(linked.cpx_phase[1, 0, 0])
+
+    np.testing.assert_allclose(solve(evd_max_updates=1), 2 * np.arctan(0.01), atol=1e-6)
+    assert solve(evd_tolerance=0.5) == solve(evd_max_updates=1)
+    assert solve() == solve(evd_max_updates=49, evd_tolerance=1e-5)
+    assert abs(solve() - np.pi / 2) > 0.5
+    np.testing.assert_allclose(
+        solve(evd_max_updates=1000, evd_tolerance=1e-7), np.pi / 2, atol=2e-5
+    )
+
+
+@pytest.mark.parametrize("flatten", [False, True])
+@pytest.mark.parametrize("use_evd", [False, True])
+def test_custom_power_limit_across_passes(backend, use_evd, flatten):
+    opts = {
+        "half_window": HALF,
+        "strides": STEP,
+        "use_evd": use_evd,
+        "beta": 0.25,
+        "compute_crlb": False,
+        "flatten": flatten,
+        "evd_max_updates": 2,
+        "evd_tolerance": 0.0,
+    }
+    slcs = stack()
+    actual = run_cpl(slcs, backend=backend, **opts)
+    check_fields(actual, run_cpl(slcs, **opts))
+    if not use_evd and not flatten:
+        assert (actual.estimator == 1).all()
+        default = dict(opts, evd_max_updates=49, evd_tolerance=1e-5)
+        check_fields(actual, run_cpl(slcs, backend=backend, **default))
+
+
 def test_validation():
     slcs = stack()
     with pytest.raises(ValueError, match="reference_idx"):
@@ -255,6 +303,10 @@ def test_validation():
         core.run_cpl(slcs, HALF, STEP, neighbor_arrays=-np.ones((4, 7, 5, 7)))
     with pytest.raises(ValueError, match="positive"):
         core.run_cpl(slcs, HALF, STEP, crlb_num_looks=0)
+    with pytest.raises(ValueError, match="evd_max_updates"):
+        core.run_cpl(slcs, HALF, STEP, evd_max_updates=0)
+    with pytest.raises(ValueError, match="evd_tolerance"):
+        core.run_cpl(slcs, HALF, STEP, evd_tolerance=np.nan)
     with pytest.raises(ValueError, match="backend"):
         run_phase_linking(slcs, HALF, STEP, backend="unknown")
     slcs[1] = np.nan

@@ -273,6 +273,23 @@ class PhaseLinkingOptions(BaseModel, extra="forbid"):
             " possible values."
         ),
     )
+    evd_max_updates: int = Field(
+        49,
+        ge=1,
+        le=2**31 - 2,
+        description=(
+            "Maximum number of power updates per EVD solve, including flattening and"
+            " EMI fallback."
+        ),
+    )
+    evd_tolerance: float = Field(
+        1e-5,
+        ge=0,
+        lt=1,
+        description=(
+            "Stop power iteration at this Euclidean change of the unit eigenvector."
+        ),
+    )
     flatten: bool = Field(
         False,
         description=(

@@ -6,7 +6,6 @@ use crate::Options;
 // Match dolphin.phase_link._eigenvalues, including the initial iteration counter.
 pub(crate) const SHIFT: f64 = 0.99;
 pub(crate) const JITTER: f64 = 1e-6;
-const TOL_SQUARED: f32 = 1e-10;
 
 pub(crate) fn magnitude(z: C) -> f32 {
     z.norm_sqr().sqrt()
@@ -96,7 +95,13 @@ impl Solver {
             self.factor_shifted();
         }
         self.vector.fill(C::new(1. / (n as f32).sqrt(), 0.));
-        for _ in 1..50 {
+        // EMI uses shifted inverse iteration and retains its own stopping rule.
+        let (limit, tolerance) = if emi {
+            (49, 1e-10)
+        } else {
+            (opt.evd_max_updates, opt.evd_tolerance_squared())
+        };
+        for _ in 0..limit {
             if emi {
                 self.solve_shifted();
             } else {
@@ -109,7 +114,7 @@ impl Solver {
                 delta += (next - *v).norm_sqr();
                 *v = next;
             }
-            if delta <= TOL_SQUARED || !delta.is_finite() {
+            if delta <= tolerance || !delta.is_finite() {
                 break;
             }
         }

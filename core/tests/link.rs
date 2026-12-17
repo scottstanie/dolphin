@@ -2,6 +2,78 @@ use dolphin_core::{Backend, Error, Options, compress, link};
 use num_complex::Complex32 as C;
 
 #[test]
+fn power_update_limit_resolves_a_small_eigenvalue_gap() {
+    // The two-date weighted coherence has diagonal 1 and off-diagonal
+    // magnitude 0.01. Its dominant eigenvector has a quarter-cycle lag.
+    let stack = [
+        C::ONE,
+        C::ZERO,
+        C::ZERO,
+        C::new(0., 0.1),
+        C::new(0.99_f32.sqrt(), 0.),
+        C::ZERO,
+    ];
+    let options = Options {
+        half_window: [0, 1],
+        strides: [1, 3],
+        use_evd: true,
+        ..Options::default()
+    };
+    let phase = |opt| {
+        let result = link(&stack, [2, 1, 3], None, opt, Backend::Cpu).unwrap();
+        let [re, im] = result.pixels().next().unwrap().phase[1];
+        im.atan2(re)
+    };
+    let once = Options {
+        evd_max_updates: 1,
+        ..options
+    };
+    assert!((phase(once) - 2. * 0.01_f32.atan()).abs() < 1e-6);
+    assert_eq!(
+        phase(once),
+        phase(Options {
+            evd_tolerance: 0.5,
+            ..options
+        })
+    );
+    let target = std::f32::consts::FRAC_PI_2;
+    assert!((phase(options) - target).abs() > 0.5);
+    let refined = Options {
+        evd_max_updates: 1000,
+        evd_tolerance: 1e-7,
+        ..options
+    };
+    assert!((phase(refined) - target).abs() < 2e-5);
+    for opt in [
+        Options {
+            evd_max_updates: 0,
+            ..options
+        },
+        Options {
+            evd_max_updates: u32::MAX,
+            ..options
+        },
+        Options {
+            evd_tolerance: f64::NAN,
+            ..options
+        },
+        Options {
+            evd_tolerance: -1.,
+            ..options
+        },
+        Options {
+            evd_tolerance: 1.,
+            ..options
+        },
+    ] {
+        assert!(matches!(
+            link(&stack, [2, 1, 3], None, opt, Backend::Cpu),
+            Err(Error::Invalid(_))
+        ));
+    }
+}
+
+#[test]
 fn rank_one_phase_and_diagnostics() {
     let phases: [f32; 4] = [-0.75, 0.1, 1.3, 2.1];
     let stack: Vec<_> = phases

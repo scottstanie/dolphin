@@ -65,6 +65,8 @@ fn flatten(g: Grid, slcs: &[C], weights: Option<&[f32]>, packed: bool, budget: u
     let mut v = vec![C::ZERO; g.pixels() * g.n];
     let evd = Options {
         use_evd: true,
+        evd_max_updates: g.opt.evd_max_updates,
+        evd_tolerance: g.opt.evd_tolerance,
         ..Default::default()
     };
     let matrices = match &mut raw {

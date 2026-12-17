@@ -9,6 +9,19 @@ from dolphin.constants import SENTINEL_1_WAVELENGTH
 from dolphin.workflows import UnwrapMethod, config
 
 
+def test_evd_stopping_options():
+    opts = config.PhaseLinkingOptions()
+    assert (opts.evd_max_updates, opts.evd_tolerance) == (49, 1e-5)
+    refined = config.PhaseLinkingOptions(evd_max_updates=1000, evd_tolerance=1e-7)
+    assert config.PhaseLinkingOptions(**refined.model_dump()) == refined
+    for value in (0, -1, 2**31 - 1):
+        with pytest.raises(pydantic.ValidationError, match="evd_max_updates"):
+            config.PhaseLinkingOptions(evd_max_updates=value)
+    for tol in (-1e-3, 1, float("nan")):
+        with pytest.raises(pydantic.ValidationError, match="evd_tolerance"):
+            config.PhaseLinkingOptions(evd_tolerance=tol)
+
+
 def test_phase_zstd_options():
     """Opt into lossless compression without changing phase storage precision."""
     from osgeo import gdal

@@ -161,9 +161,23 @@ def run_wrapped_phase_single(
     logger.info(f"Total stack size (in pixels): {vrt_stack.shape}")
     # Set up the output folder with empty files to write into
     like_filename = vrt_stack.outfile
+    # A second TIFF pass and a forkserver per burst dominate small jobs.
+    # For large outputs keep the final repack to reclaim stale compressed
+    # tiles evicted from GDAL's cache during partial writes.
+    pixels = (nrows // strides_tup.y) * (ncols // strides_tup.x)
+    linked_bytes = len(input_slc_files) * pixels * np.dtype("c8").itemsize
+    pack_on_write = core is not None and linked_bytes <= 64 * 1024**2
+
+    def tiff_options(half: bool = False) -> list[str] | None:
+        if not pack_on_write:
+            return None
+        opts = io.get_gtiff_options(use_16_bits=half)
+        return [f"{k.upper()}={v}" for k, v in opts.items()]
+
     phase_linked_slc_files = setup_output_folder(
         ministack=ministack,
         name_generator=_name_slcs,
+        options=tiff_options(),
         strides=strides,
         output_folder=output_folder,
         like_filename=like_filename,
@@ -188,6 +202,7 @@ def run_wrapped_phase_single(
         phase_linked_crlb_files = setup_output_folder(
             ministack=ministack,
             name_generator=_name_crlbs,
+            options=tiff_options(half=True),
             strides=strides,
             dtype="float32",
             output_folder=crlb_output_folder,
@@ -204,6 +219,7 @@ def run_wrapped_phase_single(
         closure_phase_files = setup_output_folder(
             ministack=ministack,
             name_generator=lambda _ms: closure_phase_filenames,
+            options=tiff_options(),
             strides=strides,
             dtype="float32",
             output_folder=closure_phases_output_folder,
@@ -222,6 +238,7 @@ def run_wrapped_phase_single(
         multilooked_coherence_files = setup_output_folder(
             ministack=ministack,
             name_generator=lambda _ms: multilooked_coherence_filenames,
+            options=tiff_options(half=True),
             strides=strides,
             dtype="float32",
             output_folder=multilooked_coh_output_folder,
@@ -405,7 +422,10 @@ def run_wrapped_phase_single(
                 phase_linked_slc_files,
                 strict=True,
             ):
-                writer.queue_write(img, f, out_rows.start, out_cols.start)
+                data = img.copy() if pack_on_write else img
+                if pack_on_write:
+                    io.round_mantissa(data, keep_bits=12)
+                writer.queue_write(data, f, out_rows.start, out_cols.start)
 
             if uncertainty_files is not None:
                 assert pl_output.uncertainty is not None
@@ -438,6 +458,9 @@ def run_wrapped_phase_single(
                     closure_img = pl_output.closure_phases[
                         out_trim_rows, out_trim_cols, band_idx
                     ]
+                    if pack_on_write:
+                        closure_img = closure_img.copy()
+                        io.round_mantissa(closure_img, keep_bits=10)
                     writer.queue_write(
                         closure_img, closure_file, out_rows.start, out_cols.start
                     )
@@ -518,8 +541,9 @@ def run_wrapped_phase_single(
         inline_ps.finish()
     logger.info(f"Finished ministack of size {vrt_stack.shape}.")
 
-    logger.info("Repacking phase linking outputs for more compression")
-    io.repack_rasters(phase_linked_slc_files, keep_bits=12)
+    if not pack_on_write:
+        logger.info("Repacking phase linking outputs for more compression")
+        io.repack_rasters(phase_linked_slc_files, keep_bits=12)
 
     logger.info("Creating similarity raster on outputs")
     similarity.create_similarities(
@@ -533,14 +557,14 @@ def run_wrapped_phase_single(
         block_shape=block_shape,
     )
 
-    if write_crlb:
+    if not pack_on_write and write_crlb:
         logger.info("Repacking CRLB files for more compression")
         # CRLB needs only low precision output
         io.repack_rasters(phase_linked_crlb_files, use_16_bits=True)
-    if write_closure_phase:
+    if not pack_on_write and write_closure_phase:
         logger.info("Repacking closure phase files for more compression")
         io.repack_rasters(closure_phase_files, keep_bits=10)
-    if nearest_n_coherence > 0:
+    if not pack_on_write and nearest_n_coherence > 0:
         logger.info("Repacking nearest coherence files for more compression")
         # Coherence is ~100 possible values (0.00 to 1.00), so 16 bits is plenty
         io.repack_rasters(multilooked_coherence_files, use_16_bits=True)
@@ -764,6 +788,7 @@ def setup_output_folder(
     strides: Optional[dict[str, int]] = None,
     nodata: Optional[float] = 0,
     output_folder: Optional[Path] = None,
+    options: list[str] | None = None,
 ) -> list[Path]:
     """Create empty raster files in the output folder.
 
@@ -793,6 +818,8 @@ def setup_output_folder(
     output_folder : Path, optional
         Path to output folder, by default None
         If None, will use the same folder as the first SLC in `vrt_stack`
+    options : list[str], optional
+        GDAL creation options for each raster.
 
     Returns
     -------
@@ -820,6 +847,7 @@ def setup_output_folder(
             like_filename=like_filename,
             output_name=output_path,
             driver=driver,
+            options=options,
             nbands=1,
             dtype=dtype,
             strides=strides,

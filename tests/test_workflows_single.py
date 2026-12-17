@@ -252,3 +252,55 @@ def test_read_ahead():
     np.testing.assert_equal(data, 4)
     with pytest.raises(OSError, match="test input failure"):
         next(stream)
+
+
+def test_native_direct_output_matches_repacking(tmp_path, slc_file_list, monkeypatch):
+    """Round linked and closure phases once and honor supported half-float TIFFs."""
+    import numpy as np
+
+    from dolphin import io
+
+    pytest.importorskip("dolphin_core")
+    vrt = _readers.VRTStack(slc_file_list[:5], outfile=tmp_path / "stack.vrt")
+    info = stack.MiniStackInfo(
+        file_list=vrt.file_list,
+        dates=vrt.dates,
+        is_compressed=[False] * vrt.shape[0],
+    )
+    opts = {
+        "vrt_stack": vrt,
+        "ministack": info,
+        "half_window": {"y": 2, "x": 3},
+        "strides": {"y": 1, "x": 2},
+        "use_evd": True,
+        "flatten": False,
+        "write_crlb": True,
+        "write_closure_phase": True,
+        "nearest_n_coherence": 2,
+        "block_shape": (12, 14),
+        "backend": "rust",
+    }
+
+    def unexpected_repack(*args, **kwargs):
+        pytest.fail("Direct output should not launch repacking workers")
+
+    monkeypatch.setattr(io, "repack_rasters", unexpected_repack)
+    direct = tmp_path / "direct"
+    single.run_wrapped_phase_single(**opts, output_folder=direct)
+    # Repeating mantissa rounding must leave the stored samples unchanged.
+    for pattern, keep_bits in (("*.slc.tif", 12), ("closure_phases/*.tif", 10)):
+        paths = list(direct.glob(pattern))
+        assert paths
+        for path in paths:
+            data = io.load_gdal(path)
+            rounded = data.copy()
+            io.round_mantissa(rounded, keep_bits=keep_bits)
+            np.testing.assert_array_equal(data, rounded)
+    for folder in ("crlb", "multilooked_coherence"):
+        paths = list((direct / folder).glob("*.tif"))
+        assert paths
+        for path in paths:
+            repacked = io.repack_raster(
+                path, output_dir=tmp_path / "repacked", use_16_bits=True
+            )
+            np.testing.assert_array_equal(io.load_gdal(path), io.load_gdal(repacked))

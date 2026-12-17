@@ -6,6 +6,7 @@ Use --check-compressed to flag invalid complex values in compressed SLCs
 and compare both bands against the writer's CRC32 values when present.
 Use --require-checksums to also reject compressed SLCs without checksums.
 Use --check-ps to look for missing amplitudes where dispersion was computed.
+Use --check-linked to check packed unit phases in workflow *.slc.tif outputs.
 Use compare_workflows.py to compare with a reference.
 """
 
@@ -87,11 +88,25 @@ def _check_stripes(
     return failures
 
 
+def _invalid_linked(data: np.ndarray) -> int:
+    """Count invalid unit phases, with zero reserved for missing pixels."""
+    # GDAL's scalar nodata comparison can also hide pure imaginary samples.
+    # Inspect both components, allowing for 12-bit mantissa packing.
+    if not np.iscomplexobj(data):
+        return data.size
+    magnitude = np.abs(data)
+    invalid = ~np.isfinite(magnitude) | (
+        (magnitude != 0) & (np.abs(magnitude - 1) > 2**-11)
+    )
+    return int(np.count_nonzero(invalid))
+
+
 def verify_products(
     root: Path,
     *,
     check_compressed: bool = False,
     check_ps: bool = False,
+    check_linked: bool = False,
     require_checksums: bool = False,
 ) -> dict:
     """Decode products in bounded windows and locate bad blocks.
@@ -105,6 +120,8 @@ def verify_products(
     integrity metadata on each compressed SLC.
     For amplitude-dispersion PS runs, a positive dispersion requires a
     positive mean. Missing dates can invalidate dispersion alone.
+    Limit `check_linked` to workflow products with unit-amplitude linked
+    phases. Raw SLCs can have arbitrary amplitudes.
     """
     files = sorted(root.rglob("*.tif"))
     if not files:
@@ -134,6 +151,7 @@ def verify_products(
             check_slc = (check_compressed or require_checksums) and path.match(
                 "compressed_*.tif"
             )
+            linked = check_linked and path.match("*.slc.tif")
             if check_slc:
                 compressed += 1
                 failures.extend(
@@ -174,6 +192,17 @@ def verify_products(
                         continue
                     blocks += 1
                     samples += data.size
+                    if linked and (bad := _invalid_linked(data.data)):
+                        failures.append(
+                            {
+                                "path": relative,
+                                "band": band,
+                                "block_row": row,
+                                "block_col": col,
+                                "error": "Expected unit phase or zero",
+                                "invalid_phases": bad,
+                            }
+                        )
                     if check_values:
                         invalid = (~np.isfinite(data)).filled(False)
                         if np.iscomplexobj(data):
@@ -222,11 +251,17 @@ def main() -> None:
         action="store_true",
         help="Require a positive mean amplitude where dispersion is positive.",
     )
+    parser.add_argument(
+        "--check-linked",
+        action="store_true",
+        help="Require unit amplitude or zero for linked *.slc.tif outputs.",
+    )
     args = parser.parse_args()
     report = verify_products(
         args.products,
         check_compressed=args.check_compressed,
         check_ps=args.check_ps,
+        check_linked=args.check_linked,
         require_checksums=args.require_checksums,
     )
     print(json.dumps(report))

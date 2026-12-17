@@ -41,6 +41,19 @@ def _validate(dataset: h5py.Dataset, shape: tuple[int, int]) -> None:
         raise ValueError("Use the default GDAL reader for a flipped axis")
 
 
+def _read_payloads(datasets: list[h5py.Dataset], ys: range, xs: range) -> list[bytes]:
+    """Fetch raw chunks in date-major order before parallel decompression."""
+    chunks = []
+    for ds in datasets:
+        for y in ys:
+            for x in xs:
+                mask, chunk = ds.id.read_direct_chunk((y, x))
+                if mask:
+                    raise ValueError("This HDF5 chunk skipped a required filter")
+                chunks.append(chunk)
+    return chunks
+
+
 @contextmanager
 def open_h5_windows(
     vrt: VRTStack,
@@ -74,16 +87,9 @@ def open_h5_windows(
             if sy != 1 or sx != 1 or y1 <= y0 or x1 <= x0:
                 raise ValueError("A nonempty contiguous HDF5 window is required")
             dy, dx = y0 % h, x0 % w
-            chunks = []
-            for ds in datasets:
-                for y in range(y0 - dy, y1, h):
-                    for x in range(x0 - dx, x1, w):
-                        mask, chunk = ds.id.read_direct_chunk((y, x))
-                        if mask:
-                            raise ValueError(
-                                "This HDF5 chunk skipped a required filter"
-                            )
-                        chunks.append(chunk)
+            chunks = _read_payloads(
+                datasets, range(y0 - dy, y1, h), range(x0 - dx, x1, w)
+            )
             return decode(chunks, (n, y1 - y0, x1 - x0), (h, w), (dy, dx))
 
         # Detect a different GDAL band interpretation or an axis reversal

@@ -13,7 +13,9 @@ import json
 import os
 import platform
 import time
+from contextlib import nullcontext
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -65,13 +67,19 @@ def inputs(args: argparse.Namespace) -> tuple[np.ndarray, dict]:
         mean = amp.mean(axis=0)
         var = amp.var(axis=0)
         if args.glrt:
-            import jax
-
             from dolphin.shp import estimate_neighbors
-            from dolphin.workflows import ShpMethod
 
             # Fix the selected support for the phase-only timing.
-            with jax.default_device(jax.devices("cpu")[0]):
+            # The reference checkout has no backend keyword.
+            options: dict[str, Any] = {}
+            if args.shp_backend == "jax":
+                import jax
+
+                device = jax.default_device(jax.devices("cpu")[0])
+            else:
+                device = nullcontext()
+                options["backend"] = "rust"
+            with device:
                 kwargs["neighbor_arrays"] = np.asarray(
                     estimate_neighbors(
                         mean=mean,
@@ -80,7 +88,7 @@ def inputs(args: argparse.Namespace) -> tuple[np.ndarray, dict]:
                         halfwin_rowcol=(half.y, half.x),
                         nslc=len(stack),
                         alpha=0.001,
-                        method=ShpMethod.GLRT,
+                        **options,
                     )
                 )
         if args.ps:
@@ -130,6 +138,12 @@ def main() -> None:
     p.add_argument("--grid", type=int, nargs=2)
     p.add_argument("--ps", type=float)
     p.add_argument("--glrt", action="store_true")
+    p.add_argument(
+        "--shp-backend",
+        choices=("jax", "rust"),
+        default="jax",
+        help="Select the common GLRT support outside the timer.",
+    )
     p.add_argument("--emi", action="store_true")
     p.add_argument("--crlb", action="store_true")
     p.add_argument("--flatten", action="store_true")

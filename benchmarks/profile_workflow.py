@@ -25,8 +25,9 @@ from osgeo import gdal
 
 from dolphin import io, ps, shp, similarity, stitching
 from dolphin.cli import run_cli
-from dolphin.io import _core
+from dolphin.io import _core, _h5_chunks
 from dolphin.workflows import single, stitching_bursts
+from dolphin.workflows._inline_ps import InlinePS
 
 
 class Recorder:
@@ -77,12 +78,14 @@ def install(config: Path) -> None:
         (gdal.Band, ["ReadAsArray", "WriteArray", "FlushCache"]),
         (io, ["load_gdal", "write_block", "write_arr"]),
         (_core, ["_write_gdal"]),
+        (_h5_chunks, ["_read_payloads"]),
         (io.VRTStack, ["read_stack"]),
         (ps, ["create_ps"]),
+        (InlinePS, ["process"]),
         (shp, ["estimate_neighbors"]),
         (single, ["run_phase_linking", "compress", "calc_ps_block"]),
         (similarity, ["create_similarities"]),
-        (stitching_bursts, ["run"]),
+        (stitching_bursts, ["run", "estimate_interferometric_correlations"]),
         (stitching, ["merge_images"]),
         (subprocess, ["check_call"]),
     ]:
@@ -94,7 +97,13 @@ def install(config: Path) -> None:
     ):
         import dolphin_core
 
-        for name in ("_link", "compress_block", "similarity", "decode_h5_chunks"):
+        for name in (
+            "_link",
+            "compress_block",
+            "similarity",
+            "phase_correlation",
+            "decode_h5_chunks",
+        ):
             rec.watch(dolphin_core, name)
     atexit.register(rec.save, config.with_suffix(f".{os.getpid()}.json"))
 

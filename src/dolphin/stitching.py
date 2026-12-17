@@ -697,20 +697,29 @@ def _copy_set_nodata(
         outfile = out_dir / (in_p.stem + "_tmp" + ext)
 
     ds_in = gdal.Open(fspath(infile))
+    bnd = ds_in.GetRasterBand(in_band)
+    if bnd.DataType == getattr(gdal, "GDT_Float16", None) and creation_options:
+        # The source already has the storage type requested via NBITS on
+        # Float32. Newer GTiff drivers reject that option on native Float16.
+        creation_options = [
+            opt for opt in creation_options if opt.upper() != "NBITS=16"
+        ]
     drv = gdal.GetDriverByName(driver)
     ds_out = drv.CreateCopy(fspath(outfile), ds_in, options=creation_options)
 
-    bnd = ds_in.GetRasterBand(in_band)
     nodata = bnd.GetNoDataValue()
     arr = bnd.ReadAsArray()
-    # also make sure to replace NaNs, even if nodata is not set
-    mask = np.logical_or(np.isnan(arr), arr == nodata)
-    arr[mask] = out_nodata
-
     bnd1 = ds_out.GetRasterBand(1)
-    bnd1.WriteArray(arr)
+    # CreateCopy already wrote the pixels. Avoid a second encoding pass
+    # when the source uses the requested sentinel and has no other NaNs.
+    mask = np.isnan(arr)
+    if nodata is not None and nodata != out_nodata:
+        mask |= arr == nodata
+    if in_band != 1 or mask.any():
+        arr[mask] = out_nodata
+        bnd1.WriteArray(arr)
     bnd1.SetNoDataValue(out_nodata)
-    ds_out = ds_in = bnd1 = None
+    ds_out = ds_in = bnd = bnd1 = None
 
     return outfile
 

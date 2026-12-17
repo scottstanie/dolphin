@@ -320,3 +320,32 @@ def test_complex_resample_preserves_imaginary_sample(tmp_path):
     np.testing.assert_allclose(values[4, 4], expected, atol=1e-6)
     np.testing.assert_equal(values[1, 4], 0)
     np.testing.assert_allclose(values[2, 4], -0.6 + 0.8j, atol=1e-6)
+
+
+def test_copy_float16_does_not_request_nbits(tmp_path):
+    """Keep half-precision coherence without reapplying the Float32 NBITS option."""
+    import numpy as np
+    from osgeo import gdal
+
+    if not hasattr(gdal, "GDT_Float16"):
+        pytest.skip("Requires a GDAL with native Float16 support")
+    source = tmp_path / "half.tif"
+    copy = tmp_path / "copy.tif"
+    values = np.array([[0.5, 1.0, -1.0], [0.25, np.nan, 0.0]], dtype="f4")
+    ds = gdal.GetDriverByName("GTiff").Create(str(source), 3, 2, 1, gdal.GDT_Float16)
+    ds.GetRasterBand(1).WriteArray(values)
+    ds.GetRasterBand(1).SetNoDataValue(-1)
+    ds = None
+    messages = []
+    gdal.PushErrorHandler(lambda _level, _code, text: messages.append(text))
+    try:
+        stitching.merge_images(
+            [source], copy, out_nodata=0, options=["NBITS=16", "COMPRESS=DEFLATE"]
+        )
+    finally:
+        gdal.PopErrorHandler()
+    assert not any("NBITS" in msg for msg in messages)
+    out = gdal.Open(str(copy))
+    assert out.GetRasterBand(1).DataType == gdal.GDT_Float16
+    assert out.GetRasterBand(1).GetNoDataValue() == 0
+    np.testing.assert_array_equal(out.ReadAsArray(), [[0.5, 1, 0], [0.25, 0, 0]])

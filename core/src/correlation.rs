@@ -171,15 +171,71 @@ fn filter_inner<'a>(
     pair: impl Fn(usize) -> (&'a [C], &'a [C]),
     out: &mut [Z],
 ) {
-    for (v, z) in out.iter_mut().zip(center) {
+    // Accumulate eight adjacent pixels in registers. Streaming the entire
+    // output row once per tap repeatedly evicts the wider f64 intermediates.
+    const WIDTH: usize = 8;
+    let (tiles, tail) = out.as_chunks_mut::<WIDTH>();
+    let (centers, rest) = center.as_chunks::<WIDTH>();
+    let neighbors: Vec<_> = weights
+        .iter()
+        .enumerate()
+        .skip(1)
+        .map(|(k, &w)| {
+            let (a, b) = pair(k);
+            (a.as_chunks::<WIDTH>(), b.as_chunks::<WIDTH>(), w)
+        })
+        .collect();
+    for (i, (tile, values)) in tiles.iter_mut().zip(centers).enumerate() {
+        let mut sum = values.map(|z| Z::new(z.re as f64, z.im as f64) * weights[0]);
+        for &((a, _), (b, _), w) in &neighbors {
+            let (x, y) = (&a[i], &b[i]);
+            for j in 0..WIDTH {
+                sum[j].re += (x[j].re as f64 + y[j].re as f64) * w;
+                sum[j].im += (x[j].im as f64 + y[j].im as f64) * w;
+            }
+        }
+        *tile = sum;
+    }
+    for (v, z) in tail.iter_mut().zip(rest) {
         *v = Z::new(z.re as f64, z.im as f64) * weights[0];
     }
-    // Accumulate along contiguous columns so LLVM can vectorize both axes.
-    for (k, &w) in weights.iter().enumerate().skip(1) {
-        let (a, b) = pair(k);
-        for ((v, x), y) in out.iter_mut().zip(a).zip(b) {
+    for &((_, a), (_, b), w) in &neighbors {
+        for ((v, x), y) in tail.iter_mut().zip(a).zip(b) {
             v.re += (x.re as f64 + y.re as f64) * w;
             v.im += (x.im as f64 + y.im as f64) * w;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filter_accumulates_full_tiles_and_remainders_in_the_same_order() {
+        let row: Vec<_> = (1..=32)
+            .map(|i| C::new((i as f32).sin(), (i as f32).cos()))
+            .collect();
+        let w = weights(3);
+        let center = w.len() - 1;
+        for n in 1..=24 {
+            let sample = |i: usize| &row[i..i + n];
+            let mut result = vec![Z::ZERO; n];
+            filter(
+                sample(center),
+                &w,
+                |k| (sample(center - k), sample(center + k)),
+                &mut result,
+            );
+            for (i, &z) in result.iter().enumerate() {
+                let p = i + center;
+                let wide = |j: usize| Z::new(row[j].re as f64, row[j].im as f64);
+                let mut expected = wide(p) * w[0];
+                for (k, &weight) in w.iter().enumerate().skip(1) {
+                    expected += (wide(p - k) + wide(p + k)) * weight;
+                }
+                assert_eq!(z, expected);
+            }
         }
     }
 }

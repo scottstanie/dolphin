@@ -5,7 +5,8 @@ Each input folder is one real burst with dated `<burst>_YYYYMMDD.tif` files or
 select full original OPERA products. By default each burst runs in a fresh
 process through Dolphin's wrapped-phase workflow, with no cross-track mosaic.
 `--stitch` runs Dolphin's own multiprocessing and mosaicking on common dates
-on a single track. Neither mode runs unwrapping or inversion.
+on a single track. Add `--through-velocity ROW COL` to include Whirlwind,
+L1 inversion and velocity at a shared reference pixel on the stitched grid.
 
 Requires psutil. Use `taskset` on Linux for a fixed CPU budget. The measured
 time includes imports, PS, SHP, compression, similarity, IFGs and file I/O.
@@ -81,6 +82,27 @@ def config(
     args: argparse.Namespace, files: list[str], work: Path, backend: str
 ) -> dict:
     """Apply a common EVD configuration, with the appropriate raster dataset."""
+    through = args.through_velocity is not None
+    unwrap: dict[str, object] = {"run_unwrap": through}
+    extra = {}
+    if through:
+        unwrap.update(
+            unwrap_method="whirlwind",
+            n_parallel_jobs=1,
+            whirlwind_options={
+                "num_threads": args.threads,
+                "interpolate": True,
+                "interp_cutoff": 0.3,
+            },
+        )
+        extra["timeseries_options"] = {
+            **({"backend": "rust"} if backend != "jax" else {}),
+            "method": "L1",
+            "num_parallel_blocks": 1,
+            "reference_point": args.through_velocity,
+            "run_inversion": True,
+            "run_velocity": True,
+        }
     return {
         "cslc_file_list": files,
         "work_directory": str(work),
@@ -120,7 +142,8 @@ def config(
         },
         "ps_options": {"amp_dispersion_threshold": 0.25},
         "interferogram_network": {"max_bandwidth": 3},
-        "unwrap_options": {"run_unwrap": False},
+        "unwrap_options": unwrap,
+        **extra,
     }
 
 
@@ -211,9 +234,20 @@ def benchmark(args: argparse.Namespace) -> None:
     num_phases = len(list((out / "products").glob("*/linked_phase/[0-9]*.slc.tif")))
     if num_phases != len(inputs) * args.dates:
         raise ValueError(f"Unexpected number of output phase rasters {num_phases}")
+    if args.through_velocity is not None:
+        unw = out / "products/unwrapped"
+        ts = out / "products/timeseries"
+        expected = sum(min(i, 3) for i in range(args.dates))
+        if (
+            len(list(unw.glob("*.unw.tif"))) != expected
+            or len(list(ts.glob("[0-9]*.tif"))) != args.dates - 1
+            or not (ts / "velocity.tif").is_file()
+        ):
+            raise ValueError("Missing unwrapped pairs, displacements or velocity")
     report = {
         "backend": args.backend,
         "stitch": args.stitch,
+        "through_velocity": args.through_velocity,
         "opera_archive": args.archive is not None,
         "h5_chunk_reader": args.h5_chunks,
         "interferogram_cache_mib": args.ifg_cache_mib,
@@ -273,12 +307,23 @@ def main() -> None:
         "--zstd", action="store_true", help="Use lossless ZSTD level 1."
     )
     parser.add_argument("--stitch", action="store_true")
+    parser.add_argument(
+        "--through-velocity",
+        type=int,
+        nargs=2,
+        metavar=("ROW", "COL"),
+        help="Unwrap and invert at a common zero-based pixel in the stitched grid.",
+    )
     parser.add_argument("--block", type=int, nargs=2, default=(512, 576))
     parser.add_argument("--half", type=int, nargs=2, default=(5, 11))
     parser.add_argument("--strides", type=int, nargs=2, default=(3, 6))
     args = parser.parse_args()
     if args.profile and not args.stitch:
         parser.error("--profile requires --stitch")
+    if args.through_velocity is not None and (
+        not args.stitch or min(args.through_velocity) < 0 or args.dates < 3
+    ):
+        parser.error("--through-velocity requires --stitch, valid indices and 3+ dates")
     if args.ifg_cache_mib is not None and (
         not args.stitch or args.backend.startswith("jax") or args.ifg_cache_mib < 0
     ):

@@ -380,6 +380,7 @@ def test_burst_support_override(monkeypatch, tmp_path):
         h5_chunks=False,
         ifg_cache_mib=None,
         shp_backend=None,
+        through_velocity=None,
     )
     settings = config(args, ["slc.h5"], tmp_path, "jax")["phase_linking"]
     assert "backend" not in settings and "shp_backend" not in settings
@@ -389,6 +390,41 @@ def test_burst_support_override(monkeypatch, tmp_path):
     args.ifg_cache_mib = 0
     worker = config(args, ["slc.h5"], tmp_path, "rust")["worker_settings"]
     assert worker["interferogram_cache_mib"] == 0
+
+
+@pytest.mark.parametrize("backend", ["jax", "rust", "cubecl"])
+def test_burst_velocity_config(tmp_path, monkeypatch, backend):
+    """Keep one stitched reference and select the native inversion independently."""
+    import sys
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import parallel_bursts
+
+    command = ["parallel_bursts", "jaxcpu" if backend == "jax" else backend]
+    command += ["out", "t001", "t002", "--stitch"]
+    settings = {}
+
+    def capture(args):
+        settings.update(parallel_bursts.config(args, ["slc.tif"], tmp_path, backend))
+
+    monkeypatch.setattr(parallel_bursts, "benchmark", capture)
+    monkeypatch.setattr(sys, "argv", command)
+    parallel_bursts.main()
+    assert not settings["unwrap_options"]["run_unwrap"]
+    assert "timeseries_options" not in settings
+    command += ["--through-velocity", "16", "32"]
+    parallel_bursts.main()
+    assert settings["unwrap_options"]["unwrap_method"] == "whirlwind"
+    ts = settings["timeseries_options"]
+    assert ts["reference_point"] == [16, 32]
+    assert ts["method"] == "L1" and ts["run_velocity"]
+    if backend == "jax":
+        assert "backend" not in ts
+    else:
+        assert ts["backend"] == "rust"
+    command.remove("--stitch")
+    with pytest.raises(SystemExit):
+        parallel_bursts.main()
 
 
 def test_replay_sampling_masks(tmp_path, monkeypatch):

@@ -71,19 +71,43 @@ def write_compressed_slc(
     blocks: Iterable[CompressedBlock],
 ) -> None:
     """Write complete tiles and verify both bands before publishing a ministack."""
-    checks = []
+    checks: dict[tuple[int, int], int] = {}
     with io.BackgroundBlockWriter(max_open_files=1, max_queue=1) as writer:
         for row, images in _tile_rows(blocks, shape):
-            window = Window(0, row, images.shape[2], images.shape[1])
             for band, image in enumerate(images, start=1):
-                checks.append((band, window, crc32(image)))
+                checks[band, row] = crc32(image.astype("<c8", copy=False))
                 writer.queue_write(image, path, row, 0, band=band)
+
+    height, width = shape
+    step = io.DEFAULT_TILE_SHAPE[0]
+    # A later read can differ even after the immediate check. Keep the
+    # pre-write values with the compressed SLC, separate from its stack plan.
+    stripes = range(0, height, step)
+    tags = {"STRIPE_ROWS": str(step)}
+    blank: dict[int, int] = {}
+    for band in (1, 2):
+        values = []
+        for start in stripes:
+            expected = checks.get((band, start))
+            if expected is None:
+                # Completely skipped tile rows retain their initial zeros.
+                rows = min(height - start, step)
+                if rows not in blank:
+                    blank[rows] = crc32(np.zeros((rows, width), dtype="<c8"))
+                expected = blank[rows]
+            values.append(f"{expected:08x}")
+        tags[f"CRC32_LE_{band}"] = " ".join(values)
+    io.set_raster_metadata(path, tags, domain="DOLPHIN_INTEGRITY")
 
     # A tile with lost rows can still be valid compressed data. Check the
     # decoded pixels independently after closing the GDAL update handle.
     with rasterio.open(path) as src:
-        for band, window, expected in checks:
-            if crc32(src.read(band, window=window)) != expected:
+        if src.tags(ns="DOLPHIN_INTEGRITY") != tags:
+            raise RuntimeError(f"Compressed SLC checksum metadata mismatch in {path}")
+        for (band, row), expected in checks.items():
+            window = Window(0, row, width, min(height - row, step))
+            data = src.read(band, window=window)
+            if crc32(data.astype("<c8", copy=False)) != expected:
                 raise RuntimeError(
                     f"Compressed SLC read-back mismatch in {path}, band {band},"
                     f" {window}"

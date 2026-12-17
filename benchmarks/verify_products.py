@@ -2,7 +2,9 @@
 
 Run after timing to catch unreadable files, tiles and strips without a reference
 run. Counts refer to successfully decoded blocks, including nodata samples.
-Use --check-compressed to flag invalid complex values in compressed SLCs.
+Use --check-compressed to flag invalid complex values in compressed SLCs
+and compare both bands against the writer's CRC32 values when present.
+Use --require-checksums to also reject compressed SLCs without checksums.
 Use --check-ps to look for missing amplitudes where dispersion was computed.
 Use compare_workflows.py to compare with a reference.
 """
@@ -11,16 +13,86 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from contextlib import ExitStack
 from pathlib import Path
+from zlib import crc32
 
 import numpy as np
 import rasterio
 from rasterio.errors import RasterioIOError
+from rasterio.windows import Window
+
+
+def _check_stripes(
+    src: rasterio.DatasetReader, relative: str, *, required: bool
+) -> list[dict[str, str | int]]:
+    """Compare unmasked complex samples with the writer's original checksums."""
+    tags = src.tags(ns="DOLPHIN_INTEGRITY")
+    if not tags and not required:
+        return []
+    if not tags:
+        return [{"path": relative, "error": "Missing compressed SLC checksums"}]
+
+    invalid: list[dict[str, str | int]] = [
+        {"path": relative, "error": "Invalid compressed SLC checksums"}
+    ]
+    rows = tags.get("STRIPE_ROWS", "")
+    if not re.fullmatch(r"[1-9][0-9]{0,3}", rows):
+        return invalid
+    step = int(rows)
+    bands = [tags.get(f"CRC32_LE_{band}", "").split() for band in (1, 2)]
+    if (
+        src.dtypes != ("complex64", "complex64")
+        or any(len(values) != len(range(0, src.height, step)) for values in bands)
+        or any(not re.fullmatch("[0-9a-f]{8}", c) for values in bands for c in values)
+    ):
+        return invalid
+
+    failures: list[dict[str, str | int]] = []
+    # Feed whole rows to CRC32, bounding the scratch array on large rasters.
+    batch = max(1, (32 * 1024**2) // (8 * src.width))
+    for band, values in enumerate(bands, start=1):
+        for i, expected in enumerate(values):
+            start = i * step
+            stop = min(start + step, src.height)
+            actual = 0
+            try:
+                for row in range(start, stop, batch):
+                    window = Window(0, row, src.width, min(stop - row, batch))
+                    data = src.read(band, window=window)
+                    actual = crc32(data.astype("<c8", copy=False), actual)
+            except RasterioIOError as exc:
+                # A later per-block read can succeed even when this read failed.
+                failures.append(
+                    {
+                        "path": relative,
+                        "band": band,
+                        "row": start,
+                        "error": f"Checksum read failed: {exc.__cause__ or exc}",
+                    }
+                )
+                continue
+            if f"{actual:08x}" != expected:
+                failures.append(
+                    {
+                        "path": relative,
+                        "band": band,
+                        "row": start,
+                        "error": "Compressed SLC CRC32 mismatch",
+                        "expected": expected,
+                        "actual": f"{actual:08x}",
+                    }
+                )
+    return failures
 
 
 def verify_products(
-    root: Path, *, check_compressed: bool = False, check_ps: bool = False
+    root: Path,
+    *,
+    check_compressed: bool = False,
+    check_ps: bool = False,
+    require_checksums: bool = False,
 ) -> dict:
     """Decode products in bounded windows and locate bad blocks.
 
@@ -28,6 +100,9 @@ def verify_products(
     Respect both the validity mask and the paired NaNs that Dolphin uses
     for missing complex data. The ancillary band may contain undefined
     dispersion estimates even where the SLC is valid.
+    Verify unmasked samples of both bands if integrity metadata is present.
+    `require_checksums` also requires at least one compressed SLC and
+    integrity metadata on each compressed SLC.
     For amplitude-dispersion PS runs, a positive dispersion requires a
     positive mean. Missing dates can invalidate dispersion alone.
     """
@@ -36,6 +111,7 @@ def verify_products(
         raise ValueError(f"No TIFF products found under {root}")
     failures: list[dict[str, str | int]] = []
     bands = blocks = samples = 0
+    compressed = 0
     for path in files:
         relative = str(path.relative_to(root))
         with ExitStack() as stack:
@@ -55,11 +131,17 @@ def verify_products(
             ):
                 failures.append({"path": relative, "error": "PS grids differ"})
                 dispersion = None
+            check_slc = (check_compressed or require_checksums) and path.match(
+                "compressed_*.tif"
+            )
+            if check_slc:
+                compressed += 1
+                failures.extend(
+                    _check_stripes(src, relative, required=require_checksums)
+                )
             bands += src.count
             for band in src.indexes:
-                check_values = (
-                    check_compressed and band == 1 and path.match("compressed_*.tif")
-                )
+                check_values = check_slc and band == 1
                 for (row, col), window in src.block_windows(band):
                     try:
                         data = src.read(band, window=window, masked=True)
@@ -110,6 +192,8 @@ def verify_products(
                                     "nonfinite_samples": int(invalid.sum()),
                                 }
                             )
+    if require_checksums and not compressed:
+        failures.append({"path": ".", "error": "No compressed SLCs found"})
     return {
         "files": len(files),
         "bands": bands,
@@ -126,7 +210,12 @@ def main() -> None:
     parser.add_argument(
         "--check-compressed",
         action="store_true",
-        help="Reject infinities and single-component NaNs in compressed SLCs.",
+        help="Check complex SLC values and verify any stored CRC32 checksums.",
+    )
+    parser.add_argument(
+        "--require-checksums",
+        action="store_true",
+        help="Require compressed SLCs with checksums. Includes --check-compressed.",
     )
     parser.add_argument(
         "--check-ps",
@@ -135,7 +224,10 @@ def main() -> None:
     )
     args = parser.parse_args()
     report = verify_products(
-        args.products, check_compressed=args.check_compressed, check_ps=args.check_ps
+        args.products,
+        check_compressed=args.check_compressed,
+        check_ps=args.check_ps,
+        require_checksums=args.require_checksums,
     )
     print(json.dumps(report))
     if report["failures"]:

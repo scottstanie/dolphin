@@ -308,7 +308,10 @@ def run_wrapped_phase_single(
     for b in block_manager.iter_blocks():
         in_rows, in_cols = b[2]
         # nodata_mask is numpy convention: True for bad (masked).
-        if inline_ps is None and nodata_mask[in_rows, in_cols].all():
+        if inline_ps is not None:
+            if inline_ps.can_skip(in_rows, in_cols):
+                continue
+        elif nodata_mask[in_rows, in_cols].all():
             continue
         blocks.append(b)
     write_lock = Lock()

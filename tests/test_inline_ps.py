@@ -21,7 +21,9 @@ def test_inline_ps_matches_two_pass(tmp_path, block_shape):
     data[-1, -2, -4] = np.nan
     data[:, 19, 4] = 3j
     bad = np.zeros(shape, dtype=bool)
-    bad[:40, 35:76] = True
+    # The top left phase block *and its halo* can be skipped for the
+    # small block shapes. Several boundary windows still need PS samples.
+    bad[:72, :76] = True
     bad[-4:, :] = True
     files = []
     for i, arr in enumerate(data, 1):
@@ -67,11 +69,12 @@ def test_inline_ps_matches_two_pass(tmp_path, block_shape):
         strides=stride,
         half_window=HalfWindow(5, 11),
     )
+    blocks = list(manager.iter_blocks())
+    needed = [b for b in blocks if not inline.can_skip(*b[2])]
+    assert (len(needed) < len(blocks)) == (block_shape[0] < shape[0])
     writer = io.BackgroundBlockWriter(max_open_files=3)
     try:
-        for block, slcs in single._read_blocks(
-            vrt, list(manager.iter_blocks()), block_shape, inline
-        ):
+        for block, slcs in single._read_blocks(vrt, needed, block_shape, inline):
             rows, cols = block[2]
             selected, mean, var = inline.process(slcs, rows, cols, writer)
             np.testing.assert_array_equal(selected, expected_ps[rows, cols])

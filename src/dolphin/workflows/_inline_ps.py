@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from itertools import product
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -77,6 +79,23 @@ class InlinePS:
             cols = slice(cols.start, self.shape[1])
         return rows, cols
 
+    def _ps_tiles(self, rows: slice, cols: slice) -> Iterator[tuple[int, int]]:
+        h, w = self.block
+        return product(
+            range(rows.start // h * h, rows.stop, h),
+            range(cols.start // w * w, cols.stop, w),
+        )
+
+    def can_skip(self, rows: slice, cols: slice) -> bool:
+        """Skip SLC I/O only when the full window intersects skipped PS tiles alone."""
+        # A phase mask can end partway through an original PS tile. Its
+        # remaining amplitude samples must still be published, even at the
+        # unlooked edges. Untouched GTiff pixels default to the band nodata.
+        return bool(self.skipped) and all(
+            tile in self.skipped
+            for tile in self._ps_tiles(*self.read_slices(rows, cols))
+        )
+
     def process(
         self,
         data: np.ndarray,
@@ -92,15 +111,14 @@ class InlinePS:
         ny, nx = data.shape[1:]
         if self.skipped:
             h, w = self.block
-            for i in range(y // h * h, y + ny, h):
-                for j in range(x // w * w, x + nx, w):
-                    if (i, j) in self.skipped:
-                        key = (
-                            slice(max(i - y, 0), i + h - y),
-                            slice(max(j - x, 0), j + w - x),
-                        )
-                        mean[key] = dispersion[key] = 0
-                        selected[key] = False
+            for i, j in self._ps_tiles(*self.read_slices(rows, cols)):
+                if (i, j) in self.skipped:
+                    key = (
+                        slice(max(i - y, 0), i + h - y),
+                        slice(max(j - x, 0), j + w - x),
+                    )
+                    mean[key] = dispersion[key] = 0
+                    selected[key] = False
 
         # Preserve the original selection before rounding. The next stage
         # normally reads both amplitude rasters after TIFF mantissa rounding.

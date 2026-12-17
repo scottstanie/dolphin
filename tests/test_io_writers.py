@@ -228,3 +228,38 @@ def test_retained_writer_reports_failure(tmp_path, monkeypatch):
         writer.notify_finished()
     assert not writer._datasets
     writer.notify_finished()
+
+
+def test_retained_writer_preserves_multiband_blocks(tmp_path, monkeypatch):
+    """Keep strided uncertainty factors and single-band updates on one handle."""
+    from osgeo import gdal
+
+    from dolphin.io import write_arr
+
+    path = tmp_path / "factor.tif"
+    expected = np.full((9, 10, 15), np.nan, dtype="float32")
+    write_arr(arr=expected, output_name=path, nodata=np.nan)
+    opens = []
+    original = gdal.Open
+
+    def count_opens(filename, *args, **kwargs):
+        opens.append(filename)
+        return original(filename, *args, **kwargs)
+
+    monkeypatch.setattr(gdal, "Open", count_opens)
+    writer = BackgroundBlockWriter(max_open_files=1, max_queue=1)
+    first = np.ones((1, 1), dtype="float32")
+    writer.queue_write(first, path, 1, 1, band=5)
+    expected[4, 1, 1] = 1
+    factor = np.arange(4 * 5 * 2 * 9, dtype="float32").reshape(4, 5, 2, 9)
+    for index, x in enumerate([2, 7]):
+        block = np.moveaxis(factor[:, :, index], -1, 0)
+        writer.queue_write(block, path, 3, x)
+        expected[:, 3:7, x : x + 5] = block
+    stripe = np.full((2, 6), -3, dtype="float32")
+    writer.queue_write(stripe, path, 4, 5, band=5)
+    expected[4, 4:6, 5:11] = stripe
+    writer.notify_finished()
+    retained_opens = opens.count(str(path))
+    np.testing.assert_equal(load_gdal(path), expected)
+    assert retained_opens == 1

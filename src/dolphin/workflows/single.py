@@ -526,7 +526,12 @@ def run_wrapped_phase_single(
             pbar.update()
 
     windows = open_h5_windows(vrt_stack) if h5_chunk_reader else nullcontext()
-    writer = io.BackgroundBlockWriter(max_open_files=64)
+    # Each queued factor view retains its full block. Bound the backlog
+    # and keep the phase, standard deviation and factor rasters open
+    # together to avoid recompressing partial tiles after every write.
+    writer = io.BackgroundBlockWriter(
+        max_queue=128, max_open_files=128 if uncertainty_files is not None else 64
+    )
     try:
         with windows as h5_read, Executor(max_workers) as exc:
             # Executor.map eagerly schedules the entire iterable on Python

@@ -110,7 +110,7 @@ class BackgroundBlockWriter(BackgroundWriter):
         if np.issubdtype(data.dtype, np.floating) and self.keep_bits is not None:
             round_mantissa(data, keep_bits=self.keep_bits)
 
-        if self._max_open_files and data.ndim == 2:
+        if self._max_open_files:
             path = Path(filename)
             if (
                 path not in self._datasets
@@ -119,9 +119,16 @@ class BackgroundBlockWriter(BackgroundWriter):
             ):
                 self._datasets[path] = gdal.Open(str(path), gdal.GA_Update)
             if path in self._datasets:
-                self._datasets[path].GetRasterBand(band or 1).WriteArray(
-                    data, col_start, row_start
-                )
+                # A second handle can overwrite dirty tiles on the first when
+                # single-band and multiband writes target the same GeoTIFF.
+                dataset = self._datasets[path]
+                if data.ndim == 3 and band is None:
+                    for i, image in enumerate(data, start=1):
+                        dataset.GetRasterBand(i).WriteArray(image, col_start, row_start)
+                else:
+                    dataset.GetRasterBand(band or 1).WriteArray(
+                        data, col_start, row_start
+                    )
                 return
         write_block(data, filename, row_start, col_start, band=band)
 

@@ -142,7 +142,13 @@ def spatial_summary(left: Path, right: Path, result: dict[str, Any]) -> dict[str
     point = tuple(result["reference_pixel"])
     for folder in left, right:
         ref = folder / "observed/reference/reference_point.txt"
-        if tuple(map(int, ref.read_text().strip().split(","))) != point:
+        if ref.exists():
+            saved = tuple(map(int, ref.read_text().strip().split(",")))
+        else:
+            # Only automatically selected references get their own text file.
+            config = json.loads((folder / "parallel_config.json").read_text())
+            saved = tuple(config["timeseries_options"]["reference_point"] or ())
+        if saved != point:
             raise ValueError("Expected matching reference pixels")
 
     with rasterio.open(left / prefix / "velocity.tif") as ds:

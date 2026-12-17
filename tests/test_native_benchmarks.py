@@ -231,7 +231,12 @@ def test_spatial_summary(tmp_path, monkeypatch):
         observed = root / "observed"
         ref = observed / "reference/reference_point.txt"
         ref.parent.mkdir(parents=True)
-        ref.write_text("0,0")
+        if root == a:
+            (root / "parallel_config.json").write_text(
+                '{"timeseries_options":{"reference_point":[0,0]}}'
+            )
+        else:
+            ref.write_text("0,0")
         for file, unit, sample in [
             (
                 "segment_0000_0003/unwrapped/20230101_20230102.unw.tif",

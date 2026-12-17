@@ -17,9 +17,9 @@ pub struct Compression {
 /// Compress the real dates and calculate the amplitude dispersion.
 ///
 /// `slcs` and `linked` are date-major and C-contiguous. Re-reference before
-/// dropping older compressed layers. A missing or exactly zero output angle
-/// gets the same NaN sentinel as `dolphin.phase_link.compress`. The dispersion
-/// requires at least 90% of dates (rounded down), as in `calc_ps_block`.
+/// dropping older compressed layers. A zero projection has no direction, but
+/// a positive real projection has valid phase zero. The dispersion requires
+/// at least 90% of dates (rounded down), as in `calc_ps_block`.
 pub fn compress(
     slcs: &[C],
     shape: [usize; 3],
@@ -90,7 +90,7 @@ pub fn compress(
                     let m = &mut mean[x];
                     *m /= count[x].max(1) as f32;
                     let z = sum[x];
-                    sum[x] = if z.im == 0. && z.re >= 0. {
+                    sum[x] = if z == C::ZERO || !z.is_finite() {
                         C::new(f32::NAN, f32::NAN)
                     } else {
                         unit(z) * *m

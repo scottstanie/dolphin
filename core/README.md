@@ -52,6 +52,14 @@ PS searches and similarity, `compress` for projections, and
 original samples and weights to this method. Use `sandwich` for observations
 from another solver.
 
+`compress` projects the real dates onto the linked phases and uses the
+mean amplitude for the compressed SLC. As in Dolphin, an exactly zero
+projected angle is missing. When a positive real projection has a zero
+imaginary component in single precision, the Rust implementation repeats
+that pixel's dot product in double precision. This can recover a small
+nonzero angle lost to cancellation. Validity can still differ from NumPy
+at this boundary.
+
 For aligned linked SLCs, `conjugate_product(reference, secondary)` computes
 the reference times the complex conjugate of the secondary. The Rust
 function accepts equally sized slices. The Python function takes two

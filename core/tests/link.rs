@@ -156,6 +156,37 @@ fn missing_and_disconnected_observations() {
 }
 
 #[test]
+fn compression_distinguishes_cancellation_from_missing_phase() {
+    // The middle residual vanishes in the f32 sum 1 + 2^-25 - 1.
+    // The adjacent pixels contain a genuine zero angle and a missing stack.
+    let eps = 2_f32.powi(-25);
+    let missing = C::new(f32::NAN, f32::NAN);
+    let first = C::new(1., 1.);
+    let last = first.conj();
+    let slcs = [
+        [C::I; 3],
+        [first, first, missing],
+        [C::new(1., eps), C::ONE, missing],
+        [last, last, missing],
+    ];
+    for (phase, reference) in [(C::ONE, None), (C::I, Some(0))] {
+        let result = compress(
+            slcs.as_flattened(),
+            [4, 1, 3],
+            &[phase; 4],
+            [1, 1],
+            1,
+            reference,
+        )
+        .unwrap();
+        assert!((result.slc[0].arg() - eps / 3.).abs() < 1e-14);
+        for sample in &result.slc[1..] {
+            assert!(sample.re.is_nan() && sample.im.is_nan());
+        }
+    }
+}
+
+#[test]
 fn compression_skips_synthetic_layers_after_referencing() {
     let z = [C::new(1e3, 0.), C::ONE, C::new(0., 2.)];
     let v = [C::I, C::ONE, C::I];

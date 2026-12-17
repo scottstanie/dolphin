@@ -1,6 +1,6 @@
 //! Project each SLC onto the linked estimate without expanding the looked
 //! phase cube to the input grid. Compute dispersion for the same real dates.
-use num_complex::Complex32 as C;
+use num_complex::{Complex32 as C, Complex64};
 use rayon::prelude::*;
 
 use crate::{
@@ -14,11 +14,28 @@ pub struct Compression {
     pub amplitude_dispersion: Vec<f32>,
 }
 
+/// Distinguish a zero angle from a small residual lost to f32 cancellation.
+#[cold]
+fn reproject(samples: impl Iterator<Item = (C, C)>, reference: Option<C>) -> C {
+    let wide = |z: C| Complex64::new(z.re.into(), z.im.into());
+    let mut dot = Complex64::ZERO;
+    for (sample, phase) in samples {
+        if !sample.is_nan() && !phase.is_nan() {
+            dot += wide(sample) * wide(phase).conj();
+        }
+    }
+    if let Some(r) = reference {
+        dot *= wide(r);
+    }
+    C::new(dot.re as f32, dot.im as f32)
+}
+
 /// Compress the real dates and calculate the amplitude dispersion.
 ///
 /// `slcs` and `linked` are date-major and C-contiguous. Re-reference before
 /// dropping older compressed layers. A missing or exactly zero output angle
-/// gets the same NaN sentinel as `dolphin.phase_link.compress`. The dispersion
+/// gets the same NaN sentinel as `dolphin.phase_link.compress`. Recheck
+/// positive real projections in f64 before declaring the angle zero. The dispersion
 /// requires at least 90% of dates (rounded down), as in `calc_ps_block`.
 pub fn compress(
     slcs: &[C],
@@ -58,6 +75,10 @@ pub fn compress(
                     let start = (date * rows + y) * cols;
                     &slcs[start..start + cols]
                 };
+                let phase_row = |layer: usize| {
+                    let start = (layer * height + y / sy) * width;
+                    &linked[start..start + width]
+                };
                 for date in first_real..n {
                     let row = slc_row(date);
                     // Slice iterators let LLVM vectorize the valid counts and means together.
@@ -70,10 +91,6 @@ pub fn compress(
                         continue;
                     }
                     // The last looked row and column may leave a partial stride.
-                    let phase_row = |layer: usize| {
-                        let start = (layer * height + y / sy) * width;
-                        &linked[start..start + width]
-                    };
                     for (x, ((dst, samples), &phase)) in sum
                         .chunks_exact_mut(sx)
                         .zip(row.chunks_exact(sx))
@@ -100,7 +117,13 @@ pub fn compress(
                 for x in 0..cols {
                     let m = &mut mean[x];
                     *m /= count[x].max(1) as f32;
-                    let z = sum[x];
+                    let mut z = sum[x];
+                    if z.re > 0. && z.im == 0. {
+                        // Only covered pixels can have a nonzero projection.
+                        let samples =
+                            (first_real..n).map(|i| (slc_row(i)[x], phase_row(i)[x / sx]));
+                        z = reproject(samples, reference.map(|r| phase_row(r)[x / sx]));
+                    }
                     sum[x] = if z.im == 0. && z.re >= 0. {
                         C::new(f32::NAN, f32::NAN)
                     } else {

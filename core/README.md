@@ -6,7 +6,8 @@ an optional Python wheel whose only Python dependency is NumPy. The parent
 Dolphin project supplies the tiled raster workflow, masking, PS substitution,
 temporal segmentation, unwrapping and inversion orchestration. The crate
 also exposes compressed chunk decoding, amplitude statistics, spatial searches,
-compression, interferogram correlation, network inversion and velocity fitting.
+compression, interferogram formation and correlation, network inversion
+and velocity fitting.
 
 ## Try the Rust library
 
@@ -51,6 +52,13 @@ PS searches and similarity, `compress` for projections, and
 original samples and weights to this method. Use `sandwich` for observations
 from another solver.
 
+For aligned linked SLCs, `conjugate_product(reference, secondary)` computes
+the reference times the complex conjugate of the secondary. The Rust
+function accepts equally sized slices. The Python function takes two
+arrays of the same two-dimensional shape. Both use double-precision
+intermediates and round the result once to complex64, matching GDAL's
+`cmul`. Pass the result to `phase_correlation` to estimate local coherence.
+
 ### Try a real chip
 
 The `observed` example accepts a small, dense stack as little-endian
@@ -73,7 +81,11 @@ timer. Use the raster workflow for georeferencing, masks and PS substitution.
 
 ## Try the Python wheel
 
-Run in a fresh Python environment. Building from source requires Rust.
+Use a fresh Python environment with NumPy 1.23 or newer. Building from
+source requires Rust. Maturin targets the CPython stable ABI starting at
+3.10. Standard CPython 3.10 through 3.14 can use the same wheel for a
+given platform, architecture and device backend. The CPU-only wheel and
+the GPU build have the same distribution name. Install one per environment.
 
 ```sh
 python -m pip install .

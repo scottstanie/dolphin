@@ -2,7 +2,8 @@
 
 Run after timing to catch unreadable files, tiles and strips without a reference
 run. Counts refer to successfully decoded blocks, including nodata samples.
-Use compare_workflows.py for numerical checks or an exact comparison.
+Use --check-compressed to flag nonfinite values in valid compressed SLC
+samples. Use compare_workflows.py to compare with a reference.
 """
 
 from __future__ import annotations
@@ -11,16 +12,22 @@ import argparse
 import json
 from pathlib import Path
 
+import numpy as np
 import rasterio
 from rasterio.errors import RasterioIOError
 
 
-def verify_products(root: Path) -> dict:
-    """Decode the products in bounded windows and locate any read failures."""
+def verify_products(root: Path, *, check_compressed: bool = False) -> dict:
+    """Decode products in bounded windows and locate bad blocks.
+
+    Optionally check the complex data in band one of each compressed SLC.
+    Respect its validity mask. The ancillary band may contain undefined
+    dispersion estimates even where the SLC is valid.
+    """
     files = sorted(root.rglob("*.tif"))
     if not files:
         raise ValueError(f"No TIFF products found under {root}")
-    failures = []
+    failures: list[dict[str, str | int]] = []
     bands = blocks = samples = 0
     for path in files:
         relative = str(path.relative_to(root))
@@ -32,6 +39,9 @@ def verify_products(root: Path) -> dict:
         with dataset as src:
             bands += src.count
             for band in src.indexes:
+                check_values = (
+                    check_compressed and band == 1 and path.match("compressed_*.tif")
+                )
                 for (row, col), window in src.block_windows(band):
                     try:
                         data = src.read(band, window=window, masked=True)
@@ -48,6 +58,19 @@ def verify_products(root: Path) -> dict:
                         continue
                     blocks += 1
                     samples += data.size
+                    if check_values:
+                        invalid = (~np.isfinite(data)).filled(False)
+                        if invalid.any():
+                            failures.append(
+                                {
+                                    "path": relative,
+                                    "band": band,
+                                    "block_row": row,
+                                    "block_col": col,
+                                    "error": "Nonfinite unmasked compressed SLC",
+                                    "nonfinite_samples": int(invalid.sum()),
+                                }
+                            )
     return {
         "files": len(files),
         "bands": bands,
@@ -61,7 +84,13 @@ def main() -> None:
     """Print a JSON report and fail if any products could not be decoded."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("products", type=Path)
-    report = verify_products(parser.parse_args().products)
+    parser.add_argument(
+        "--check-compressed",
+        action="store_true",
+        help="Fail on unmasked NaN or infinity in compressed SLC data.",
+    )
+    args = parser.parse_args()
+    report = verify_products(args.products, check_compressed=args.check_compressed)
     print(json.dumps(report))
     if report["failures"]:
         raise SystemExit(1)

@@ -8,7 +8,7 @@ mod chunks;
 mod compression;
 pub use chunks::decode_h5_chunks;
 mod correlation;
-pub use correlation::phase_correlation;
+pub use correlation::{conjugate_product, phase_correlation};
 mod cpu;
 mod inversion;
 pub use inversion::{Inversion, Network, velocity};

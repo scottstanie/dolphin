@@ -261,7 +261,7 @@ def test_merge_complex_tiles(tmp_path, aligned, monkeypatch):
     with monkeypatch.context() as mp:
         mp.setattr(stitching, "_merge_files", lambda *a: pytest.fail("used subprocess"))
         stitching.merge_images(files, new, target_aligned_pixels=aligned)
-    monkeypatch.setattr(stitching, "_merge_complex_tiles", lambda _: None)
+    monkeypatch.setattr(stitching, "_merge_complex_tiles", lambda *_: None)
     stitching.merge_images(files, old, target_aligned_pixels=aligned)
     before, after = gdal.Open(str(old)), gdal.Open(str(new))
     assert after.GetGeoTransform() == before.GetGeoTransform()

@@ -99,6 +99,11 @@ def config(
         },
         "worker_settings": {
             **({"h5_chunk_reader": True} if args.h5_chunks else {}),
+            **(
+                {"interferogram_cache_mib": args.ifg_cache_mib}
+                if args.ifg_cache_mib is not None
+                else {}
+            ),
             "n_parallel_bursts": args.workers if args.stitch else 1,
             "block_shape": args.block,
             "threads_per_worker": args.threads,
@@ -211,6 +216,7 @@ def benchmark(args: argparse.Namespace) -> None:
         "stitch": args.stitch,
         "opera_archive": args.archive is not None,
         "h5_chunk_reader": args.h5_chunks,
+        "interferogram_cache_mib": args.ifg_cache_mib,
         "shp_backend": args.shp_backend,
         "zstd": args.zstd,
         "workers": args.workers,
@@ -254,6 +260,11 @@ def main() -> None:
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--h5-chunks", action="store_true")
     parser.add_argument(
+        "--ifg-cache-mib",
+        type=int,
+        help="Override native stitching cache size. Use zero for GDAL VRT evaluation.",
+    )
+    parser.add_argument(
         "--shp-backend",
         choices=("jax", "rust"),
         help="Override GLRT only. Native runs with --shp-backend jax use JAX CPU.",
@@ -268,6 +279,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.profile and not args.stitch:
         parser.error("--profile requires --stitch")
+    if args.ifg_cache_mib is not None and (
+        not args.stitch or args.backend.startswith("jax") or args.ifg_cache_mib < 0
+    ):
+        parser.error("--ifg-cache-mib needs a nonnegative size and native stitching")
     if args.workers is None:
         args.workers = len(args.bursts)
     if min(args.threads, args.workers, args.dates) < 1 or args.start < 0:

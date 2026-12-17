@@ -109,6 +109,7 @@ fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_sandwich, module)?)?;
     module.add_function(wrap_pyfunction!(_compress, module)?)?;
     module.add_function(wrap_pyfunction!(_similarity, module)?)?;
+    module.add_function(wrap_pyfunction!(_conjugate_product, module)?)?;
     module.add_function(wrap_pyfunction!(_correlation, module)?)?;
     module.add_function(wrap_pyfunction!(_glrt, module)?)?;
     module.add_function(wrap_pyfunction!(_ks, module)?)?;
@@ -378,6 +379,26 @@ fn _unit_phases<'py>(
         data
     });
     Ok(PyArray1::from_vec(py, data))
+}
+
+#[pyfunction]
+fn _conjugate_product<'py>(
+    py: Python<'py>,
+    reference: numpy::PyReadonlyArray2<'py, Complex32>,
+    secondary: numpy::PyReadonlyArray2<'py, Complex32>,
+) -> PyResult<Bound<'py, PyArray1<Complex32>>> {
+    if reference.shape() != secondary.shape()
+        || !reference.is_c_contiguous()
+        || !secondary.is_c_contiguous()
+    {
+        return Err(PyValueError::new_err("expected aligned contiguous SLCs"));
+    }
+    let a = reference.as_slice()?;
+    let b = secondary.as_slice()?;
+    let out = py
+        .allow_threads(|| conjugate_product(a, b))
+        .map_err(exception)?;
+    Ok(PyArray1::from_vec(py, out))
 }
 
 #[pyfunction]

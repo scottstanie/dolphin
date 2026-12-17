@@ -4,6 +4,25 @@ use num_complex::{Complex32 as C, Complex64 as Z};
 use rayon::prelude::*;
 use std::ops::Range;
 
+/// Form an interferogram from two aligned SLCs, matching GDAL's `cmul`.
+///
+/// Round only once, after accumulating each pair of products in f64.
+/// The caller can parallelize over date pairs without nested Rayon work.
+pub fn conjugate_product(reference: &[C], secondary: &[C]) -> Result<Vec<C>, Error> {
+    if reference.len() != secondary.len() || reference.is_empty() {
+        return Err(Error::Invalid("expected two equally sized nonempty SLCs"));
+    }
+    Ok(reference
+        .iter()
+        .zip(secondary)
+        .map(|(x, y)| {
+            let (a, b) = (f64::from(x.re), f64::from(x.im));
+            let (c, d) = (f64::from(y.re), f64::from(y.im));
+            C::new((a * c + b * d) as f32, (b * c - a * d) as f32)
+        })
+        .collect())
+}
+
 // Match SciPy's 4-sigma truncation and Dolphin's width / 3 convention.
 // Keep the nonnegative half of the even filter.
 fn weights(width: u16) -> Vec<f64> {
@@ -210,6 +229,18 @@ fn filter_inner<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conjugate_product_preserves_the_phase_convention() {
+        let a = [C::new(2., 3.), C::ONE];
+        let b = [C::new(4., -5.), C::I];
+        assert_eq!(
+            conjugate_product(&a, &b).unwrap(),
+            [C::new(-7., 22.), -C::I]
+        );
+        assert!(conjugate_product(&a, &b[..1]).is_err());
+        assert!(conjugate_product(&[], &[]).is_err());
+    }
 
     #[test]
     fn filter_accumulates_full_tiles_and_remainders_in_the_same_order() {

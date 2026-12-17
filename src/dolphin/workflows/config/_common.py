@@ -397,6 +397,15 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
 class WorkerSettings(BaseModel, extra="forbid"):
     """Settings for controlling CPU/GPU settings and parallelism."""
 
+    interferogram_cache_mib: int = Field(
+        1024,
+        ge=0,
+        description=(
+            "Decoded phase tiles retained across date pairs while stitching "
+            "aligned bursts with a native phase backend, in MiB. Shared by all "
+            "merge threads. Set to zero to evaluate all VRTs with GDAL."
+        ),
+    )
     h5_chunk_reader: bool = Field(
         False,
         description=(

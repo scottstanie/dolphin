@@ -24,6 +24,7 @@ from tqdm.contrib.concurrent import thread_map
 from dolphin import io, utils
 from dolphin._types import Bbox, Filename
 from dolphin.io import DEFAULT_DATETIME_FORMAT
+from dolphin.io._phase_tiles import PhaseTileCache
 
 logger = logging.getLogger("dolphin")
 
@@ -44,6 +45,7 @@ def merge_by_date(
     options: Optional[Sequence[str]] = io.DEFAULT_TIFF_OPTIONS,
     num_workers: int = 1,
     overwrite: bool = False,
+    interferogram_cache_mib: int = 0,
 ) -> dict[tuple[datetime, ...], Path]:
     """Group images from the same datetime and merge into one image per datetime.
 
@@ -90,6 +92,9 @@ def merge_by_date(
         Default is 1.
     overwrite : bool
         Overwrite existing files. Default is False.
+    interferogram_cache_mib : int
+        Share this many MiB of source phases across merge threads and
+        evaluate supported `cmul` VRTs in Dolphin Core. Zero uses GDAL.
 
     Returns
     -------
@@ -123,6 +128,12 @@ def merge_by_date(
         outfile = Path(output_dir) / f"{prefix}{date_str}{output_suffix}"
         stitched_acq_times[dates] = outfile
 
+    cache = (
+        PhaseTileCache(interferogram_cache_mib * 1024**2)
+        if interferogram_cache_mib > 0
+        else None
+    )
+
     def process_date(args):
         cur_images, outfile = args
         merge_images(
@@ -137,6 +148,7 @@ def merge_by_date(
             in_nodata=in_nodata,
             resample_alg=resample_alg,
             options=options,
+            phase_cache=cache,
         )
 
     # loop over the merging in parallel
@@ -166,6 +178,7 @@ def merge_images(
     overwrite: bool = False,
     options: Optional[Sequence[str]] = io.DEFAULT_TIFF_OPTIONS,
     create_only: bool = False,
+    phase_cache: PhaseTileCache | None = None,
 ) -> None:
     """Combine multiple SLC images on the same date into one image.
 
@@ -214,6 +227,8 @@ def merge_images(
         Default is [dolphin.io.DEFAULT_TIFF_OPTIONS][].
     create_only : bool
         If True, creates an empty output file, does not write data. Default is False.
+    phase_cache : PhaseTileCache, optional
+        Decoded phases shared by the interferogram pairs in `merge_by_date`.
 
     """
     if strides is None:
@@ -284,7 +299,7 @@ def merge_images(
         and out_nodata == 0
         and (in_nodata if in_nodata is not None else combined_nodata) == 0
     ):
-        mosaic = _merge_complex_tiles(warped_file_list)
+        mosaic = _merge_complex_tiles(warped_file_list, phase_cache)
     # For complex arrays the source mask controls interpolation. Only set
     # the scalar nodata value on the destination, without writing a sidecar.
     validity = {"maskBand": "none", "noData": 0} if mosaic is not None else {}
@@ -319,7 +334,9 @@ def merge_images(
     temp_dir.cleanup()
 
 
-def _merge_complex_tiles(filenames: Sequence[Filename]) -> gdal.Dataset | None:
+def _merge_complex_tiles(
+    filenames: Sequence[Filename], phase_cache: PhaseTileCache | None = None
+) -> gdal.Dataset | None:
     """Merge aligned single-band complex tiles, using the last nonzero sample.
 
     The caller has verified the projection and resolution. Limit the temporary
@@ -359,7 +376,7 @@ def _merge_complex_tiles(filenames: Sequence[Filename]) -> gdal.Dataset | None:
 
     data = np.zeros((rows, cols), dtype=np.complex64)
     for window, ds in zip(windows, datasets, strict=True):
-        tile = ds.ReadAsArray()
+        tile = ds.ReadAsArray() if phase_cache is None else phase_cache.read(ds)
         # Test both components. Purely imaginary interferograms are valid.
         np.copyto(data[window], tile, where=tile != 0)
     result = gdal_array.OpenArray(data)

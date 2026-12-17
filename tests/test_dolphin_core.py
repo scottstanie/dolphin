@@ -483,6 +483,21 @@ def test_phase_correlation(shape, window):
     assert np.all(actual[a[:, ::-1] == 0] == 0)
 
 
+def test_conjugate_product():
+    """Round the two products only after addition, even for strided SLCs."""
+    a, b = stack(2)[:, ::-1]
+    expected = (a.astype("c16") * b.conj()).astype("c8")
+    assert not np.array_equal(expected, a * b.conj())
+    actual = core.conjugate_product(a, b)
+    assert actual.dtype == np.complex64
+    np.testing.assert_array_equal(expected, actual)
+    for bad in (a.real, a.T, a[None], a.ravel()):
+        with pytest.raises(ValueError, match="aligned"):
+            core.conjugate_product(a, bad)
+    with pytest.raises(ValueError, match="nonempty"):
+        core.conjugate_product(a[:0], b[:0])
+
+
 def test_correlation_sparse_stripes():
     """Retain the full Gaussian halo near irregular zero and NaN borders."""
     from dolphin.interferogram import estimate_correlation_from_phase

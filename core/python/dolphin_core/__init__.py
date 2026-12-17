@@ -13,6 +13,7 @@ from ._dolphin_core import (
     _amplitude_statistics,
     _brightest,
     _compress,
+    _conjugate_product,
     _correlation,
     _glrt,
     _has_nan,
@@ -38,6 +39,7 @@ __all__ = [
     "brightest",
     "calc_ps_block",
     "compress_block",
+    "conjugate_product",
     "decode_h5_chunks",
     "glrt_neighbors",
     "gpu_backend",
@@ -297,6 +299,26 @@ def calc_ps_block(
         dispersion = dispersion.reshape(shape)
     selected = (dispersion != 0) & (dispersion < amp_dispersion_threshold)
     return mean.reshape(shape), dispersion, selected
+
+
+def conjugate_product(reference: ArrayLike, secondary: ArrayLike) -> np.ndarray:
+    """Return `reference * conj(secondary)` for two aligned complex SLCs.
+
+    Convert inputs to complex64. Accumulate in double precision before
+    rounding to complex64 as GDAL does for the `cmul` pixel function.
+    """
+    a, b = np.asarray(reference), np.asarray(secondary)
+    if (
+        a.ndim != 2
+        or a.shape != b.shape
+        or not np.iscomplexobj(a)
+        or not np.iscomplexobj(b)
+    ):
+        raise ValueError("Expected two aligned 2D complex SLCs")
+    return _conjugate_product(
+        np.ascontiguousarray(a, dtype=np.complex64),
+        np.ascontiguousarray(b, dtype=np.complex64),
+    ).reshape(a.shape)
 
 
 def phase_correlation(

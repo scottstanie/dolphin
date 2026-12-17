@@ -340,6 +340,7 @@ def test_burst_support_override(monkeypatch, tmp_path):
         half=(5, 11),
         zstd=False,
         h5_chunks=False,
+        ifg_cache_mib=None,
         shp_backend=None,
     )
     settings = config(args, ["slc.h5"], tmp_path, "jax")["phase_linking"]
@@ -347,3 +348,6 @@ def test_burst_support_override(monkeypatch, tmp_path):
     args.shp_backend = "rust"
     settings = config(args, ["slc.h5"], tmp_path, "jax")["phase_linking"]
     assert settings["shp_backend"] == "rust"
+    args.ifg_cache_mib = 0
+    worker = config(args, ["slc.h5"], tmp_path, "rust")["worker_settings"]
+    assert worker["interferogram_cache_mib"] == 0

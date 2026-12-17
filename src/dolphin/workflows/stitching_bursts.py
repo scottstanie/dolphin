@@ -71,6 +71,7 @@ def run(
     burst_align_planar_ramp: bool = False,
     burst_align_max_fringes: float | None = 0.5,
     use_native: bool = False,
+    interferogram_cache_mib: int = 0,
 ) -> StitchedOutputs:
     """Stitch together spatial subsets from phase linking.
 
@@ -124,6 +125,8 @@ def run(
         across one burst extent. Default 0.5. Pass None to disable.
     use_native : bool
         Use Rust for the per-interferogram correlation filter.
+    interferogram_cache_mib : int
+        Reuse decoded phases for native interferograms up to this limit in MiB.
 
     Returns
     -------
@@ -162,6 +165,7 @@ def run(
         out_bounds_epsg=output_options.bounds_epsg,
         dest_epsg=output_options.epsg,
         num_workers=num_workers,
+        interferogram_cache_mib=interferogram_cache_mib if use_native else 0,
     )
     stitched_ifg_paths = list(date_to_ifg_path.values())
 

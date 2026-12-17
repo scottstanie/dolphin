@@ -26,6 +26,7 @@ from osgeo import gdal
 from dolphin import io, ps, shp, similarity, stitching
 from dolphin.cli import run_cli
 from dolphin.io import _core, _h5_chunks
+from dolphin.io._phase_tiles import PhaseTileCache
 from dolphin.workflows import single, stitching_bursts
 from dolphin.workflows._inline_ps import InlinePS
 
@@ -79,6 +80,7 @@ def install(config: Path) -> None:
         (io, ["load_gdal", "write_block", "write_arr"]),
         (_core, ["_write_gdal"]),
         (_h5_chunks, ["_read_payloads"]),
+        (PhaseTileCache, ["read"]),
         (io.VRTStack, ["read_stack"]),
         (ps, ["create_ps"]),
         (InlinePS, ["process"]),
@@ -100,6 +102,7 @@ def install(config: Path) -> None:
         for name in (
             "_link",
             "compress_block",
+            "conjugate_product",
             "similarity",
             "phase_correlation",
             "decode_h5_chunks",

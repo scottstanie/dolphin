@@ -51,7 +51,7 @@ def _gpu_insertion_sort(arr, n):
 
 @cuda.jit(device=True)
 def _gpu_nanmedian(arr, n):
-    """Compute median of the first `n` elements, skipping NaN values."""
+    """Compute the median of the first `n` valid comparisons."""
     if n == 0:
         return math.nan
     # Insertion sort the valid values

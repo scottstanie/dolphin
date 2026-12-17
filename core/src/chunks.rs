@@ -24,10 +24,35 @@ fn unshuffle(bytes: &[u8], out: &mut [C]) {
 /// within the first chunk. Chunks at image edges must include HDF5 padding.
 pub fn decode_h5_chunks(
     chunks: &[&[u8]],
+    shape: [usize; 3],
+    chunk_shape: [usize; 2],
+    offset: [usize; 2],
+) -> Result<Vec<C>, Error> {
+    decode_window(chunks, shape, chunk_shape, offset, None).map(|(data, _)| data)
+}
+
+/// Decode a window starting on a chunk column boundary. Return the window
+/// and the entire final chunk column (including right padding), both in
+/// date-major order, cropped vertically. For a neighboring window with
+/// exactly the same dates and rows, supply this column as `prefix` and omit
+/// its chunks from each input row. Pass an empty prefix on the first call.
+pub fn decode_h5_strip(
+    chunks: &[&[u8]],
+    shape: [usize; 3],
+    chunk_shape: [usize; 2],
+    row_offset: usize,
+    prefix: &[C],
+) -> Result<(Vec<C>, Vec<C>), Error> {
+    decode_window(chunks, shape, chunk_shape, [row_offset, 0], Some(prefix))
+}
+
+fn decode_window(
+    chunks: &[&[u8]],
     [bands, rows, cols]: [usize; 3],
     [h, w]: [usize; 2],
     [dy, dx]: [usize; 2],
-) -> Result<Vec<C>, Error> {
+    prefix: Option<&[C]>,
+) -> Result<(Vec<C>, Vec<C>), Error> {
     let invalid = Error::Invalid("inconsistent chunk geometry or number of HDF5 chunks");
     if bands == 0 || rows == 0 || cols == 0 || dy >= h || dx >= w {
         return Err(invalid);
@@ -44,7 +69,24 @@ pub fn decode_h5_chunks(
     };
     let nx = right.div_ceil(w);
     let ny = bottom.div_ceil(h);
-    if nx.checked_mul(ny).and_then(|n| n.checked_mul(bands)) != Some(chunks.len()) {
+    // The regular decoder never allocates a boundary column.
+    let mut column = Vec::new();
+    if let Some(first) = prefix {
+        let Some(len) = bands.checked_mul(rows).and_then(|n| n.checked_mul(w)) else {
+            return Err(invalid);
+        };
+        if nx < 2
+            || len > 24 * 1024 * 1024 / size_of::<C>()
+            || (!first.is_empty() && first.len() != len)
+        {
+            return Err(Error::Invalid("invalid HDF5 boundary column"));
+        }
+        column.resize(len, C::default());
+    }
+    let prefix = prefix.unwrap_or_default();
+    let skip = usize::from(!prefix.is_empty());
+    let count = nx - skip;
+    if count.checked_mul(ny).and_then(|n| n.checked_mul(bands)) != Some(chunks.len()) {
         return Err(invalid);
     }
     let Some(len) = bands.checked_mul(rows).and_then(|n| n.checked_mul(cols)) else {
@@ -60,8 +102,16 @@ pub fn decode_h5_chunks(
             vec![C::default(); h * w],
         )
     };
+    type Band<'a> = (usize, &'a mut [C], &'a [&'a [u8]], Option<&'a mut [C]>);
     let decode_band = |(decoder, raw, tile): &mut (Decompressor, Vec<u8>, Vec<C>),
-                       (band, inputs): (&mut [C], &[&[u8]])| {
+                       (date, band, inputs, mut last): Band<'_>| {
+        if !prefix.is_empty() {
+            let start = date * rows * w;
+            let first = &prefix[start..start + rows * w];
+            for (dest, source) in band.chunks_exact_mut(cols).zip(first.chunks_exact(w)) {
+                dest[..w].copy_from_slice(source);
+            }
+        }
         // Adjacent chunks outside a burst often contain identical
         // padding. Reuse the tile only for byte-identical streams.
         let mut previous = None;
@@ -73,31 +123,44 @@ pub fn decode_h5_chunks(
                 unshuffle(raw, tile);
                 previous = Some(input);
             }
-            let top = index / nx * h;
-            let left = index % nx * w;
+            let top = index / count * h;
+            let left = (index % count + skip) * w;
             let x = left.max(dx);
             let width = w.min(right - left) - (x - left);
             for y in top.max(dy)..top + h.min(bottom - top) {
                 let src = (y - top) * w + x - left;
                 let dst = (y - dy) * cols + x - dx;
                 band[dst..dst + width].copy_from_slice(&tile[src..src + width]);
+                if left + width == right
+                    && let Some(edge) = &mut last
+                {
+                    let at = (y - dy) * w;
+                    edge[at..at + w].copy_from_slice(&tile[src..src + w]);
+                }
             }
         }
         Ok(())
     };
+    let stride = (column.len() / bands).max(1);
+    let mut edges = column.chunks_mut(stride);
+    let jobs = data
+        .chunks_mut(rows * cols)
+        .zip(chunks.chunks(count * ny))
+        .enumerate()
+        .map(|(date, (band, inputs))| (date, band, inputs, edges.next()));
     // With one Rayon worker the prefetch thread can decode its own bands
     // without queuing a whole block ahead of the current neighbor search.
     if rayon::current_num_threads() == 1 {
         let mut state = scratch();
-        data.chunks_mut(rows * cols)
-            .zip(chunks.chunks(nx * ny))
-            .try_for_each(|pair| decode_band(&mut state, pair))?;
+        for job in jobs {
+            decode_band(&mut state, job)?;
+        }
     } else {
-        data.par_chunks_mut(rows * cols)
-            .zip(chunks.par_chunks(nx * ny))
+        jobs.collect::<Vec<_>>()
+            .into_par_iter()
             .try_for_each_init(scratch, decode_band)?;
     }
-    Ok(data)
+    Ok((data, column))
 }
 
 #[cfg(test)]
@@ -172,5 +235,33 @@ mod tests {
             assert!(decode_h5_chunks(&[b"invalid"], shape, [3, 3], [1, 1]).is_err());
         }
         assert!(decode_h5_chunks(&[], [1, 1, 1], [0, 0], [0, 0]).is_err());
+    }
+
+    #[test]
+    fn reuse_padded_column() {
+        let mut encoder = Compressor::new(CompressionLvl::default());
+        let mut raw = [0; 32];
+        for (i, x) in [1.25f32, -0.5, 7.0, -2.0].iter().enumerate() {
+            for (j, b) in x.to_le_bytes().into_iter().enumerate() {
+                raw[j * 4 + i] = b;
+            }
+        }
+        let mut buf = vec![0; encoder.zlib_compress_bound(raw.len())];
+        let n = encoder.zlib_compress(&raw, &mut buf).unwrap();
+        let stream = &buf[..n];
+        let (first, tail) = decode_h5_strip(&[stream; 8], [2, 2, 3], [2, 2], 1, &[]).unwrap();
+        let expected = [7.0, -2.0, 1.25, -0.5].map(|x| C::new(x, 0.0));
+        assert_eq!(tail, expected.repeat(2));
+        let (again, last) = decode_h5_strip(&[stream; 4], [2, 2, 3], [2, 2], 1, &tail).unwrap();
+        assert_eq!(first, again);
+        assert_eq!(tail, last);
+    }
+    #[test]
+    fn invalid_prefix() {
+        let sample = [C::default()];
+        assert!(decode_h5_strip(&[], [1, 1, 1], [1, 1], 0, &sample).is_err());
+        assert!(decode_h5_strip(&[b"bad"], [1, 2, 2], [2, 1], 0, &sample).is_err());
+        assert!(decode_h5_strip(&[], [1, usize::MAX, 3], [1, 2], 0, &sample).is_err());
+        assert!(decode_h5_strip(&[], [1, 4096, 1025], [1, 1024], 0, &[]).is_err());
     }
 }

@@ -73,7 +73,8 @@ def open_h5_windows(
         Path(path).suffix.lower() in (".h5", ".nc") for path in vrt.file_list
     ):
         raise ValueError("HDF5 chunk reading needs a stack of local HDF5 subdatasets")
-    decode = dolphin_core().decode_h5_chunks
+    core = dolphin_core()
+    decode = core.decode_h5_chunks
     n, height, width = vrt.shape
     with ExitStack() as handles:
         datasets: list[h5py.Dataset] = []
@@ -86,16 +87,33 @@ def open_h5_windows(
             datasets.append(data)
         h, w = datasets[0].chunks
 
+        # The right halo of one window commonly shares a whole compressed
+        # chunk column with the next read. Scope reuse to this open stack.
+        edge: tuple[int, int, int, np.ndarray] | None = None
+
         def read(rows: slice, cols: slice) -> np.ndarray:
+            nonlocal edge
             y0, y1, sy = rows.indices(height)
             x0, x1, sx = cols.indices(width)
             if sy != 1 or sx != 1 or y1 <= y0 or x1 <= x0:
                 raise ValueError("A nonempty contiguous HDF5 window is required")
             dy, dx = y0 % h, x0 % w
             ys, xs = range(y0 - dy, y1, h), range(x0 - dx, x1, w)
+            shape = (n, y1 - y0, x1 - x0)
+            # Limit the live column and avoid copying one for wide reads.
+            reuse = (
+                dx == 0 and 2 <= len(xs) <= 8 and n * shape[1] * w * 8 <= 24 * 1024**2
+            )
+            previous, edge = edge, None
+            prefix = None
+            if reuse and previous is not None and previous[:3] == (y0, y1, x0):
+                prefix = previous[3]
+                xs = xs[1:]
             chunks = _read_payloads(datasets, ys, xs)
             try:
-                return decode(chunks, (n, y1 - y0, x1 - x0), (h, w), (dy, dx))
+                if not reuse:
+                    return decode(chunks, shape, (h, w), (dy, dx))
+                data, column = core.decode_h5_strip(chunks, shape, (h, w), dy, prefix)
             except ValueError:
                 # A later read can return different bytes. Isolate the failure
                 # in the original batch, requesting only one output sample.
@@ -110,6 +128,9 @@ def open_h5_windows(
                             f"SHA-256 {sha256(payload).hexdigest()})"
                         ) from exc
                 raise
+            else:
+                edge = (y0, y1, xs[-1], column)
+                return data
 
         # Detect a different GDAL band interpretation or an axis reversal
         # before writing products. Check each date away from the nodata rim.

@@ -79,6 +79,23 @@ median last-date standard deviation. The single timed call includes solver
 startup. File loading, support selection and uncertainty run outside the
 timer. Use the raster workflow for georeferencing, masks and PS substitution.
 
+### Decode adjacent HDF5 windows
+
+Use `decode_h5_chunks` for arbitrary rectangular windows cut from matching
+datasets of shuffled, zlib-compressed little-endian complex64 samples.
+Use HDF5 to read the raw chunks, validate the filter order and check that
+each chunk used both filters. Supply the byte strings in date, chunk row,
+chunk column order. The output contains only the requested samples.
+
+With `decode_h5_strip` a window starts on a chunk column boundary and spans
+at least two columns of chunks. The result includes a second array with
+the same dates and rows and the full final chunk width, including any
+padding. Pass an empty slice in Rust or `None` in Python on the first call.
+If the next window starts at the last chunk column and covers exactly the
+same dates and rows, pass this array as `prefix` and omit those chunks from
+the input. The column can occupy up to 24 MiB. Otherwise use the regular
+decoder. Neither function opens files or keeps a global cache.
+
 ## Try the Python wheel
 
 Use a fresh Python environment with NumPy 1.23 or newer. Building from

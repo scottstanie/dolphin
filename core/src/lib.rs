@@ -6,7 +6,7 @@ mod amplitude;
 pub use amplitude::amplitude_statistics;
 mod chunks;
 mod compression;
-pub use chunks::decode_h5_chunks;
+pub use chunks::{decode_h5_chunks, decode_h5_strip};
 mod correlation;
 pub use correlation::{conjugate_product, phase_correlation};
 mod cpu;

@@ -41,6 +41,7 @@ __all__ = [
     "compress_block",
     "conjugate_product",
     "decode_h5_chunks",
+    "decode_h5_strip",
     "glrt_neighbors",
     "gpu_backend",
     "has_nan",
@@ -73,6 +74,27 @@ def decode_h5_chunks(
     from ._dolphin_core import _decode_h5_chunks
 
     return _decode_h5_chunks(chunks, shape, chunk_shape, offset).reshape(shape)
+
+
+def decode_h5_strip(
+    chunks: list[bytes],
+    shape: tuple[int, int, int],
+    chunk_shape: tuple[int, int],
+    row_offset: int,
+    prefix: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Decode an aligned HDF5 window and retain the last chunk column.
+
+    Use the chunk order and filters of `decode_h5_chunks`. Start on a chunk
+    column boundary and cover at least two chunk columns. The second result
+    includes padding to the full chunk width and can occupy at most 24 MiB.
+    Pass it as `prefix` and omit the first column from `chunks` only if the
+    same dates and rows start at the previous window's last chunk column.
+    """
+    from ._dolphin_core import _decode_h5_strip
+
+    data, edge = _decode_h5_strip(chunks, shape, chunk_shape, row_offset, prefix)
+    return data.reshape(shape), edge.reshape(shape[0], shape[1], chunk_shape[1])
 
 
 def gpu_backend() -> Literal["cuda", "metal"]:

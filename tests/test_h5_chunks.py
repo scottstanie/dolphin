@@ -184,3 +184,74 @@ def test_gdal_ps_retry_after_failed_chunk(tmp_path, keep_open):
     mean = io.load_gdal(outputs["output_amp_mean_file"])
     truth = np.abs(data[:, 32:48, 60:80]).mean(axis=0)
     np.testing.assert_allclose(mean[32:48, 60:80], truth, rtol=1e-3)
+
+
+def test_reuse_adjacent_column(tmp_path, monkeypatch):
+    """Read each shared column once and only for the same row interval."""
+    from dolphin.io import _h5_chunks
+
+    stack, expected = _stack(
+        tmp_path, chunks=(16, 20), shuffle=True, compression="gzip"
+    )
+    calls = []
+    original = _h5_chunks._read_payloads
+
+    def track(datasets, ys, xs):
+        calls.append(list(xs))
+        return original(datasets, ys, xs)
+
+    with open_h5_windows(stack) as read:
+        monkeypatch.setattr(_h5_chunks, "_read_payloads", track)
+        for y0, y1, x0, x1, columns in [
+            (3, 48, 0, 21, [0, 20]),
+            (3, 48, 20, 72, [40, 60]),
+            (3, 48, 60, 81, [80]),
+            (3, 48, 20, 48, [20, 40]),
+            (2, 47, 40, 79, [40, 60]),
+            (2, 48, 60, 81, [60, 80]),
+            (2, 48, 0, 41, [0, 20, 40]),
+            (2, 48, 41, 69, [40, 60]),
+            (2, 48, 60, 81, [60, 80]),
+            (2, 48, 80, 81, [80]),
+        ]:
+            result = read(slice(y0, y1), slice(x0, x1))
+            assert calls[-1] == columns
+            np.testing.assert_array_equal(
+                result.view("u4"), expected[:, y0:y1, x0:x1].view("u4")
+            )
+            result.fill(0)  # Workflow masking must leave the cached data intact.
+
+
+def test_boundary_failure(tmp_path, monkeypatch):
+    """Report the physical origin of a bad chunk and discard stale data."""
+    from dolphin.io import _h5_chunks
+
+    stack, expected = _stack(
+        tmp_path, chunks=(16, 20), shuffle=True, compression="gzip"
+    )
+    original = _h5_chunks._read_payloads
+    calls = []
+
+    def damage_once(datasets, ys, xs):
+        calls.append(list(xs))
+        chunks = original(datasets, ys, xs)
+        if len(calls) == 1:
+            chunks[len(ys) * len(xs)] = b"bad"
+        return chunks
+
+    with open_h5_windows(stack) as read:
+        rows = slice(16, 49)
+        read(rows, slice(0, 24))
+        monkeypatch.setattr(_h5_chunks, "_read_payloads", damage_once)
+        with pytest.raises(ValueError, match=r"20240102.h5.*row 16, column 40"):
+            read(rows, slice(20, 70))
+        data = read(rows, slice(20, 70))
+        assert calls == [[40, 60], [20, 40, 60]]
+        np.testing.assert_array_equal(data, expected[:, rows, 20:70])
+
+
+def test_boundary_layout():
+    """Reject swapped dimensions and non-C-contiguous columns."""
+    for prefix in (np.zeros((2, 3, 2), "c8"), np.zeros((2, 2, 3), "c8", order="F")):
+        with pytest.raises(ValueError, match="boundary column"):
+            core.decode_h5_strip([], (2, 2, 4), (2, 3), 0, prefix)

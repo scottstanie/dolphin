@@ -105,6 +105,7 @@ fn _link<'py>(
 fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add_function(wrap_pyfunction!(_decode_h5_chunks, module)?)?;
+    module.add_function(wrap_pyfunction!(_decode_h5_strip, module)?)?;
     module.add_function(wrap_pyfunction!(_amplitude_statistics, module)?)?;
     module.add_function(wrap_pyfunction!(_link, module)?)?;
     module.add_function(wrap_pyfunction!(_invert_network, module)?)?;
@@ -157,6 +158,33 @@ fn _decode_h5_chunks<'py>(
         .allow_threads(|| decode_h5_chunks(&data, shape, chunk_shape, offset))
         .map_err(exception)?;
     Ok(PyArray1::from_vec(py, out))
+}
+
+#[pyfunction]
+#[pyo3(signature = (chunks, shape, chunk_shape, row_offset, prefix=None))]
+fn _decode_h5_strip<'py>(
+    py: Python<'py>,
+    chunks: Vec<Bound<'py, pyo3::types::PyBytes>>,
+    shape: [usize; 3],
+    chunk_shape: [usize; 2],
+    row_offset: usize,
+    prefix: Option<PyReadonlyArray3<'py, Complex32>>,
+) -> PyResult<Pair<'py, Complex32, Complex32>> {
+    let data: Vec<_> = chunks.iter().map(|b| b.as_bytes()).collect();
+    let first = if let Some(ref array) = prefix {
+        if !array.is_c_contiguous() || array.shape() != [shape[0], shape[1], chunk_shape[1]] {
+            return Err(PyValueError::new_err(
+                "invalid HDF5 boundary column shape or layout",
+            ));
+        }
+        array.as_slice()?
+    } else {
+        &[]
+    };
+    let (out, column) = py
+        .allow_threads(|| decode_h5_strip(&data, shape, chunk_shape, row_offset, first))
+        .map_err(exception)?;
+    Ok((PyArray1::from_vec(py, out), PyArray1::from_vec(py, column)))
 }
 
 #[pyfunction]

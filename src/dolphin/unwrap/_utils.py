@@ -14,7 +14,10 @@ logger = logging.getLogger("dolphin")
 
 
 def _valid_pixels(
-    src: rio.DatasetReader, band: int, keep_pure_imaginary: bool
+    src: rio.DatasetReader,
+    band: int,
+    keep_pure_imaginary: bool,
+    samples: np.ndarray | None = None,
 ) -> np.ndarray:
     """Respect explicit masks and optionally check both phasor components."""
     if (
@@ -25,7 +28,9 @@ def _valid_pixels(
     ):
         # GDAL's implicit mask compares just the real part to zero. Both
         # +i and -i are valid interferograms with nonzero magnitude.
-        return src.read(band) != 0
+        if samples is None or samples.dtype != src.dtypes[band - 1]:
+            samples = src.read(band)
+        return samples != 0
     return src.read_masks(band).astype(bool)
 
 

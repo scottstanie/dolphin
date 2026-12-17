@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 import numpy as np
 
@@ -12,7 +12,7 @@ from dolphin.io._core import DEFAULT_TIFF_OPTIONS_RIO
 from dolphin.utils import full_suffix
 
 from ._constants import CONNCOMP_SUFFIX, DEFAULT_CCL_NODATA, DEFAULT_UNW_NODATA
-from ._utils import _zero_from_mask
+from ._utils import _valid_pixels, _zero_from_mask
 
 __all__ = [
     "unwrap_whirlwind",
@@ -46,6 +46,8 @@ def unwrap_whirlwind(
     connect_gaps_max_px: int = 300,
     goldstein_alpha: float = 0.0,
     goldstein_psize: int = 64,
+    *,
+    restore_input_mask: Literal["gdal", "complex"] | None = None,
 ) -> tuple[Path, Path]:
     """Unwrap an interferogram and grow conncomps using whirlwind.
 
@@ -113,6 +115,11 @@ interp_alpha
         Default 0.0.
     goldstein_psize : int, optional
         FFT patch size for ww's internal Goldstein filter. Default 64.
+    restore_input_mask : {"gdal", "complex"}, optional
+        Set invalid input pixels to nodata in both outputs before writing.
+        Use the GDAL mask or treat purely imaginary phasors as valid on
+        zero-masked complex rasters. Leave unset for raw Whirlwind outputs.
+        This has no effect on the mask passed to the solver.
 
     Returns
     -------
@@ -124,6 +131,16 @@ interp_alpha
     """
     import snaphu  # used here only for raster I/O
     import whirlwind as ww
+
+    if restore_input_mask is not None:
+        if restore_input_mask not in ("gdal", "complex"):
+            raise ValueError("Expected 'gdal' or 'complex' for restore_input_mask")
+        if unw_nodata is None or ccl_nodata is None:
+            raise ValueError("Restoring the mask requires both output nodata values")
+        if zero_where_masked and mask_file is not None:
+            raise ValueError(
+                "Restore the original input mask after zeroing the outputs"
+            )
 
     # Create a context manager that combines other context managers -- one for each
     # input raster file. Upon exiting the context block, each context manager in the
@@ -149,6 +166,13 @@ interp_alpha
         logger.info("Unwrapping using whirlwind")
         igram_arr = np.ascontiguousarray(igram[:, :], dtype=np.complex64)
         corr_arr = np.ascontiguousarray(corr[:, :], dtype=np.float32)
+        # Reuse the open input and its decoded blocks. Passing these
+        # exclusions into Whirlwind could change the unwrapped cycles.
+        invalid = None
+        if restore_input_mask is not None:
+            invalid = ~_valid_pixels(
+                igram.dataset, igram.band, restore_input_mask == "complex", igram_arr
+            )
         # ww.unwrap returns (phase, conncomp). As of whirlwind 2026-06-03 the
         # default phase solver is the verified single-tile linear MCF (ww-orig
         # parity + adaptive PD/SSP fallback);  Goldstein is off by default
@@ -180,6 +204,15 @@ interp_alpha
             goldstein_psize=goldstein_psize,
         )
 
+        labels = conncomp_arr.astype(np.uint16)
+        if invalid is not None:
+            assert unw_nodata is not None and ccl_nodata is not None
+            # The old read-mask-write pass also normalized existing
+            # nodata (including signed zeros and NaNs) to the sentinel.
+            missing = np.isnan(unw) if np.isnan(unw_nodata) else unw == unw_nodata
+            unw[invalid | missing] = unw_nodata
+            labels[invalid] = ccl_nodata
+
         logger.info("Writing unwrapped phase to raster file")
         with snaphu.io.Raster.create(
             unw_filename,
@@ -201,7 +234,7 @@ interp_alpha
             dtype=np.uint16,
             **DEFAULT_TIFF_OPTIONS_RIO,
         ) as conncomp_raster:
-            conncomp_raster[:, :] = conncomp_arr.astype(np.uint16)
+            conncomp_raster[:, :] = labels
 
     if zero_where_masked and (mask_file is not None):
         logger.info(f"Zeroing unw/conncomp of pixels masked in {mask_file}")

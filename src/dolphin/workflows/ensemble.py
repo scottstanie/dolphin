@@ -64,27 +64,27 @@ def _sample_block(
         weights = np.exp(-0.25 * ((dy / sy) ** 2 + (dx / sx) ** 2))
         weights = weights.astype(np.float32).ravel()
 
+    # Always multiply one kernel at a time. BLAS can round a matrix product
+    # differently from the matrix-vector product used in a one-member worker.
+    # Near zero, normalizing the result can amplify this into a phase change.
     if isinstance(noise, np.ndarray):
         kernels = noise if weights is None else noise * weights
         flat = np.ascontiguousarray(patches).reshape(nt * height * width, size)
-        draws = (flat @ kernels.T.astype(np.complex64)).reshape(nt, height, width, -1)
-        draws = np.ascontiguousarray(np.moveaxis(draws, -1, 0))
+        draws = np.empty((len(noise), nt, height, width), dtype=np.complex64)
+        for draw, kernel in zip(draws, kernels.astype(np.complex64), strict=True):
+            np.matmul(flat, kernel, out=draw.ravel())
     else:
         factor = np.ascontiguousarray(patches.transpose(1, 2, 0, 3, 4)).reshape(
             height * width, nt, size
         )
-        z = np.stack(
-            [
-                rng.standard_normal((height * width, size, 2), dtype=np.float32).view(
-                    np.complex64
-                )[..., 0]
-                for rng in noise
-            ],
-            axis=-1,
-        )
-        if weights is not None:
-            z *= weights.reshape(1, -1, 1)
-        draws = (factor @ z).transpose(2, 1, 0).reshape(len(noise), nt, height, width)
+        values = np.empty((len(noise), height * width, nt), dtype=np.complex64)
+        for value, rng in zip(values, noise, strict=True):
+            z = rng.standard_normal((height * width, size, 2), dtype=np.float32)
+            vector = z.view(np.complex64)
+            if weights is not None:
+                vector *= weights.reshape(1, -1, 1)
+            np.matmul(factor, vector, out=value[..., None])
+        draws = values.transpose(0, 2, 1).reshape(len(noise), nt, height, width)
 
     center = np.abs(samples[:, y : y + height, x : x + width])
     if amplitude == "observed":
@@ -174,7 +174,7 @@ def simulate_stacks(
     single-band VRT. The read halo avoids seams and is zero-padded outside
     the input grid. Each member has its own deterministic random stream, so
     calls for disjoint `member_indices` can run at the same time and give
-    the same stacks, to rounding, as one call for all of them.
+    the same stacks as one call for all of them.
     Pass the same `input_cache` from `cache_input_stack` to each worker to
     share decoded input. The draw order, padding and masks are unchanged.
     """

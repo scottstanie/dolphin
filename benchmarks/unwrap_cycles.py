@@ -12,6 +12,8 @@ With --spatial --audit-masks, count valid observations restored at purely
 imaginary phasors and locate downstream changes at the same pixels.
 For --trace-pixel pass two individual unwrapped TIFFs from one pair. This
 mode is for small changes to an unmasked, single-tile Whirlwind input.
+Use --swap-at-query to test just the queried phasor in a larger set of
+changes. The reference phasor must remain unchanged.
 """
 
 from __future__ import annotations
@@ -301,12 +303,16 @@ def trace_pixel(
     looks: float,
     cutoff: float,
     max_swaps: int = 32,
+    *,
+    swap_at_query: bool = False,
 ) -> dict[str, Any]:
-    """Swap each changed phasor separately with either correlation raster.
+    """Swap one or more changed phasors separately with either correlation raster.
 
-    Require the reference and query phasors to agree between runs. An
+    By default the reference and query phasors must agree between runs. An
     integer change at the query then measures nonlocal unwrapping effects.
-    Each swap costs four complete unwraps.
+    With `swap_at_query` measure the effect of the query phasor alone,
+    subtracting its wrapped change before counting cycles. Each swap costs
+    four complete unwraps.
     """
     if left.name != right.name or not left.name.endswith(".unw.tif"):
         raise ValueError("Expected matching unwrapped pair filenames")
@@ -322,13 +328,20 @@ def trace_pixel(
         raise ValueError("Input dimensions do not match the unwrapped pair")
     for point in (reference, pixel):
         if (
-            not np.isfinite([first[point], second[point], x[point]]).all()
+            not np.isfinite([first[point], second[point], x[point], y[point]]).all()
             or x[point] == 0
-            or x[point] != y[point]
+            or y[point] == 0
         ):
-            raise ValueError("Expected unchanged valid phasors at both points")
+            raise ValueError(
+                "Expected valid phasors and unwrapped phases at both points"
+            )
+        if (point == reference or not swap_at_query) and x[point] != y[point]:
+            raise ValueError(f"Expected unchanged valid phasors at {point}")
     changed = (x != y) & ~(np.isnan(x) & np.isnan(y))
-    if changed.sum() > max_swaps:
+    if swap_at_query and not changed[pixel]:
+        raise ValueError("Expected a changed phasor at the query pixel")
+    count = 1 if swap_at_query else changed.sum()
+    if count > max_swaps:
         raise ValueError(f"More than {max_swaps} changes. Increase --max-swaps.")
     if (
         not (np.isfinite(x[changed]) & np.isfinite(y[changed])).all()
@@ -343,11 +356,14 @@ def trace_pixel(
 
     def cycles(image: np.ndarray, corr: np.ndarray) -> int:
         result = _unwrap(image, corr, looks, cutoff)
-        delta = result[pixel] - result[reference] - phase
+        delta = float(result[pixel] - result[reference]) - phase
+        if swap_at_query:
+            delta -= np.angle(np.complex128(image[pixel]) * x[pixel].conj())
         return int(np.rint(delta / (2 * np.pi)))
 
     swaps = []
-    for row, col in np.argwhere(changed).tolist():
+    points = [pixel] if swap_at_query else np.argwhere(changed).tolist()
+    for row, col in points:
         p = row, col
         forward, reverse = x.copy(), y.copy()
         forward[p], reverse[p] = y[p], x[p]
@@ -393,6 +409,11 @@ def main() -> None:
     )
     parser.add_argument("--max-swaps", type=int, default=32)
     parser.add_argument(
+        "--swap-at-query",
+        action="store_true",
+        help="Swap only the phasor at --trace-pixel, keeping the reference fixed.",
+    )
+    parser.add_argument(
         "--spatial",
         action="store_true",
         help="Also check displacements and velocity in meters and meters per year.",
@@ -403,6 +424,8 @@ def main() -> None:
         help="Trace unwrapped mask changes to the input interferograms.",
     )
     args = parser.parse_args()
+    if args.swap_at_query and not args.trace_pixel:
+        parser.error("--swap-at-query needs --trace-pixel")
     if args.trace_pixel:
         if (
             args.looks is None
@@ -421,6 +444,7 @@ def main() -> None:
             args.looks,
             args.interp_cutoff,
             args.max_swaps,
+            swap_at_query=args.swap_at_query,
         )
         print(json.dumps(result, allow_nan=False))
         return

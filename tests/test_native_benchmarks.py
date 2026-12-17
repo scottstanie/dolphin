@@ -689,6 +689,27 @@ def test_cross_check_unwrap_cycles(tmp_path, monkeypatch):
     assert cause["remove_with_right_corr"] == -1
     assert cause["remove_with_left_corr"] == 0
 
+    # Replay only the query even though another phasor also changed.
+    # Moving across the negative real axis changes the wrapped phase by
+    # little, while the branch choice below changes by a full cycle.
+    monkeypatch.setattr(unwrap_cycles, "_unwrap", lambda z, *args: np.angle(z))
+    for directory, angle in [(left, -0.01), (right, 0.01)]:
+        z = np.full((2, 2), -1j, dtype="complex64")
+        z[0, :] = complex(-1, angle)
+        io.write_block(z, directory / "interferograms/20230102_20230114.int.tif", 0, 0)
+        io.write_block(np.angle(z), directory / pair, 0, 0)
+    local = unwrap_cycles.trace_pixel(
+        *files, (1, 1), (0, 1), 25, 0.3, max_swaps=1, swap_at_query=True
+    )
+    (change,) = local["swaps"]
+    assert change["phase_delta_rad"] == pytest.approx(-0.01999933, abs=1e-7)
+    assert (change["row"], change["col"]) == (0, 1)
+    assert local["cycles"] == 1
+    assert change["add_with_right_corr"] == 1
+    assert change["remove_with_left_corr"] == 0
+    with pytest.raises(ValueError, match="changed phasor at the query"):
+        unwrap_cycles.trace_pixel(*files, (1, 1), (1, 0), 25, 0.3, swap_at_query=True)
+
 
 def test_replay_glrt(tmp_path, monkeypatch):
     """Verify the score, offsets and saved counts at a known support change."""

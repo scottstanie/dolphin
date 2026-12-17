@@ -178,10 +178,14 @@ pub fn metrics(c: &Array<f32>, params: &Array<u32>, out: &mut Array<f32>) {
     let mut denominator: f32 = 0.0f32;
     let mut t = lane;
     while t < n * n {
-        let i = t / n;
-        let j = t % n;
-        let a = c[base + 2 * t];
-        let b = c[base + 2 * t + 1];
+        // Assign consecutive lanes to the same middle date. The inner
+        // loop then reads a broadcast element and contiguous columns,
+        // and adjacent lanes process the same number of triples.
+        let j = t / n;
+        let i = t % n;
+        let pair = base + 2 * (i * n + j);
+        let a = c[pair];
+        let b = c[pair + 1];
         if i == j && a == 0.0 {
             numerator += 1.0 / 3.0;
             denominator += 1.0 / 3.0;

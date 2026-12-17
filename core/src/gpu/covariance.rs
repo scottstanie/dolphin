@@ -16,6 +16,8 @@ pub fn scatter(
     params: &Array<u32>,
     out: &mut Array<f32>,
     #[comptime] weighted: bool,
+    #[comptime] height: usize,
+    #[comptime] width: usize,
 ) {
     let p = CUBE_POS_X as usize;
     let i = UNIT_POS_Y as usize;
@@ -27,8 +29,8 @@ pub fn scatter(
         let cols = params[1] as usize;
         let sy = params[2] as usize;
         let sx = params[3] as usize;
-        let h = params[4] as usize;
-        let w = params[5] as usize;
+        let h = height;
+        let w = width;
         let out_cols = params[6] as usize;
         let n = params[7] as usize;
         let pixel = p + params[8] as usize;
@@ -61,7 +63,10 @@ pub fn scatter(
                 xr = slcs[k] * weight;
                 xi = slcs[k + 1] * weight;
             }
-            if sample < h * w && b < n {
+            if row_tile == col_tile {
+                yr = xr;
+                yi = xi;
+            } else if sample < h * w && b < n {
                 let k = 2 * (b * rows * cols + idx);
                 yr = slcs[k] * weight;
                 yi = slcs[k + 1] * weight;

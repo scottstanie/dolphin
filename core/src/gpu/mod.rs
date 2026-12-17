@@ -26,7 +26,23 @@ fn arg(h: &Handle) -> ArrayArg<Rt> {
 
 #[cfg(target_os = "macos")]
 fn transfer(client: &ComputeClient<Rt>, data: &[f32]) -> Result<Handle, Error> {
-    Ok(client.create_from_slice(f32::as_bytes(data)))
+    use cubecl::{
+        bytes::Bytes, device::Device, device_handle::DeviceHandle, server::ComputeServer,
+        wgpu::WgpuDevice,
+    };
+
+    // Send one owned buffer to the same Metal server and stream as the
+    // allocation. Both create_from_slice and create clone it again on
+    // this CubeCL revision, which is costly for a whole SLC tile.
+    let bytes = Bytes::from_elems(data.to_vec());
+    let handle = client.empty(bytes.len());
+    let stream = handle.stream;
+    let dst = handle
+        .clone()
+        .copy_descriptor([bytes.len()].into(), [1].into(), 1);
+    let device = DeviceHandle::<<Rt as Runtime>::Server>::new(WgpuDevice::default().to_id());
+    device.submit(move |server| server.write(vec![(dst, bytes)], stream));
+    Ok(handle)
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -196,6 +212,8 @@ impl<'a> Batch<'a> {
             arg(&self.params),
             arg(&scatter),
             self.weighted,
+            self.grid.h,
+            self.grid.w,
         );
         covariance::normalize::launch::<Rt>(
             self.client,

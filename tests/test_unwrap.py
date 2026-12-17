@@ -387,6 +387,60 @@ class TestSpurt:
 
 @pytest.mark.skipif(not WHIRLWIND_INSTALLED, reason="whirlwind package not installed")
 class TestWhirlwind:
+    @pytest.mark.parametrize("override", [False, True])
+    def test_whirlwind_without_snaphu(
+        self, tmp_path, corr_raster, monkeypatch, override
+    ):
+        """Unwrap the first band and preserve its profile without importing snaphu."""
+        import sys
+
+        import rasterio
+        import whirlwind
+
+        monkeypatch.setitem(sys.modules, "snaphu", None)
+        image = tmp_path / "image.int.tif"
+        geo = rasterio.transform.from_origin(-118, 34, 0.01, 0.02)
+        data = np.full((100, 200), 1 + 2j, dtype="complex64")
+        with rasterio.open(
+            image,
+            "w",
+            driver="GTiff",
+            width=200,
+            height=100,
+            count=2,
+            dtype="complex64",
+            crs="EPSG:4326",
+            transform=geo,
+            nodata=7,
+        ) as dst:
+            dst.write(data, 1)
+            dst.write(np.zeros_like(data), 2)
+
+        def solve(igram, corr, nlooks, *, mask, **kwargs):
+            np.testing.assert_array_equal(igram, data)
+            assert corr.dtype == np.float32 and mask is None and nlooks == 4
+            return np.full_like(corr, 0.25), np.full(corr.shape, 12, "u4")
+
+        monkeypatch.setattr(whirlwind, "unwrap", solve)
+        outputs = dolphin.unwrap.unwrap_whirlwind(
+            image,
+            corr_raster,
+            tmp_path / "phase.unw.tif",
+            4,
+            unw_nodata=-99 if override else None,
+            ccl_nodata=31 if override else None,
+        )
+        for path, dtype, value, nodata in (
+            (outputs[0], "float32", 0.25, -99),
+            (outputs[1], "uint16", 12, 31),
+        ):
+            with rasterio.open(path) as src:
+                assert src.count == 1 and src.dtypes == (dtype,)
+                assert src.transform == geo and src.crs.to_epsg() == 4326
+                assert src.nodata == (nodata if override else 7)
+                assert src.compression.name == "lzw"
+                np.testing.assert_array_equal(src.read(1), value)
+
     @pytest.mark.parametrize("keep", [False, True])
     @pytest.mark.parametrize("nodata", [0, -9999, np.nan])
     @pytest.mark.parametrize("external", [False, True])

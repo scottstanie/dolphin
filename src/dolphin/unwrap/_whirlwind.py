@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import logging
-from contextlib import ExitStack
 from pathlib import Path
 from typing import Literal, Optional
 
 import numpy as np
+import rasterio
 
 from dolphin._types import Filename
 from dolphin.io._core import DEFAULT_TIFF_OPTIONS_RIO
@@ -129,7 +129,6 @@ interp_alpha
         Path to output connected component label file.
 
     """
-    import snaphu  # used here only for raster I/O
     import whirlwind as ww
 
     if restore_input_mask is not None:
@@ -142,99 +141,78 @@ interp_alpha
                 "Restore the original input mask after zeroing the outputs"
             )
 
-    # Create a context manager that combines other context managers -- one for each
-    # input raster file. Upon exiting the context block, each context manager in the
-    # stack will be closed in LIFO order.
-    with ExitStack() as stack:
-        if zero_where_masked and (mask_file is not None):
-            logger.info(f"Zeroing phase/corr of pixels masked in {mask_file}")
-            zeroed_ifg_file, zeroed_corr_file = _zero_from_mask(
-                ifg_filename, corr_filename, mask_file
-            )
-            igram = stack.enter_context(snaphu.io.Raster(zeroed_ifg_file))
-            corr = stack.enter_context(snaphu.io.Raster(zeroed_corr_file))
-        else:
-            igram = stack.enter_context(snaphu.io.Raster(ifg_filename))
-            corr = stack.enter_context(snaphu.io.Raster(corr_filename))
+    if zero_where_masked and mask_file is not None:
+        logger.info(f"Zeroing phase/corr of pixels masked in {mask_file}")
+        ifg_filename, corr_filename = _zero_from_mask(
+            ifg_filename, corr_filename, mask_file
+        )
 
-        if mask_file is None:
-            mask_arr = None
-        else:
-            mask = stack.enter_context(snaphu.io.Raster(mask_file))
-            mask_arr = np.ascontiguousarray(mask[:, :], dtype=bool)
-
-        logger.info("Unwrapping using whirlwind")
-        igram_arr = np.ascontiguousarray(igram[:, :], dtype=np.complex64)
-        corr_arr = np.ascontiguousarray(corr[:, :], dtype=np.float32)
-        # Reuse the open input and its decoded blocks. Passing these
-        # exclusions into Whirlwind could change the unwrapped cycles.
+    with rasterio.open(ifg_filename) as igram:
+        profile = igram.profile | DEFAULT_TIFF_OPTIONS_RIO
+        igram_arr = np.ascontiguousarray(igram.read(1), dtype=np.complex64)
+        # Apply exclusions only on output. Passing them to Whirlwind can
+        # change the unwrapped cycles, even at neighboring valid pixels.
         invalid = None
         if restore_input_mask is not None:
             invalid = ~_valid_pixels(
-                igram.dataset, igram.band, restore_input_mask == "complex", igram_arr
+                igram, 1, restore_input_mask == "complex", igram_arr
             )
-        # ww.unwrap returns (phase, conncomp). As of whirlwind 2026-06-03 the
-        # default phase solver is the verified single-tile linear MCF (ww-orig
-        # parity + adaptive PD/SSP fallback);  Goldstein is off by default
-        # (pass goldstein_alpha>0 to enable; under evaluation upstream).
-        # Components always come from ww's SNAPHU-style grow with ThickenCosts
-        # on, as production SNAPHU does. Pinned rather than left to ww's
-        # defaults so a change upstream cannot silently alter dolphin's labels.
-        unw, conncomp_arr = ww.unwrap(
-            igram_arr,
-            corr_arr,
-            float(nlooks),
-            mask=mask_arr,
-            interpolate=interpolate,
-            interp_cutoff=interp_cutoff,
-            interp_num_neighbors=interp_num_neighbors,
-            interp_max_radius=interp_max_radius,
-            interp_min_radius=interp_min_radius,
-            interp_alpha=interp_alpha,
-            conncomp_algorithm="snaphu",
-            conncomp_thicken=True,
-            conncomp_min_coherence=conncomp_min_coherence,
-            conncomp_reliability=conncomp_reliability,
-            min_size_px=min_size_px,
-            max_ncomps=max_ncomps,
-            bridge=bridge,
-            connect_gaps=connect_gaps,
-            connect_gaps_max_px=connect_gaps_max_px,
-            goldstein_alpha=goldstein_alpha,
-            goldstein_psize=goldstein_psize,
-        )
+    with rasterio.open(corr_filename) as corr:
+        corr_arr = np.ascontiguousarray(corr.read(1), dtype=np.float32)
+    mask_arr = None
+    if mask_file is not None:
+        with rasterio.open(mask_file) as mask:
+            mask_arr = np.ascontiguousarray(mask.read(1), dtype=bool)
 
-        labels = conncomp_arr.astype(np.uint16)
-        if invalid is not None:
-            assert unw_nodata is not None and ccl_nodata is not None
-            # The old read-mask-write pass also normalized existing
-            # nodata (including signed zeros and NaNs) to the sentinel.
-            missing = np.isnan(unw) if np.isnan(unw_nodata) else unw == unw_nodata
-            unw[invalid | missing] = unw_nodata
-            labels[invalid] = ccl_nodata
+    logger.info("Unwrapping using whirlwind")
+    # Pin Whirlwind's SNAPHU-style component growth and cost thickening
+    # so new solver defaults cannot silently change Dolphin's labels.
+    unw, conncomp_arr = ww.unwrap(
+        igram_arr,
+        corr_arr,
+        float(nlooks),
+        mask=mask_arr,
+        interpolate=interpolate,
+        interp_cutoff=interp_cutoff,
+        interp_num_neighbors=interp_num_neighbors,
+        interp_max_radius=interp_max_radius,
+        interp_min_radius=interp_min_radius,
+        interp_alpha=interp_alpha,
+        conncomp_algorithm="snaphu",
+        conncomp_thicken=True,
+        conncomp_min_coherence=conncomp_min_coherence,
+        conncomp_reliability=conncomp_reliability,
+        min_size_px=min_size_px,
+        max_ncomps=max_ncomps,
+        bridge=bridge,
+        connect_gaps=connect_gaps,
+        connect_gaps_max_px=connect_gaps_max_px,
+        goldstein_alpha=goldstein_alpha,
+        goldstein_psize=goldstein_psize,
+    )
 
-        logger.info("Writing unwrapped phase to raster file")
-        with snaphu.io.Raster.create(
-            unw_filename,
-            like=igram,
-            nodata=unw_nodata,
-            dtype=np.float32,
-            **DEFAULT_TIFF_OPTIONS_RIO,
-        ) as unw_raster:
-            unw_raster[:, :] = unw
+    labels = conncomp_arr.astype(np.uint16)
+    if invalid is not None:
+        assert unw_nodata is not None and ccl_nodata is not None
+        # The old read-mask-write pass also normalized existing
+        # nodata (including signed zeros and NaNs) to the sentinel.
+        missing = np.isnan(unw) if np.isnan(unw_nodata) else unw == unw_nodata
+        unw[invalid | missing] = unw_nodata
+        labels[invalid] = ccl_nodata
 
-        unw_suffix = full_suffix(unw_filename)
-        cc_filename = str(unw_filename).replace(unw_suffix, CONNCOMP_SUFFIX)
-
-        logger.info("Writing whirlwind connected component labels")
-        with snaphu.io.Raster.create(
-            cc_filename,
-            like=igram,
-            nodata=ccl_nodata,
-            dtype=np.uint16,
-            **DEFAULT_TIFF_OPTIONS_RIO,
-        ) as conncomp_raster:
-            conncomp_raster[:, :] = labels
+    unw_suffix = full_suffix(unw_filename)
+    cc_filename = str(unw_filename).replace(unw_suffix, CONNCOMP_SUFFIX)
+    logger.info("Writing unwrapped phase and connected component labels")
+    for filename, array, dtype, nodata in (
+        (unw_filename, unw, np.float32, unw_nodata),
+        (cc_filename, labels, np.uint16, ccl_nodata),
+    ):
+        # An unspecified sentinel inherits the interferogram's nodata value.
+        options = profile | {"dtype": dtype, "count": 1}
+        if nodata is not None:
+            options["nodata"] = nodata
+        with rasterio.open(filename, "w", **options) as dst:
+            dst.write(array, 1)
 
     if zero_where_masked and (mask_file is not None):
         logger.info(f"Zeroing unw/conncomp of pixels masked in {mask_file}")

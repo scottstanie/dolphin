@@ -4,12 +4,9 @@ channels = ["conda-forge"]
 platforms = ["osx-arm64", "linux-64"]
 
 [dependencies]
-python = "3.13.*"
-gdal = "3.12.*"
 libgdal-hdf5 = "*"
 libgdal-netcdf = "*"
 h5py = ">=3.6"
-numpy = "2.4.*"
 pydantic = ">=2.1"
 pyproj = ">=3.3"
 rasterio = ">=1.3"
@@ -19,13 +16,28 @@ scipy = ">=1.12"
 threadpoolctl = ">=3.0"
 tqdm = ">=4.60"
 tyro = ">=0.9.20"
-snaphu = ">=0.4.1,<0.5"
 # Needed only by the optional Sarlet adapter.
 loguru = "*"
 setuptools_scm = ">=10.3"
 # The burst benchmark records child processes and builds workflow YAML.
 psutil = ">=5.9"
 pyyaml = ">=6"
+
+[feature.py313.dependencies]
+python = "3.13.*"
+gdal = "3.12.*"
+numpy = "2.4.*"
+snaphu = ">=0.4.1,<0.5"
+
+# Use Whirlwind for unwrapping in this environment.
+[feature.py315.dependencies]
+python = "3.15.*"
+gdal = "3.13.*"
+numpy = "2.5.*"
+
+[environments]
+default = ["py313"]
+py315 = ["py315"]
 
 [pypi-dependencies]
 opera-utils = ">=0.25.9"

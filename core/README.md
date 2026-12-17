@@ -111,11 +111,12 @@ complex64 array, including any unlooked edge needed for PS statistics.
 
 ## Try the Python wheel
 
-Use a fresh Python environment with NumPy 1.23 or newer. Building from
-source requires Rust. Maturin targets the CPython stable ABI starting at
-3.10. Standard CPython 3.10 through 3.14 can use the same wheel for a
-given platform, architecture and device backend. The CPU-only wheel and
-the GPU build have the same distribution name. Install one per environment.
+Use a fresh standard CPython 3.11 through 3.15 environment with a compatible
+NumPy release. Building from source requires Rust. The `cp310-abi3` wheel
+tag records the oldest compatible CPython binary interface. The same wheel
+works across the tested Python versions for a given platform, architecture
+and device backend. The CPU and GPU builds have the same distribution name.
+Install one per environment.
 
 ```sh
 python -m pip install .

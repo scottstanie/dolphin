@@ -232,3 +232,91 @@ def test_merge_by_date_dest_epsg(tmp_path, shifted_slc_files):
     for outfile_path in result_dict.values():
         crs = io.get_raster_crs(outfile_path)
         assert crs.to_epsg() == 4326
+
+
+@pytest.mark.parametrize("aligned", [True, False])
+def test_merge_complex_tiles(tmp_path, aligned, monkeypatch):
+    """Check nodata, imaginary-only pixels, last-wins and shifted output grids."""
+    import numpy as np
+    from osgeo import gdal
+
+    files = []
+    for i in range(2):
+        path = tmp_path / f"in_{i}.tif"
+        data = np.full((12, 10), i + 1, dtype="complex64")
+        data[1, 1] = 0
+        # The old bilinear path misclassifies purely imaginary samples.
+        # Cover that case against an analytic reference separately.
+        data[2, 2] = 1 + 2j if aligned else 2j
+        x = 303000 + 5 + i * 4 * 30
+        io.write_arr(
+            arr=data,
+            output_name=path,
+            geotransform=(x, 30, 0, 6230000, 0, -30),
+            projection="EPSG:32756",
+            nodata=0,
+        )
+        files.append(path)
+    new, old = tmp_path / "fast.tif", tmp_path / "reference.tif"
+    with monkeypatch.context() as mp:
+        mp.setattr(stitching, "_merge_files", lambda *a: pytest.fail("used subprocess"))
+        stitching.merge_images(files, new, target_aligned_pixels=aligned)
+    monkeypatch.setattr(stitching, "_merge_complex_tiles", lambda _: None)
+    stitching.merge_images(files, old, target_aligned_pixels=aligned)
+    before, after = gdal.Open(str(old)), gdal.Open(str(new))
+    assert after.GetGeoTransform() == before.GetGeoTransform()
+    assert after.GetProjection() == before.GetProjection()
+    assert after.GetRasterBand(1).GetNoDataValue() == 0
+    np.testing.assert_array_equal(after.ReadAsArray(), before.ReadAsArray())
+    if not aligned:
+        assert after.ReadAsArray()[1, 5] == 1
+        assert after.ReadAsArray()[2, 6] == 2j
+
+
+def test_complex_mosaic_rejects_fractional_offsets(tmp_path):
+    import numpy as np
+
+    files = [tmp_path / "a.tif", tmp_path / "b.tif"]
+    for i, path in enumerate(files):
+        io.write_arr(
+            arr=np.ones((3, 5), "c8"),
+            output_name=path,
+            geotransform=(i * 0.5, 1, 0, 10, 0, -1),
+            projection="EPSG:4326",
+            nodata=0,
+        )
+    assert stitching._merge_complex_tiles(files) is None
+
+
+def test_complex_resample_preserves_imaginary_sample(tmp_path):
+    """Do not drop a valid quadrature sample with exactly zero real part."""
+    import numpy as np
+    from osgeo import gdal
+
+    paths = []
+    data = np.full((10, 10), -0.6 + 0.8j, dtype="c8")
+    data[:2] = 0
+    data[4, 4] = 1j
+    for i in range(2):
+        path = tmp_path / f"source{i}.tif"
+        io.write_arr(
+            arr=data,
+            output_name=path,
+            geotransform=(5 + i * 150, 15, 0, 6230005, 0, -15),
+            projection="EPSG:32756",
+            nodata=0,
+        )
+        paths.append(path)
+
+    out = tmp_path / "aligned.tif"
+    stitching.merge_images(paths, out, target_aligned_pixels=True)
+    ds = gdal.Open(str(out))
+    assert ds.GetRasterBand(1).GetNoDataValue() == 0
+    assert ds.GetRasterBand(1).GetMaskFlags() == gdal.GMF_NODATA
+    values = ds.ReadAsArray()
+    # Both axes are shifted by one third of a pixel. The central sample
+    # contributes four ninths of the bilinear result.
+    expected = (4 * 1j + 5 * (-0.6 + 0.8j)) / 9
+    np.testing.assert_allclose(values[4, 4], expected, atol=1e-6)
+    np.testing.assert_equal(values[1, 4], 0)
+    np.testing.assert_allclose(values[2, 4], -0.6 + 0.8j, atol=1e-6)

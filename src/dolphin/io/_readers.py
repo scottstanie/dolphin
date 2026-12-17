@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from os import fspath
 from pathlib import Path
+from threading import local
 from typing import (
     TYPE_CHECKING,
     Generator,
@@ -748,6 +749,9 @@ class VRTStack(StackReader):
     file_date_fmt : str, optional (default = "%Y%m%d")
         Format string for parsing the dates from the filenames.
         Passed to [opera_utils.get_dates][].
+    keep_open : bool, optional
+        Retain one VRT dataset per reader thread for repeated window reads
+        on immutable sources. Default is False.
 
     """
 
@@ -764,6 +768,7 @@ class VRTStack(StackReader):
         skip_size_check: bool = False,
         num_threads: int = 1,
         read_masked: bool = False,
+        keep_open: bool = False,
     ):
         if Path(outfile).exists() and write_file:
             if fail_on_overwrite:
@@ -804,6 +809,9 @@ class VRTStack(StackReader):
         self.dates = dates
         self.num_threads = num_threads
         self._read_masked = read_masked
+        # GDAL datasets must not be shared by concurrent readers. Opening
+        # inside the reader thread also keeps handles out of child processes.
+        self._handles = local() if keep_open else None
 
         self.outfile = Path(outfile).resolve()
         # Assumes that all files use the same subdataset (if NetCDF)
@@ -1021,8 +1029,13 @@ class VRTStack(StackReader):
         """Read in the SLC stack."""
         if masked is None:
             masked = self._read_masked
+        source: Path | gdal.Dataset = self.outfile
+        if self._handles is not None:
+            if not hasattr(self._handles, "dataset"):
+                self._handles.dataset = gdal.Open(fspath(self.outfile))
+            source = self._handles.dataset
         data = io.load_gdal(
-            self.outfile,
+            source,
             band=band,
             subsample_factor=subsample_factor,
             rows=rows,

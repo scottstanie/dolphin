@@ -17,7 +17,7 @@ from typing import Iterable, Optional, Sequence
 import numpy as np
 from numpy.typing import DTypeLike
 from opera_utils import group_by_date
-from osgeo import gdal, osr
+from osgeo import gdal, gdal_array, osr
 from rasterio.warp import transform_bounds
 from tqdm.contrib.concurrent import thread_map
 
@@ -273,10 +273,122 @@ def merge_images(
     xmin, ymin, xmax, ymax = bounds
     proj_win = (xmin, ymax, xmax, ymin)  # ul_lr = ulx, uly, lrx, lry
 
+    # The common burst case has co-registered, complex, zero-masked tiles.
+    # Keep the intermediate mosaic in memory and retain the final GDAL
+    # resampling step, including subpixel shifts from target-aligned bounds.
+    mosaic = None
+    if (
+        not create_only
+        and driver == "GTiff"
+        and out_dtype is None
+        and out_nodata == 0
+        and (in_nodata if in_nodata is not None else combined_nodata) == 0
+    ):
+        mosaic = _merge_complex_tiles(warped_file_list)
+    # For complex arrays the source mask controls interpolation. Only set
+    # the scalar nodata value on the destination, without writing a sidecar.
+    validity = {"maskBand": "none", "noData": 0} if mosaic is not None else {}
+    if mosaic is None:
+        mosaic = _merge_files(
+            warped_file_list,
+            tmp_path,
+            Path(outfile).suffix,
+            driver,
+            out_nodata,
+            in_nodata,
+            combined_nodata,
+            out_dtype,
+            create_only,
+            options,
+        )
+
+    # Now clip to the provided bounding box
+    gdal.Translate(
+        destName=fspath(outfile),
+        srcDS=mosaic,
+        projWin=proj_win,
+        # TODO: https://github.com/OSGeo/gdal/issues/10536
+        # Figure out if we really want to resample here, or just
+        # do a nearest neighbor (which is default)
+        resampleAlg="bilinear",
+        format=driver,
+        creationOptions=options,
+        **validity,
+    )
+
+    temp_dir.cleanup()
+
+
+def _merge_complex_tiles(filenames: Sequence[Filename]) -> gdal.Dataset | None:
+    """Merge aligned single-band complex tiles, using the last nonzero sample.
+
+    The caller has verified the projection and resolution. Limit the temporary
+    mosaic to 192 MiB per merge worker. Fall back to GDAL's file-based merge for
+    large extents, fractional pixel offsets and other band layouts.
+    """
+    datasets = [gdal.Open(fspath(f)) for f in filenames]
+    if any(
+        ds.RasterCount != 1 or ds.GetRasterBand(1).DataType != gdal.GDT_CFloat32
+        for ds in datasets
+    ):
+        return None
+    transforms = [ds.GetGeoTransform() for ds in datasets]
+    _, dx, _, _, _, dy = transforms[0]
+    if (
+        dx <= 0
+        or dy >= 0
+        or any((gt[1], gt[2], gt[4], gt[5]) != (dx, 0, 0, dy) for gt in transforms)
+    ):
+        return None
+    left, top = min(gt[0] for gt in transforms), max(gt[3] for gt in transforms)
+    windows = []
+    for ds, gt in zip(datasets, transforms, strict=True):
+        x, y = (gt[0] - left) / dx, (gt[3] - top) / dy
+        if abs(x - round(x)) > 1e-6 or abs(y - round(y)) > 1e-6:
+            return None
+        windows.append(
+            (
+                slice(round(y), round(y) + ds.RasterYSize),
+                slice(round(x), round(x) + ds.RasterXSize),
+            )
+        )
+    rows = max(w[0].stop for w in windows)
+    cols = max(w[1].stop for w in windows)
+    if rows * cols * np.dtype("complex64").itemsize > 192 * 1024**2:
+        return None
+
+    data = np.zeros((rows, cols), dtype=np.complex64)
+    for window, ds in zip(windows, datasets, strict=True):
+        tile = ds.ReadAsArray()
+        # Test both components. Purely imaginary interferograms are valid.
+        np.copyto(data[window], tile, where=tile != 0)
+    result = gdal_array.OpenArray(data)
+    result.SetGeoTransform((left, dx, 0, top, 0, dy))
+    result.SetProjection(datasets[0].GetProjection())
+    # GDAL's scalar nodata mask checks only the real component. A phase
+    # of +/- pi/2 is valid and must contribute to the resampling kernel.
+    result.GetRasterBand(1).CreateMaskBand(gdal.GMF_PER_DATASET)
+    mask = result.GetRasterBand(1).GetMaskBand()
+    mask.WriteArray((data != 0).astype("uint8") * 255)
+    return result
+
+
+def _merge_files(
+    warped_file_list: Sequence[Filename],
+    tmp_path: Path,
+    suffix: str,
+    driver: str,
+    out_nodata: float | None,
+    in_nodata: float | None,
+    combined_nodata: float | None,
+    out_dtype: DTypeLike | None,
+    create_only: bool,
+    options: Sequence[str] | None,
+) -> str:
+    """Create the intermediate mosaic using the general GDAL utility."""
     # Write out the files for gdal_merge using the --optfile flag
     optfile = tmp_path / "file_list.txt"
     optfile.write_text("\n".join(map(str, warped_file_list)))
-    suffix = Path(outfile).suffix
     merge_output = (tmp_path / "merged").with_suffix(suffix)
     args = [
         "gdal_merge.py",
@@ -307,20 +419,7 @@ def merge_images(
     logger.debug(f"Running {' '.join(arg_list)}")
     subprocess.check_call(arg_list)
 
-    # Now clip to the provided bounding box
-    gdal.Translate(
-        destName=fspath(outfile),
-        srcDS=fspath(merge_output),
-        projWin=proj_win,
-        # TODO: https://github.com/OSGeo/gdal/issues/10536
-        # Figure out if we really want to resample here, or just
-        # do a nearest neighbor (which is default)
-        resampleAlg="bilinear",
-        format=driver,
-        creationOptions=options,
-    )
-
-    temp_dir.cleanup()
+    return fspath(merge_output)
 
 
 def get_downsampled_vrts(

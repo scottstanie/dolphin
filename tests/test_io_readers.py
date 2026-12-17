@@ -591,3 +591,30 @@ class TestEagerLoader:
         blocks, _slices = zip(*list(loader.iter_blocks()), strict=False)
         loader.notify_finished()
         assert len(blocks) == expected_num_blocks - 1
+
+
+def test_vrt_keeps_separate_thread_handles(slc_file_list, tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+
+    filename = tmp_path / "input.vrt"
+    stack = VRTStack(slc_file_list[:3], outfile=filename, keep_open=True)
+    expected = gdal.Open(str(filename)).ReadAsArray()
+    handles = []
+    original = gdal.Open
+
+    def count_opens(path, *args, **kwargs):
+        ds = original(path, *args, **kwargs)
+        if path == str(filename):
+            handles.append(ds)
+        return ds
+
+    monkeypatch.setattr(gdal, "Open", count_opens)
+    np.testing.assert_equal(stack[:, :4, :3], expected[:, :4, :3])
+    np.testing.assert_equal(stack[0], expected[0])
+    np.testing.assert_equal(stack[:, 2:, 3:], expected[:, 2:, 3:])
+    assert len(handles) == 1
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        np.testing.assert_equal(executor.submit(stack.read_stack).result(), expected)
+        np.testing.assert_equal(executor.submit(stack.read_stack).result(), expected)
+    assert len(handles) == 2
+    assert handles[0] is not handles[1]

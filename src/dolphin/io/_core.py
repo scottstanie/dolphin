@@ -146,7 +146,7 @@ def _get_gdal_ds(filename: Filename, update: bool = False) -> gdal.Dataset:
 
 
 def load_gdal(
-    filename: Filename,
+    filename: Filename | gdal.Dataset,
     *,
     band: Optional[int] = None,
     subsample_factor: Union[int, tuple[int, int]] = 1,
@@ -159,8 +159,8 @@ def load_gdal(
 
     Parameters
     ----------
-    filename : str or Path
-        Path to the file to load.
+    filename : str or Path or gdal.Dataset
+        Path to the file or an open dataset owned by the calling thread.
     band : int, optional
         Band to load. If None, load all bands as 3D array.
     subsample_factor : int or tuple[int, int], optional
@@ -184,7 +184,7 @@ def load_gdal(
         where y = height // subsample_factor and x = width // subsample_factor.
 
     """
-    ds = _get_gdal_ds(filename)
+    ds = filename if isinstance(filename, gdal.Dataset) else _get_gdal_ds(filename)
     nrows, ncols = ds.RasterYSize, ds.RasterXSize
 
     if overview is not None:
@@ -210,10 +210,10 @@ def load_gdal(
     if isinstance(subsample_factor, int):
         subsample_factor = (subsample_factor, subsample_factor)
 
-    xoff, yoff = int(cols.start), int(rows.start)
-    row_stop = min(rows.stop, nrows)
-    col_stop = min(cols.stop, ncols)
-    xsize, ysize = int(col_stop - cols.start), int(row_stop - rows.start)
+    xoff, yoff = int(cols.start or 0), int(rows.start or 0)
+    row_stop = nrows if rows.stop is None else min(rows.stop, nrows)
+    col_stop = ncols if cols.stop is None else min(cols.stop, ncols)
+    xsize, ysize = int(col_stop - xoff), int(row_stop - yoff)
     if xsize <= 0 or ysize <= 0:
         msg = (
             f"Invalid row/col slices: {rows}, {cols} for file {filename} of size"
@@ -241,7 +241,7 @@ def load_gdal(
     if not masked:
         return out
     # Get the nodata value
-    nd = get_raster_nodata(filename)
+    nd = ds.GetRasterBand(1).GetNoDataValue()
     if nd is not None and np.isnan(nd):
         return np.ma.masked_invalid(out)
     else:
@@ -1013,6 +1013,9 @@ class FileInfo:
                 driver = ds_like.GetDriver().ShortName
         if options is None and driver == "GTiff":
             options = list(DEFAULT_TIFF_OPTIONS)
+            # libtiff rejects horizontal prediction on 128-bit complex samples.
+            if gdal_dtype == gdal.GDT_CFloat64:
+                options = [v for v in options if not v.startswith("PREDICTOR=")]
         if not options:
             options = []
 

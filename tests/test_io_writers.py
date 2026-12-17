@@ -176,3 +176,55 @@ class TestBackgroundStackWriter:
         written = load_gdal(output_file_list[0], rows=rows, cols=cols)
         # Check for the small floating point differences
         assert np.abs(written - data).max() > 1e-6
+
+
+def test_retained_block_writer_limits_handles(tmp_path, monkeypatch):
+    from osgeo import gdal
+
+    from dolphin.io import write_arr
+
+    paths = [tmp_path / f"dst_{i}.tif" for i in range(2)]
+    data = np.zeros((2, 5, 8), dtype="complex64")
+    for path in paths:
+        write_arr(arr=data, output_name=path)
+    opens = []
+    original = gdal.Open
+
+    def count_opens(filename, *args, **kwargs):
+        opens.append(filename)
+        return original(filename, *args, **kwargs)
+
+    monkeypatch.setattr(gdal, "Open", count_opens)
+    writer = BackgroundBlockWriter(max_open_files=1)
+    for path in paths:
+        for band in (1, 2):
+            writer.queue_write(np.full((3, 2), band * 1j, "c8"), path, 1, 4, band)
+    writer.notify_finished()
+    assert opens.count(str(paths[0])) == 1
+    assert opens.count(str(paths[1])) == 2
+    data[0, 1:4, 4:6] = 1j
+    data[1, 1:4, 4:6] = 2j
+    for path in paths:
+        np.testing.assert_equal(load_gdal(path), data)
+
+
+def test_retained_writer_reports_failure(tmp_path, monkeypatch):
+    """Finish a bounded queue and surface the first GDAL failure to the owner."""
+    from osgeo import gdal
+
+    from dolphin.io import write_arr
+
+    def fail(*args):
+        raise RuntimeError("test block write failed")
+
+    path = tmp_path / "image.tif"
+    data = np.zeros((5, 8), dtype=np.float32)
+    write_arr(arr=data, output_name=path)
+    monkeypatch.setattr(gdal.Band, "WriteArray", fail)
+    writer = BackgroundBlockWriter(max_open_files=1, max_queue=1)
+    for _ in range(3):
+        writer.queue_write(data, path, 0, 0)
+    with pytest.raises(RuntimeError, match="test block write failed"):
+        writer.notify_finished()
+    assert not writer._datasets
+    writer.notify_finished()

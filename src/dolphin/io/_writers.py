@@ -17,6 +17,7 @@ import numpy as np
 import rasterio
 import rasterio.errors
 from numpy.typing import ArrayLike, DTypeLike
+from osgeo import gdal
 from rasterio.windows import Window
 from typing_extensions import Self
 
@@ -39,7 +40,12 @@ if TYPE_CHECKING:
 
 
 class BackgroundBlockWriter(BackgroundWriter):
-    """Class to write data to multiple files in the background using `gdal` bindings."""
+    """Write blocks to multiple files in a background thread.
+
+    Set `max_open_files` to keep up to that many TIFFs open until
+    `notify_finished`. Other files are opened and closed per write. Only
+    enable caching if this writer has exclusive ownership of those files.
+    """
 
     def __init__(
         self,
@@ -47,14 +53,27 @@ class BackgroundBlockWriter(BackgroundWriter):
         max_queue: int = 0,
         debug: bool = False,
         keep_bits: int | None = None,
+        max_open_files: int = 0,
         **kwargs,
     ):
+        self._datasets: dict[Path, gdal.Dataset] = {}
+        self._max_open_files = 0 if debug else max_open_files
+        self._failure: Exception | None = None
         super().__init__(nq=max_queue, name="Writer")
         self.keep_bits = keep_bits
         if debug:
             #  background thread. Just synchronously write data
             self.notify_finished()
             self.queue_write = self.write  # type: ignore[assignment]
+
+    def process(self, *args, **kwargs) -> None:
+        """Propagate a failed background write when the owner joins the thread."""
+        if self._failure is None:
+            try:
+                self.write(*args, **kwargs)
+            except Exception as exc:
+                # Drain the queue so a producer with a bounded queue can finish.
+                self._failure = exc
 
     def write(
         self,
@@ -91,7 +110,34 @@ class BackgroundBlockWriter(BackgroundWriter):
         if np.issubdtype(data.dtype, np.floating) and self.keep_bits is not None:
             round_mantissa(data, keep_bits=self.keep_bits)
 
+        if self._max_open_files and data.ndim == 2:
+            path = Path(filename)
+            if (
+                path not in self._datasets
+                and len(self._datasets) < self._max_open_files
+                and path.suffix == ".tif"
+            ):
+                self._datasets[path] = gdal.Open(str(path), gdal.GA_Update)
+            if path in self._datasets:
+                self._datasets[path].GetRasterBand(band or 1).WriteArray(
+                    data, col_start, row_start
+                )
+                return
         write_block(data, filename, row_start, col_start, band=band)
+
+    def notify_finished(self, timeout: float | None = None) -> None:
+        """Wait for pending writes before flushing each retained TIFF once."""
+        super().notify_finished(timeout)
+        if self._thread.is_alive():
+            return
+        try:
+            for dataset in self._datasets.values():
+                dataset.FlushCache()
+        finally:
+            self._datasets.clear()
+        if self._failure is not None:
+            error, self._failure = self._failure, None
+            raise error
 
 
 @runtime_checkable

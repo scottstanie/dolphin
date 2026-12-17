@@ -310,3 +310,13 @@ def test_format_nc_filename():
     with pytest.raises(ValueError):
         # Missing the subdataset name
         io.format_nc_filename("/usr/19990101/20200303_20210101.nc")
+
+
+def test_complex128_default_tiff(tmp_path):
+    """Preserve complex double values with the default GeoTIFF compression."""
+    z = np.exp(1j * np.linspace(-2, 2, 35)).reshape(5, 7)
+    path = tmp_path / "complex_double.tif"
+    io.write_arr(arr=z, output_name=path)
+    loaded = io.load_gdal(path)
+    assert loaded.dtype == np.complex128
+    npt.assert_array_equal(loaded, z)

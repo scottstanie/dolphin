@@ -1,10 +1,11 @@
-"""Replay neighbor selection on the segmented, single-burst Sentinel-1 case.
+"""Replay neighbor selection on the Sentinel-1 uncertainty and burst crops.
 
 Use the products directories from observed_workflow.py. The reference uses
 JAX CPU, an optional candidate uses native GLRT and an optional control uses
 JAX CPU for GLRT with a native phase solver. This checks the rounded on-disk
 moments, positive counts and interior windows of a single ministack per
-segment. The input convention is specific to this experiment.
+segment or spatial burst. For `parallel_bursts.py --stitch` use `--bursts`
+on the small Sydney crops. Both experiments use the same GLRT settings.
 """
 
 from __future__ import annotations
@@ -33,8 +34,8 @@ def _read(folder: Path, pattern: str) -> np.ndarray:
 
 
 def _moments(folder: Path) -> tuple[np.ndarray, np.ndarray]:
-    mean = _read(folder, "t*/PS/amp_mean.tif")
-    dispersion = _read(folder, "t*/PS/amp_dispersion.tif")
+    mean = _read(folder, "**/PS/amp_mean.tif")
+    dispersion = _read(folder, "**/PS/amp_dispersion.tif")
     mean[mean == 0] = np.nan
     dispersion[dispersion == 0] = np.nan
     return mean, dispersion
@@ -47,12 +48,14 @@ def _margin(mean: list[float], disp: list[float], dates: int) -> float:
 
 
 def _segment(
-    folder: Path, candidate: Path | None, control: Path | None
+    folder: Path, candidate: Path | None, control: Path | None, dates: int | None = None
 ) -> dict[str, Any]:
-    first, last = folder.name.split("_")[-2:]
-    dates = int(last) - int(first)
+    key = "burst" if dates is not None else "segment"
+    if dates is None:
+        first, last = folder.name.split("_")[-2:]
+        dates = int(last) - int(first)
     mean, dispersion = _moments(folder)
-    counts = "*/linked_phase/shp_counts_*.tif"
+    counts = "**/linked_phase/shp_counts_*.tif"
     reference = _read(folder, counts)
     valid = reference > 0
     for root in candidate, control:
@@ -100,7 +103,7 @@ def _segment(
         dist = _margin(m, d, dates)
         changes.append(
             {
-                "segment": folder.name,
+                key: folder.name,
                 "row": int(row),
                 "col": int(col),
                 "neighbor_y": int(i - hy),
@@ -114,7 +117,7 @@ def _segment(
             }
         )
     return {
-        "segment": folder.name,
+        key: folder.name,
         "dates": dates,
         "valid": int(valid.sum()),
         "stored_changes": (
@@ -144,17 +147,45 @@ def replay(
     ]
 
 
+def replay_bursts(
+    reference: Path, candidate: Path | None = None, control: Path | None = None
+) -> list[dict[str, Any]]:
+    """Check matching burst and date inventories before replaying each crop."""
+    expected = sorted(p.parent.name for p in reference.glob("t*/linked_phase"))
+    if not expected:
+        raise ValueError("Expected spatial bursts under the products directory")
+    dates: list[str] | None = None
+    for root in reference, candidate, control:
+        if root is None:
+            continue
+        if sorted(p.parent.name for p in root.glob("t*/linked_phase")) != expected:
+            raise ValueError(f"Different burst inventory in {root}")
+        for burst in expected:
+            folder = root / burst / "linked_phase"
+            observed = sorted(p.name for p in folder.glob("[0-9]*.slc.tif"))
+            if len(observed) < 2 or len(list(folder.glob("compressed_*.tif"))) != 1:
+                raise ValueError(f"Expected one complete ministack in {folder}")
+            if dates is None:
+                dates = observed
+            elif dates != observed:
+                raise ValueError(f"Different dates in {folder}")
+    assert dates is not None
+    return [_segment(reference / b, candidate, control, len(dates)) for b in expected]
+
+
 def main() -> None:
     """Write a JSON summary for the supplied Sentinel-1 products."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--control", type=Path)
+    parser.add_argument(
+        "--bursts", action="store_true", help="Use the cropped Sydney burst layout."
+    )
     args = parser.parse_args()
+    check = replay_bursts if args.bursts else replay
     print(
-        json.dumps(
-            replay(args.reference, args.candidate, args.control), allow_nan=False
-        )
+        json.dumps(check(args.reference, args.candidate, args.control), allow_nan=False)
     )
 
 

@@ -1104,3 +1104,39 @@ def test_replay_sampling_masks(tmp_path, monkeypatch):
     weights = np.zeros((24, 24))
     weights[1, 1] = 1
     assert replay._eigenvalue(stack, weights) == pytest.approx(1e-6)
+
+
+@pytest.mark.parametrize(
+    "backend, direct", [("jax", False), ("jax", True), ("cubecl", False)]
+)
+def test_profile_native_reader(tmp_path, monkeypatch, backend, direct):
+    """Track the shared HDF5 decoder even when JAX links the block."""
+    import json
+    import sys
+    from types import ModuleType
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import profile_workflow as profile
+
+    calls = []
+    config = tmp_path / "profile.yaml"
+    config.write_text(
+        json.dumps(
+            {
+                "phase_linking": {"backend": backend},
+                "worker_settings": {"h5_chunk_reader": direct},
+            }
+        )
+    )
+    monkeypatch.setitem(sys.modules, "dolphin_core", ModuleType("dolphin_core"))
+    monkeypatch.setattr(
+        profile.Recorder,
+        "watch",
+        lambda _, obj, name: calls.append((obj.__name__, name)),
+    )
+    monkeypatch.setattr(profile.atexit, "register", lambda *_: None)
+    profile.install(config)
+    assert ("PhaseStripes", "add") in calls
+    assert ("InlinePS", "finish") in calls
+    for name in ("decode_h5_chunks", "decode_h5_strip", "is_blank"):
+        assert (("dolphin_core", name) in calls) == (direct or backend != "jax")

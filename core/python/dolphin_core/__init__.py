@@ -47,6 +47,7 @@ __all__ = [
     "has_nan",
     "invert_l1",
     "invert_l2",
+    "is_blank",
     "ks_neighbors",
     "phase_correlation",
     "run_cpl",
@@ -247,6 +248,13 @@ def unit_phases(phases: np.ndarray) -> np.ndarray:
     if any(s % vectors.itemsize for s in vectors.strides):
         vectors = np.ascontiguousarray(vectors)
     return _unit_phases(vectors).reshape(phases.shape)
+
+
+def is_blank(stack: np.ndarray) -> bool:
+    """Check whether all complex64 samples are zero or all contain NaN."""
+    from ._dolphin_core import _is_blank
+
+    return _is_blank(np.ascontiguousarray(stack))
 
 
 def has_nan(stack: np.ndarray) -> bool:

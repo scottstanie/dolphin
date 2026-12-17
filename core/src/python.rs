@@ -120,6 +120,7 @@ fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(_ks, module)?)?;
     module.add_function(wrap_pyfunction!(_brightest, module)?)?;
     module.add_function(wrap_pyfunction!(_has_nan, module)?)?;
+    module.add_function(wrap_pyfunction!(_is_blank, module)?)?;
     module.add_function(wrap_pyfunction!(gpu_backend, module)?)?;
     module.add_function(wrap_pyfunction!(set_num_threads, module)?)?;
     Ok(())
@@ -246,6 +247,12 @@ fn _brightest<'py>(
         .allow_threads(|| spatial::brightest(data, [rows, cols], strides))
         .map_err(exception)?;
     Ok((PyArray1::from_vec(py, r), PyArray1::from_vec(py, c)))
+}
+
+#[pyfunction]
+fn _is_blank(py: Python<'_>, slcs: PyReadonlyArray3<'_, Complex32>) -> PyResult<bool> {
+    let input = slcs.as_slice()?;
+    Ok(py.allow_threads(|| crate::is_blank(input)))
 }
 
 #[pyfunction]

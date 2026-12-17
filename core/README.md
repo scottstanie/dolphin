@@ -96,6 +96,11 @@ same dates and rows, pass this array as `prefix` and omit those chunks from
 the input. The column can occupy up to 24 MiB. Otherwise use the regular
 decoder. Neither function opens files or keeps a global cache.
 
+After reading a block, `is_blank` checks whether every sample is zero
+or every sample has a NaN component. A mixture of zeros and missing
+samples returns false. For the Python function pass a three-dimensional
+complex64 array, including any unlooked edge needed for PS statistics.
+
 ## Try the Python wheel
 
 Use a fresh Python environment with NumPy 1.23 or newer. Building from
@@ -172,7 +177,9 @@ unflattened EVD against a direct double-precision solve outside the timer.
   retains the original coherence matrices when they fit in 64 MiB per
   call. Above that limit it recomputes them one window at a time.
 * CubeCL computes local covariance, optional flattening, weighted EVD
-  and coherence diagnostics. It also solves EMI and Fisher systems for
+  and coherence diagnostics. On Metal the covariance kernel shares a
+  window across all pairs for 17 through 31 dates. The CUDA kernel
+  computes 16 by 16 tiles of the same matrix. CubeCL solves EMI and Fisher systems for
   up to 48 dates in workgroup memory. Larger systems and poorly conditioned
   pivots use the CPU factorization after GPU covariance. A failed magnitude
   factorization selects EVD following Dolphin's estimator convention.

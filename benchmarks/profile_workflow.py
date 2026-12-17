@@ -29,6 +29,7 @@ from dolphin.io import _core, _h5_chunks
 from dolphin.io._phase_tiles import PhaseTileCache
 from dolphin.workflows import single, stitching_bursts
 from dolphin.workflows._inline_ps import InlinePS
+from dolphin.workflows._phase_stripes import PhaseStripes
 
 
 class Recorder:
@@ -77,13 +78,14 @@ def install(config: Path) -> None:
         (gdal, ["Open", "Translate"]),
         (gdal.Dataset, ["ReadAsArray", "FlushCache"]),
         (gdal.Band, ["ReadAsArray", "WriteArray", "FlushCache"]),
-        (io, ["load_gdal", "write_block", "write_arr"]),
-        (_core, ["_write_gdal"]),
+        (io, ["load_gdal", "write_block", "write_arr", "round_mantissa"]),
+        (_core, ["_write_gdal", "_create_dataset"]),
         (_h5_chunks, ["_read_payloads"]),
         (PhaseTileCache, ["read"]),
         (io.VRTStack, ["read_stack"]),
         (ps, ["create_ps"]),
-        (InlinePS, ["process"]),
+        (InlinePS, ["process", "finish"]),
+        (PhaseStripes, ["add", "finish"]),
         (shp, ["estimate_neighbors"]),
         (single, ["run_phase_linking", "compress", "calc_ps_block"]),
         (similarity, ["create_similarities"]),
@@ -93,10 +95,11 @@ def install(config: Path) -> None:
     ]:
         for name in names:
             rec.watch(obj, name)
-    if (
-        yaml.safe_load(config.read_text())["phase_linking"].get("backend", "jax")
-        != "jax"
-    ):
+    settings = yaml.safe_load(config.read_text())
+    # JAX can also opt into the shared native HDF5 reader and PS pass.
+    if settings["phase_linking"].get("backend", "jax") != "jax" or settings.get(
+        "worker_settings", {}
+    ).get("h5_chunk_reader"):
         import dolphin_core
 
         for name in (
@@ -106,6 +109,8 @@ def install(config: Path) -> None:
             "similarity",
             "phase_correlation",
             "decode_h5_chunks",
+            "decode_h5_strip",
+            "is_blank",
         ):
             rec.watch(dolphin_core, name)
     atexit.register(rec.save, config.with_suffix(f".{os.getpid()}.json"))

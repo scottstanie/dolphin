@@ -354,6 +354,14 @@ def run_wrapped_phase_single(
     Executor = ThreadPoolExecutor if max_workers > 1 else DummyProcessPoolExecutor
     pbar = tqdm(total=len(blocks), **tqdm_kwargs)
 
+    # The optional HDF5 reader shares PS work even with the JAX solver.
+    reader_core = dolphin_core() if inline_ps is not None else core
+
+    def is_blank(data: np.ndarray) -> bool:
+        if reader_core is not None and data.dtype == np.complex64:
+            return reader_core.is_blank(data)
+        return bool(np.all(data == 0) or np.isnan(data).all())
+
     def _process_block(block: _Block, cur_data: np.ndarray) -> _Result | None:
         (
             (out_rows, out_cols),
@@ -363,6 +371,10 @@ def run_wrapped_phase_single(
             (in_trim_rows, in_trim_cols),
         ) = block
         window = (in_rows, in_cols)
+        # Untouched PS tiles already have the required nodata values. Check
+        # the full read including any trailing partial stride needed by PS.
+        if is_blank(cur_data):
+            return None
         if inline_ps is not None:
             selected, mean, variance = inline_ps.process(
                 cur_data, in_rows, in_cols, writer
@@ -370,9 +382,10 @@ def run_wrapped_phase_single(
             if nodata_mask[window].all():
                 return None
             # Drop the unlooked edge used only in the full-resolution PS files.
-            cur_data = cur_data[:, : selected.shape[0], : selected.shape[1]]
-        if np.all(cur_data == 0) or np.isnan(cur_data).all():
-            return None
+            if cur_data.shape[1:] != selected.shape:
+                cur_data = cur_data[:, : selected.shape[0], : selected.shape[1]]
+                if is_blank(cur_data):
+                    return None
 
         cur_data = cur_data.astype(np.complex64, copy=False)
 

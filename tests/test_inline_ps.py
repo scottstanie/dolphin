@@ -154,3 +154,89 @@ def test_inline_ps_checks_tiles_before_publishing(tmp_path, corrupt, zstd):
             assert src.block_shapes == [(384, 384)]
             assert src.compression.name.lower() == ("zstd" if zstd else "lzw")
             np.testing.assert_array_equal(src.read(1), 1.5)
+
+
+@pytest.mark.parametrize(
+    "value", [0j, complex(-0.0, 0), complex(np.nan, 1), complex(0, np.nan)]
+)
+def test_uniform_empty_block(value):
+    """Keep a single observed sample or a mixture of missing values and zeros."""
+    import dolphin_core
+
+    data = np.full((7, 195, 208), value, "c8")
+    assert dolphin_core.is_blank(data)
+    for replacement in [1j, np.inf, 0j if np.isnan(value) else np.nan]:
+        data[-1, -1, -1] = replacement
+        assert not dolphin_core.is_blank(data)
+        assert not dolphin_core.is_blank(data[:, ::-1, ::-1])
+        data[-1, -1, -1] = value
+
+
+def test_blank_window_preserves_ps_values_and_partial_strides(tmp_path, monkeypatch):
+    """Keep unlooked PS samples when every linked sample in the tile is empty."""
+    import dolphin_core
+    import rasterio
+
+    from dolphin import stack
+
+    rng = np.random.default_rng(771)
+    shape = (197, 197)
+    files = []
+    for i in range(4):
+        path = tmp_path / f"2024010{i+1}.tif"
+        data = np.zeros(shape, "c8")
+        data[120:180, :60] = rng.normal(size=(60, 60)) + 1j
+        data[:86, 89:] = np.nan
+        data[-1, -1] = (i + 1) * 1j
+        io.write_arr(
+            arr=data,
+            output_name=path,
+            nodata=0,
+            geotransform=(500, 10, 0, 1000, 0, -10),
+            projection=32611,
+        )
+        files.append(path)
+    vrt = io.VRTStack(files, outfile=tmp_path / "stack.vrt")
+    info = stack.MiniStackInfo(
+        file_list=files, dates=vrt.dates, is_compressed=[False] * len(files)
+    )
+
+    def run(name):
+        cfg = DisplacementWorkflow(
+            cslc_file_list=files,
+            work_directory=tmp_path / name,
+            output_options={"strides": {"y": 3, "x": 6}},
+            worker_settings={"block_shape": (72, 72)},
+        )
+        cfg.create_dir_tree()
+        inline = InlinePS(cfg, shape, None)
+        root = tmp_path / name / "linked"
+        single.run_wrapped_phase_single(
+            vrt_stack=vrt,
+            ministack=info,
+            half_window={"y": 2, "x": 3},
+            strides={"y": 3, "x": 6},
+            use_evd=True,
+            flatten=False,
+            write_crlb=False,
+            block_shape=(72, 72),
+            backend="rust",
+            output_folder=root,
+            inline_ps=inline,
+        )
+        return inline
+
+    actual = run("skip")
+    # Force the ordinary scatterer calculation on every window as a control.
+    monkeypatch.setattr(dolphin_core, "is_blank", lambda _: False)
+    expected = run("all")
+    assert len(actual._checks["ps"]) < len(expected._checks["ps"])
+    for name in actual.outputs:
+        with (
+            rasterio.open(actual.outputs[name]) as a,
+            rasterio.open(expected.outputs[name]) as b,
+        ):
+            np.testing.assert_array_equal(a.read(), b.read())
+            np.testing.assert_array_equal(a.read_masks(), b.read_masks())
+            if name == "amp_mean":
+                assert a.read(1)[-1, -1] == 2.5

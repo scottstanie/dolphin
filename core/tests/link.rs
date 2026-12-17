@@ -362,3 +362,14 @@ fn glrt_wraps_the_slice_and_clips_the_mask_independently() {
         }
     }
 }
+
+#[test]
+fn blank_windows_keep_mixed_missing_values() {
+    use dolphin_core::is_blank;
+    let nan = C::new(f32::NAN, 1.);
+    assert!(is_blank(&[C::ZERO, C::new(-0., 0.)]));
+    assert!(is_blank(&[nan, C::new(1., f32::NAN)]));
+    assert!(!is_blank(&[C::ZERO, nan]));
+    assert!(!is_blank(&[nan, C::ZERO]));
+    assert!(!is_blank(&[C::new(0., 1.)]));
+}

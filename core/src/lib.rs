@@ -116,6 +116,17 @@ fn any_sample<T: Sync>(data: &[T], predicate: impl Fn(&T) -> bool + Sync) -> boo
     })
 }
 
+/// Return true for a block of all zero samples or all missing samples.
+/// Mixing zeros and NaNs keeps the block eligible for phase linking.
+pub fn is_blank(slcs: &[Complex32]) -> bool {
+    match slcs.first() {
+        None => true,
+        Some(z) if *z == Complex32::ZERO => !any_sample(slcs, |v| *v != Complex32::ZERO),
+        Some(z) if z.is_nan() => !any_sample(slcs, |v| !v.is_nan()),
+        _ => false,
+    }
+}
+
 impl Grid {
     fn for_input(
         slcs: &[Complex32],

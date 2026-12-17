@@ -20,6 +20,64 @@ from pathlib import Path
 import numpy as np
 import rasterio
 from rasterio.enums import MaskFlags
+from rasterio.windows import Window
+
+
+def check_lossless(left: Path, right: Path) -> dict[str, int]:
+    """Require identical decoded TIFF samples on the same grid, including nodata.
+
+    Check every band and stored mask in bounded windows. Allow different
+    tiling, compression and file metadata such as creation time.
+    """
+    paths = sorted(p.relative_to(left) for p in left.rglob("*.tif"))
+    if not paths or paths != sorted(p.relative_to(right) for p in right.rglob("*.tif")):
+        raise ValueError("Expected matching, nonempty TIFF inventories")
+    bands = samples = nbytes = 0
+    for path in paths:
+        with rasterio.open(left / path) as a, rasterio.open(right / path) as b:
+            for attr in (
+                "crs",
+                "transform",
+                "shape",
+                "dtypes",
+                "units",
+                "scales",
+                "offsets",
+                "mask_flag_enums",
+            ):
+                if getattr(a, attr) != getattr(b, attr):
+                    raise ValueError(f"Different {attr} for {path}")
+            for x_nd, y_nd in zip(a.nodatavals, b.nodatavals, strict=True):
+                if x_nd != y_nd and (
+                    x_nd is None
+                    or y_nd is None
+                    or not (np.isnan(x_nd) and np.isnan(y_nd))
+                ):
+                    raise ValueError(f"Different nodata for {path}")
+            # Equal samples and nodata imply equal implicit masks.
+            explicit = any(
+                not flags or MaskFlags.per_dataset in flags
+                for flags in a.mask_flag_enums
+            )
+            bands += a.count
+            for band in a.indexes:
+                for row in range(0, a.height, 256):
+                    window = Window(0, row, a.width, min(256, a.height - row))
+                    x, y = a.read(band, window=window), b.read(band, window=window)
+                    if not np.array_equal(x.view("u1"), y.view("u1")):
+                        raise ValueError(
+                            f"Different samples in {path}, band {band}, {window}"
+                        )
+                    if explicit and not np.array_equal(
+                        a.read_masks(band, window=window),
+                        b.read_masks(band, window=window),
+                    ):
+                        raise ValueError(
+                            f"Different mask in {path}, band {band}, {window}"
+                        )
+                    samples += x.size
+                    nbytes += x.nbytes
+    return {"files": len(paths), "bands": bands, "samples": samples, "bytes": nbytes}
 
 
 def inventory(root: Path) -> dict[str, list[Path]]:
@@ -161,10 +219,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
+    parser.add_argument(
+        "--lossless",
+        action="store_true",
+        help="Require byte-for-byte equality after decoding every TIFF band.",
+    )
     parser.add_argument("--percentile-step", type=int, default=1)
     args = parser.parse_args()
     if args.percentile_step < 1:
         parser.error("The percentile sampling step must be positive")
+    if args.lossless:
+        print(json.dumps(check_lossless(args.reference, args.candidate)))
+        return
     groups = inventory(args.reference)
     if groups != inventory(args.candidate):
         raise ValueError("The two runs did not produce matching inventories")

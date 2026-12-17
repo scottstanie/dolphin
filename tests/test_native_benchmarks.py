@@ -63,6 +63,45 @@ def test_compare_complex_pixels(tmp_path, monkeypatch):
     np.testing.assert_allclose(result["median_p99_max"], [0, 0, np.pi / 2])
 
 
+def test_lossless_includes_second_band_and_invalid_samples(tmp_path, monkeypatch):
+    """Catch a sign-bit change outside the phase-only comparison."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.compare_workflows import check_lossless
+
+    a, b = tmp_path / "ref", tmp_path / "new"
+    data = np.zeros((2, 257, 5), dtype="f4")
+    for folder, codec in ((a, "lzw"), (b, "deflate")):
+        folder.mkdir()
+        with rasterio.open(
+            folder / "amplitudes.tif",
+            "w",
+            driver="GTiff",
+            width=5,
+            height=257,
+            dtype="float32",
+            count=2,
+            transform=from_origin(6, 20, 1, 1),
+            nodata=0,
+            compress=codec,
+        ) as dst:
+            dst.write(data)
+    assert check_lossless(a, b) == {
+        "files": 1,
+        "bands": 2,
+        "samples": data.size,
+        "bytes": data.nbytes,
+    }
+    data[-1, -1, -1] = -0.0
+    with rasterio.open(b / "amplitudes.tif", "r+") as dst:
+        dst.write(data)
+    with pytest.raises(ValueError, match=r"Different samples.*band 2"):
+        check_lossless(a, b)
+
+
 def test_inventory_uncertainty(tmp_path, monkeypatch):
     """Distinguish rates, displacements, segment joins and jackknife products."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))

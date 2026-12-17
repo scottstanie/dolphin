@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from itertools import product
+from math import gcd
 from pathlib import Path
 from typing import TYPE_CHECKING
+from zlib import crc32
 
 import numpy as np
+import rasterio
+from rasterio.windows import Window
 
 from dolphin import io, ps
 from dolphin._native import dolphin_core
@@ -61,7 +65,19 @@ class InlinePS:
     def setup(self, folder: Path, like: Path) -> None:
         """Stage all three files in the atomic ministack workspace."""
         self.files = {k: folder / p.name for k, p in self.outputs.items()}
+        self._checks: dict[str, list[tuple[Window, int]]] = {k: [] for k in self.files}
+        # A 384-row update otherwise replaces half of a 256-row tile a second
+        # time. Use complete tiles when the step admits a practical TIFF size.
+        tile = gcd(*self.steps)
+        if tile % 16 or not 64 <= tile <= 512:
+            tile = 256
         for k, path in self.files.items():
+            options = io.get_gtiff_options(
+                chunk_size=tile,
+                compression_type="zstd" if self.zstd_level is not None else "lzw",
+                zlevel=self.zstd_level,
+                predictor=REPACK_OPTIONS[k].get("predictor"),
+            )
             io.write_arr(
                 arr=None,
                 like_filename=like,
@@ -69,7 +85,7 @@ class InlinePS:
                 nbands=1,
                 dtype=FILE_DTYPES[k],
                 nodata=ps.NODATA_VALUES[k],
-                options=io.zstd_options(self.zstd_level),
+                options=[f"{key.upper()}={value}" for key, value in options.items()],
             )
 
     def read_slices(self, rows: slice, cols: slice) -> tuple[slice, slice]:
@@ -129,23 +145,31 @@ class InlinePS:
             slice(None, ny if rows.stop == self.covered[0] else self.steps[0]),
             slice(None, nx if cols.stop == self.covered[1] else self.steps[1]),
         )
-        writer.queue_write(mask[core], self.files["ps"], y, x)
+
+        def queue(name: str, values: np.ndarray) -> None:
+            # Detach the block before replacing zeros by NaNs for the GLRT.
+            block = values[core].copy()
+            window = Window(x, y, block.shape[1], block.shape[0])
+            self._checks[name].append((window, crc32(block)))
+            writer.queue_write(block, self.files[name], y, x)
+
+        queue("ps", mask)
         for name, values in (("amp_mean", mean), ("amp_dispersion", dispersion)):
             io.round_mantissa(values, keep_bits=REPACK_OPTIONS[name]["keep_bits"])
-            writer.queue_write(values[core].copy(), self.files[name], y, x)
+            queue(name, values)
             values[values == 0] = np.nan
         trim = (slice(None, rows.stop - y), slice(None, cols.stop - x))
         return selected[trim], mean[trim], (dispersion[trim] * mean[trim]) ** 2
 
     def finish(self) -> None:
-        """Publish the mask last so it can safely signal a finished PS pass."""
+        """Verify each written window before publishing any of the three rasters."""
+        # The queued samples already have their final precision and compression.
+        # A partially lost tile can still decode, so check its values as well.
+        for name, path in self.files.items():
+            with rasterio.open(path) as src:
+                for window, expected in self._checks[name]:
+                    if crc32(src.read(1, window=window)) != expected:
+                        raise RuntimeError(f"PS read-back mismatch in {path}, {window}")
+        # The mask signals a finished PS pass and must be published last.
         for name in ("amp_mean", "amp_dispersion", "ps"):
-            path = self.files[name]
-            io.repack_raster(
-                path,
-                output_dir=None,
-                compression_type="zstd" if self.zstd_level is not None else "lzw",
-                zlevel=self.zstd_level or 1,
-                **REPACK_OPTIONS[name],
-            )
-            path.replace(self.outputs[name])
+            self.files[name].replace(self.outputs[name])

@@ -125,6 +125,23 @@ unwrapped products. A point selected in one segment alone can lie outside
 the reference component of another, which no temporal offset can repair.
 The choice is written to `observed/reference/`.
 
+For phase-linked interferograms on connected, redundant networks, set
+`timeseries_options.reference_by_closure: true` to check automatic selection.
+Even a coherent point can have an integer unwrapping error on one edge.
+Using that point as the origin transfers the error to every other pixel.
+The check computes a basis of loop sums for each network, retaining only
+complete samples within 0.1 rad of integer cycles on every loop. The
+nearest coherent candidate with the most frequent joint cycle pattern
+across segments becomes the reference. This comparison allows arbitrary
+constant offsets of whole cycles on individual interferograms.
+
+The test samples at most 32,768 high-quality common candidates, evenly
+spaced in raster order, plus the original choice. It rejects ties and
+networks with no redundant observations. Use a fresh output directory if
+changing reference policies. This option also works in unsegmented runs.
+It leaves an explicit reference unchanged. Agreement on loops does not
+prove stability or resolve integer errors that already close.
+
 Missing unwrapped data at the reference raises an error in the observed
 solution and in a jackknife replicate. A synthetic member that loses the
 reference is left out with a warning. Its number is

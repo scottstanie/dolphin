@@ -356,6 +356,14 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
     method: Literal["L1", "L2"] = Field(
         "L1", description="Norm to use during timeseries inversion."
     )
+    reference_by_closure: bool = Field(
+        False,
+        description=(
+            "Choose the automatic reference from the most frequent pattern of "
+            "integer loop closures on coherent pixels. Requires redundant, "
+            "phase-linked interferograms. An explicit reference takes precedence."
+        ),
+    )
     reference_point: Optional[tuple[int, int]] = Field(
         None,
         description=(

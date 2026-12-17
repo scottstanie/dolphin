@@ -20,6 +20,7 @@ from dolphin.workflows.config import (
     load_workflow,
     workflow_from_dict,
 )
+from dolphin.workflows.config._common import InputOptions, TimeseriesOptions
 from dolphin.workflows.segment import merge_timeseries, plan_segments
 
 
@@ -694,7 +695,8 @@ def test_reference_requires_support_in_every_segment(tmp_path):
         for f in quality
     ]
     cfg = SimpleNamespace(
-        timeseries_options=SimpleNamespace(block_shape=(4, 4), num_parallel_blocks=1)
+        timeseries_options=TimeseriesOptions(block_shape=(4, 4), num_parallel_blocks=1),
+        input_options=InputOptions(),
     )
     ref = parallel_displacement._select_reference(cfg, outputs, tmp_path / "ref")
     assert tuple(ref) == (0, 2)

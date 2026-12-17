@@ -63,6 +63,7 @@ def run(
     extra_reference_date: datetime | None = None,
     file_date_fmt: str = "%Y%m%d",
     backend: TimeseriesBackend = "jax",
+    reference_by_closure: bool = False,
 ) -> tuple[list[Path], list[Path] | None, ReferencePoint]:
     """Invert the unwrapped interferograms, estimate timeseries and phase velocity.
 
@@ -131,6 +132,10 @@ def run(
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
+    reference_by_closure : bool, optional
+        Require the automatic reference to share the most frequent integer
+        loop closures on a redundant network of phase-linked interferograms.
+        An explicit reference point takes precedence.
 
     Returns
     -------
@@ -169,6 +174,8 @@ def run(
             output_dir=output_path,
             candidate_threshold=reference_candidate_threshold,
             ccl_file_list=conncomp_paths,
+            closure_networks=[unwrapped_paths] if reference_by_closure else None,
+            file_date_fmt=file_date_fmt,
         )
     else:
         ref_point = ReferencePoint(row=reference_point[0], col=reference_point[1])
@@ -1352,6 +1359,81 @@ def correlation_to_variance(correlation: ArrayLike, nlooks: int) -> Array:
     return (1 - correlation**2) / (2 * nlooks * correlation**2 + 1e-6)
 
 
+def _closure_reference(
+    networks: Sequence[Sequence[Path | str]],
+    date_fmt: str,
+    candidates: np.ndarray,
+    preferred: ReferencePoint,
+) -> ReferencePoint:
+    """Select a representative integer ambiguity pattern before inversion.
+
+    In a linked network, each loop sums to an integer number of cycles.
+    A constant added to a pair shifts the loop sum for every pixel equally.
+    Subtracting a pixel in a rare closure class can therefore contaminate
+    otherwise consistent pixels. Compare complete loop signatures rather
+    than testing for zero, which depends on arbitrary phase origins.
+    """
+    from scipy.linalg import qr
+
+    if not networks or any(not group for group in networks):
+        raise ReferencePointError("Require nonempty unwrapped networks")
+    pixels = np.flatnonzero(candidates)
+    if pixels.size < 2:
+        raise ReferencePointError("Too few high-quality candidates to check closure")
+    # Bound the sample matrix even for large scenes. Always test the
+    # original point so the reference is unchanged if it already agrees.
+    if pixels.size > 32768:
+        pixels = pixels[np.linspace(0, pixels.size - 1, 32768, dtype=int)]
+        pixels = np.union1d(pixels, np.ravel_multi_index(preferred, candidates.shape))
+    signatures = []
+    valid = np.ones(len(pixels), dtype=bool)
+    for group in networks:
+        dates = [get_dates(f, fmt=date_fmt) for f in group]
+        if any(len(pair) != 2 for pair in dates):
+            raise ReferencePointError("Expected two dates per unwrapped interferogram")
+        a = get_incidence_matrix([(pair[0], pair[1]) for pair in dates])
+        if a.shape[0] <= a.shape[1] or np.linalg.matrix_rank(a) != a.shape[1]:
+            raise ReferencePointError("Require a connected, redundant network")
+        # Independent incidence rows form a spanning tree. Subtract the
+        # corresponding tree path from each extra edge to span all loops.
+        _, _, order = qr(a.T, pivoting=True, mode="economic")
+        tree, extra = order[: a.shape[1]], order[a.shape[1] :]
+        paths = np.linalg.solve(a[tree].T, a[extra].T).T.round()
+        phase = np.empty((len(group), len(pixels)))
+        for i, f in enumerate(group):
+            raster = io.load_gdal(f, masked=True, band=1)
+            if raster.shape != candidates.shape:
+                raise ReferencePointError("Quality and unwrapped shapes differ")
+            phase[i] = np.ma.filled(raster.ravel()[pixels].astype(float), np.nan)
+        valid &= np.isfinite(phase).all(axis=0)
+        phase[:, ~valid] = 0.0
+        closure = phase[extra] - paths @ phase[tree]
+        cycles = np.rint(closure / (2 * np.pi))
+        valid &= np.max(abs(closure - cycles * (2 * np.pi)), axis=0) < 0.1
+        signatures.append(cycles.astype(np.int32))
+    if valid.sum() < 2:
+        raise ReferencePointError("Too few complete integer closure signatures")
+    signatures_by_pixel = np.concatenate(signatures)[:, valid].T
+    _, inverse, counts = np.unique(
+        signatures_by_pixel, axis=0, return_inverse=True, return_counts=True
+    )
+    if np.count_nonzero(counts == counts.max()) != 1:
+        raise ReferencePointError("No unique most common closure signature")
+    matches = pixels[valid][inverse.ravel() == counts.argmax()]
+    rows, cols = np.unravel_index(matches, candidates.shape)
+    best = np.argmin((rows - preferred.row) ** 2 + (cols - preferred.col) ** 2)
+    result = ReferencePoint(int(rows[best]), int(cols[best]))
+    logger.info(
+        "Common closure signature at %d/%d complete candidates. "
+        "Spatial choice %s, closure choice %s",
+        len(matches),
+        valid.sum(),
+        preferred,
+        result,
+    )
+    return result
+
+
 def select_reference_point(
     *,
     quality_file: Path | str,
@@ -1361,6 +1443,8 @@ def select_reference_point(
     block_shape: tuple[int, int] = (256, 256),
     num_threads: int = 4,
     require_common_component: bool = False,
+    closure_networks: Sequence[Sequence[Path | str]] | None = None,
+    file_date_fmt: str = "%Y%m%d",
 ) -> ReferencePoint:
     """Automatically select a reference point for a stack of unwrapped interferograms.
 
@@ -1397,6 +1481,13 @@ def select_reference_point(
     require_common_component: bool
         Raise if supplied components have no intersection. By default,
         use quality alone when no common component exists.
+    closure_networks : sequence of sequences of paths, optional
+        Groups of unwrapped, phase-linked interferograms in radians. When
+        supplied, select the closest high-quality candidate with the modal
+        vector of integer loop closures across all groups. Segments can
+        overlap but must each contain a connected, redundant network.
+    file_date_fmt : str, optional
+        Date format of files in `closure_networks`.
 
     Returns
     -------
@@ -1411,7 +1502,7 @@ def select_reference_point(
 
     """
     output_file = output_dir / "reference_point.txt"
-    if output_file.exists():
+    if output_file.exists() and closure_networks is None:
         ref_point = _read_reference_point(output_file=output_file)
         logger.info(f"Read {ref_point!r} from existing {output_file}")
         return ref_point
@@ -1430,7 +1521,7 @@ def select_reference_point(
                 num_threads=num_threads,
             )
         except ReferencePointError:
-            if require_common_component:
+            if require_common_component or closure_networks is not None:
                 raise
             msg = "Unable to find a connected component intersection."
             msg += f"Proceeding using only {quality_file = }"
@@ -1470,6 +1561,17 @@ def select_reference_point(
 
     # Cast to `int` to avoid having `np.int64` types
     ref_point = ReferencePoint(int(ref_row), int(ref_col))
+    if closure_networks is not None:
+        ref_point = _closure_reference(
+            closure_networks, file_date_fmt, is_candidate, ref_point
+        )
+        if output_file.exists():
+            if _read_reference_point(output_file) != ref_point:
+                raise ReferencePointError(
+                    "Cached reference differs from the closure-based point. "
+                    "Use a new timeseries output directory."
+                )
+            return ref_point
     logger.info(f"Saving {ref_point!r} to {output_file}")
     _write_reference_point(output_file=output_file, ref_point=ref_point)
     return ref_point

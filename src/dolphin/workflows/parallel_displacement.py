@@ -239,6 +239,12 @@ def _select_reference(
         output_dir=directory,
         ccl_file_list=[p for out in unwrapped for p in out.conncomp_paths or []],
         require_common_component=True,
+        closure_networks=(
+            [out.unwrapped_paths or [] for out in unwrapped]
+            if opts.reference_by_closure
+            else None
+        ),
+        file_date_fmt=cfg.input_options.cslc_date_fmt,
         block_shape=opts.block_shape,
         num_threads=opts.num_parallel_blocks,
     )

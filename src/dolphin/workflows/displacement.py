@@ -489,6 +489,7 @@ def run(
             # TODO: Right now we don't have the option to pick a different candidate
             # or quality file. Figure out if this is worth exposing
             reference_point=cfg.timeseries_options.reference_point,
+            reference_by_closure=ts_opts.reference_by_closure,
             quality_file=avg_temp_coh_file,
             reference_candidate_threshold=0.95,
             output_dir=ts_opts._directory,

@@ -351,3 +351,69 @@ def test_burst_support_override(monkeypatch, tmp_path):
     args.ifg_cache_mib = 0
     worker = config(args, ["slc.h5"], tmp_path, "rust")["worker_settings"]
     assert worker["interferogram_cache_mib"] == 0
+
+
+def test_replay_sampling_masks(tmp_path, monkeypatch):
+    """Replay support and bound changes on different rows of a tiled stack."""
+    import json
+
+    import numpy as np
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import replay_uncertainty as replay
+
+    cfg = {
+        "cslc_file_list": ["0", "1", "2", "3"],
+        "worker_settings": {"block_shape": [12, 12]},
+        "output_options": {"strides": {"y": 2, "x": 2}},
+        "mask_file": None,
+        "phase_linking": {
+            "backend": "jax",
+            "use_evd": True,
+            "flatten": False,
+            "half_window": {"y": 2, "x": 2},
+            "baseline_lag": None,
+            "mask_input_ps": False,
+            "uncertainty_block_grid": [3, 3],
+            "shp_method": "glrt",
+            "shp_alpha": 0.001,
+        },
+    }
+    left, right = tmp_path / "left", tmp_path / "right"
+    for folder in (left, right):
+        (folder / "observed/segment_0000_0004").mkdir(parents=True)
+        (folder / "parallel_config.json").write_text(json.dumps(cfg))
+
+    def masks(folder, n):
+        rate = np.ones((12, 12), dtype=bool)
+        crlb = np.ones((n, 12, 12), dtype=bool)
+        crlb[0] = False
+        if right in folder.parents:
+            rate[2, 2] = False
+            crlb[1:, 8, 9] = False
+        return rate, crlb
+
+    def one(folder, pattern):
+        if "shp_counts" in pattern:
+            return np.full((12, 12), 24)
+        if "ps_pixels" in pattern:
+            ps = np.zeros((24, 24), dtype="u1")
+            if right in folder.parents:
+                ps[4, 4] = 1
+            return ps
+        return np.ones((24, 24), dtype="f4")
+
+    rng = np.random.default_rng(32)
+    stack = rng.standard_normal((4, 24, 24, 2), dtype="f4").view("c8")[..., 0]
+    stack += 4 * stack[:1]
+    monkeypatch.setattr(replay, "_read", lambda path, window: stack[int(path)][window])
+    monkeypatch.setattr(replay, "_one", one)
+    monkeypatch.setattr(replay, "_masks", masks)
+    rate, crlb = replay.replay(left, right)
+    assert rate["reference"]["replay_rate"]
+    assert not rate["candidate"]["replay_rate"]
+    assert crlb["changed_bounds"] == 3 and crlb["different_neighbors"] == 0
+    assert crlb["candidate"]["neighbors"] == 24 and (crlb["y"], crlb["x"]) == (8, 9)
+    weights = np.zeros((24, 24))
+    weights[1, 1] = 1
+    assert replay._eigenvalue(stack, weights) == pytest.approx(1e-6)

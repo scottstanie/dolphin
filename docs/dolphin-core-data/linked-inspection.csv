@@ -1,0 +1,10 @@
+host,trial,backend,files,blocks,samples,failures
+canis,quickRegular,cubecl,100,10100,606300875,0
+canis,quickRegular,jaxcpu,100,10100,606300875,0
+canis,quickRegular,jaxgpu,100,10100,606300875,0
+canis,quickRegular,rust,100,10100,606300875,0
+DNN25,originalThroughFull,jaxgpu,100,10100,606300875,0
+DNN25,stripe4ChunksFull,cubecl,100,10100,606300875,0
+DNN25,stripe4ChunksFull,jaxgpu,100,10100,606300875,0
+DNN25,vectorThroughFull,cubecl,100,10100,606300875,0
+DNN25,vectorThroughFull,jaxgpu,100,10100,606300875,0

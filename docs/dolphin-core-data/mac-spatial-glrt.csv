@@ -1,0 +1,5 @@
+burst,dates,valid,stored_changes,changed_neighbors,row,col,neighbor_y,neighbor_x,threshold_margin,jax,rust,double,mean0,mean1,dispersion0,dispersion1
+t147_314879_iw1,25,25815,1,1,9,96,-3,-8,2.1987439973614187e-05,True,False,False,67.75,136.25,0.587890625,0.54931640625
+t147_314879_iw2,25,26281,0,0,,,,,,,,,,,,
+t147_314880_iw1,25,17944,0,0,,,,,,,,,,,,
+t147_314880_iw2,25,15709,0,0,,,,,,,,,,,,

@@ -1,0 +1,5 @@
+host,case,variant,iteration,folder,product,band,samples,different_samples,different_masks,max_finite_abs
+canis,nisar,jaxgpu,3,interferograms,closure_phase_coh,1,16384,527,0,0.00048828125
+canis,nisar,jaxgpu,3,phase_linking,closure_phase_coh,1,16384,7927,0,0.00019860267639160156
+canis,nisar,origjaxgpu,5,interferograms,closure_phase_coh,1,16384,527,0,0.00048828125
+canis,nisar,origjaxgpu,5,phase_linking,closure_phase_coh,1,16384,7927,0,0.00019860267639160156

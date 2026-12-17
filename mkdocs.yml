@@ -62,8 +62,18 @@ nav:
 #   - Notebook page: notebooks/walkthrough-basic.ipynb
 #   # - Notebook page2: notebooks/walkthrough-basic.html
 - how-to-guides.md
-- dolphin-core.md
-- dolphin-core-benchmarks.md
+- Dolphin Core:
+  - Backend guide: dolphin-core.md
+  - Benchmark summary: dolphin-core-benchmarks.md
+  - Phase linking: dolphin-core-phase.md
+  - Sarlet on the Mac: dolphin-core-mac.md
+  - Linux case studies: dolphin-core-linux.md
+  - Parallel Sentinel-1 bursts: dolphin-core-bursts.md
+  - Numerical checks: dolphin-core-accuracy.md
+  - I/O profile: dolphin-core-io.md
+  - Data integrity: dolphin-core-integrity.md
+  - Experimental setup: dolphin-core-setup.md
+  - Reproduce the benchmarks: dolphin-core-reproduce.md
 - phase-link-uncertainty.md
 - parallel-displacement.md
 - faq.md

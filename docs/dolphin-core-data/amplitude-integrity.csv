@@ -1,0 +1,2 @@
+host,trial,device,commit,product,tile_row,tile_col,file_bytes,changed_bytes,first_byte,page_offset,control_paths,matching_hashes,changed_samples,changed_masks,missing_means,restored_failures,damaged_sha256,control_sha256
+DNN25,slices-jaxgpu-4-1-1,jaxgpu,d27c50a,t147_314879_iw2/PS/amp_mean.tif,9,34,58699365,8,49935960,1624,5,2,57217,0,6183,0,d66cda159f586d6d25139ba5c384a6875de79378f1272494b0ad81bb697af0b8,14807bbcfa83387811314be9a284adb1552101308a939fee3721761895c8161d

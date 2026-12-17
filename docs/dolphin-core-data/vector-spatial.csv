@@ -1,0 +1,11 @@
+host,case,comparison,reference,candidate,reference_row,reference_col,total_pairs,total_valid,raw_cycles,reference_missing,dates,valid_pixels,changed_pairs,cycles,cycle_pixels,disp_gt_mm,disp_pixels,disp_at_cycle_pixels,max_disp_mm,max_elsewhere_mm,velocity_pixels,velocity_at_cycle_pixels,max_rate_elsewhere_mm_y,max_dates_over_mm
+canis,t077,vector-io,jaxgpu,cubecl,122,28,69,27865450,361,0,24,403855,26,361,361,2747,282,2674,27.914321282878518,12.386590475216508,240,231,18.443679437041283,23
+canis,t077,vector-snapshot,original-jaxcpu,jaxcpu,122,28,69,27865455,0,0,24,403855,0,0,0,0,0,0,0.0,0.0,0,0,0.0,0
+canis,t077,vector-snapshot,original-jaxcpu,rust,122,28,69,27865452,58,0,24,403855,24,58,58,475,53,438,26.814768090844154,5.474502220749855,45,41,6.0905186692252755,24
+canis,t077,vector-snapshot,original-jaxgpu,cubecl,122,28,69,27865450,361,0,24,403855,26,361,361,2747,282,2674,27.914321282878518,12.386590475216508,240,231,18.443679437041283,23
+canis,t077,vector-snapshot,original-jaxgpu,jaxgpu,122,28,69,27865457,0,0,24,403855,0,0,0,0,0,0,0.0,0.0,0,0,0.0,0
+DNN25,sydney,vector-io,jaxgpu,cubecl,663,521,69,39599543,22,0,24,573920,11,22,22,174,17,71,18.65723403170705,16.22159406542778,17,5,9.231764823198318,22
+DNN25,sydney,vector-snapshot,original-jaxcpu,jaxcpu,663,521,69,39599563,0,0,24,573920,0,0,0,0,0,0,0.0,0.0,0,0,0.0,0
+DNN25,sydney,vector-snapshot,original-jaxcpu,rust,663,521,69,39599547,17,0,24,573920,7,17,17,90,7,40,20.304849604144692,16.22156985104084,7,3,8.805917575955391,20
+DNN25,sydney,vector-snapshot,original-jaxgpu,cubecl,663,521,69,39599543,22,0,24,573920,11,22,22,174,17,71,18.65723403170705,16.22159406542778,17,5,9.231764823198318,22
+DNN25,sydney,vector-snapshot,original-jaxgpu,jaxgpu,663,521,69,39599559,0,0,24,573920,0,0,0,0,0,0,0.0,0.0,0,0,0.0,0

@@ -1,0 +1,3 @@
+host,trial,source,verifier,system,observation,file,file_bytes,file_mtime_unchanged,control_files,first_byte,offset_mod_4096,changed_bytes,tile_sha256,band,row,expected_crc,actual_crc,legacy_nonfinite,samples_with_different_bits,mask_changes
+DNN25,slices-cubecl-8-2-1,d27c50a,953d82a,tmpfs,first,compressed_20240108_20240108_20241022.tif,410633336,True,3,165652056,1624,8,aafc833c04dfea174de0f208639028e692892118de5d7eeaef62841607471269,1,2304,57f6ff5b,608a6169,12,812,0
+DNN25,slices-cubecl-8-2-1,d27c50a,953d82a,tmpfs,second,compressed_20240108_20240108_20241022.tif,410633336,True,3,165652056,1624,8,8f959e9d5907da41b0e9d6b894e196d29f81d320a7a0e5a6310b22e14671ba94,1,2304,57f6ff5b,091ff0e3,0,,

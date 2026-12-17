@@ -1,0 +1,15 @@
+host,tiles,cache,concurrent,zstd,checks,samples,different,elapsed
+canis,256,1,True,True,30,283115520,0,8.079
+canis,256,8,True,True,30,283115520,0,6.663
+canis,256,1,False,True,30,283115520,0,7.108
+canis,256,8,False,True,30,283115520,0,6.331
+canis,256,8,True,False,30,283115520,0,7.445
+canis,128,8,True,True,30,283115520,0,2.944
+canis,384,8,True,True,30,283115520,0,1.983
+DNN25,256,1,True,True,30,283115520,0,31.004
+DNN25,256,8,True,True,30,283115520,0,24.474
+DNN25,256,1,False,True,30,283115520,0,32.25
+DNN25,256,8,False,True,30,283115520,0,30.714
+DNN25,256,8,True,False,30,283115520,0,31.852
+DNN25,128,8,True,True,30,283115520,0,17.626
+DNN25,384,8,True,True,30,283115520,0,21.857

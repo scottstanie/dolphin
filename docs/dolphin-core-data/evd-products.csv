@@ -1,0 +1,1336 @@
+host,case,workflow,left,base,right,backend,base_updates,base_tolerance,base_keep_quadrature,updates,tolerance,keep_quadrature,product,unit,files,valid,changed,mask_changes,median,p99,max,above_1e_minus_3,above_1e_minus_2,samples
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase,radian,30,34320,8388,0,0.0,0.2011407768726346,3.093782396420101,1743,1200,34320
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,compressed,radian,2,41184,36455,0,2.3550226160296006e-06,0.24012947663664688,3.1411364142031832,2291,1604,41184
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,eigenvalues,,2,2288,1530,0,2.384185791015625e-07,0.0014990830421447935,0.011683106422424316,26,2,2288
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_factor,radians,30,192240,0,19710,0.0,0.0,0.0,0,0,192240
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_std,radians,30,21360,0,2190,0.0,0.0,0.0,0,0,21360
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_rate_std,radians / year,2,1424,0,146,0.0,0.0,0.0,0,0,1424
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,interferogram,radian,78,89232,27452,0,0.0,0.18718300536274912,3.133975752987224,4680,3124,89232
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,correlation,,78,89232,42824,0,0.0,0.024498291015625284,0.06396484375,27487,6317,89232
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,temporal_coherence,,2,2288,112,0,0.0,0.010285644531250027,0.128173828125,75,25,2288
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,similarity,,2,1088,983,0,1.5497207641601562e-06,0.027780220657585737,0.2260342538356781,70,30,1088
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,unwrapped,radians,78,89228,27154,2,0.0,0.2089162313938126,6.6711554527282715,4688,3139,89228
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,components,,78,89228,247,2,0.0,0.0,1.0,247,247,89228
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,displacement,meters,24,27456,20504,0,6.428308552131057e-09,0.009327403083443668,0.041740644723176956,569,258,27456
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,1144,1143,0,1.1891097528859973e-07,0.0206035842187702,0.058287329971790314,36,20,1144
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,join_residual,meters,1,1144,891,0,6.705522537231445e-08,0.0019671972654759858,0.017061486840248108,25,2,1144
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ensemble_std,meters,24,27456,25315,0,5.2619725465774536e-08,0.00541944755241277,0.020709704607725143,707,68,27456
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ensemble_velocity_std,meters / year,1,1144,1143,0,1.3221870176494122e-07,0.011519491281360384,0.018320679664611816,44,14,1144
+Mac,tule,isolated-study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,jackknife_velocity_std,meters / year,1,1144,1142,0,2.5029294192790985e-07,0.013946527624502762,0.032098397612571716,50,15,1144
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase,radian,30,34320,7589,0,0.0,0.20114367038011527,3.093741917548591,1743,1200,34320
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,compressed,radian,2,41184,36491,0,2.3613497432961594e-06,0.240134500712155,3.141150112571248,2291,1604,41184
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,eigenvalues,,2,2288,1774,0,2.384185791015625e-07,0.0014988029003143491,0.01168358325958252,26,2,2288
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_factor,radians,30,192240,0,19710,0.0,0.0,0.0,0,0,192240
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_std,radians,30,21360,0,2190,0.0,0.0,0.0,0,0,21360
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_rate_std,radians / year,2,1424,0,146,0.0,0.0,0.0,0,0,1424
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,interferogram,radian,78,89232,27494,0,0.0,0.18718300536274912,3.133975752987224,4682,3124,89232
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,correlation,,78,89232,42820,0,0.0,0.024498291015625284,0.06396484375,27487,6317,89232
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,temporal_coherence,,2,2288,112,0,0.0,0.010285644531250027,0.128173828125,75,25,2288
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,similarity,,2,1088,982,0,1.6093254089355469e-06,0.0277724254131304,0.2260345220565796,70,30,1088
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,unwrapped,radians,78,89228,27165,2,0.0,0.2089162313938126,6.6711554527282715,4690,3139,89228
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,components,,78,89228,247,2,0.0,0.0,1.0,247,247,89228
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,displacement,meters,24,27456,20328,0,6.999471224844456e-09,0.009327399637550143,0.041740644723176956,569,258,27456
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,1144,1142,0,1.1809606803581119e-07,0.020603580772876676,0.058287329971790314,36,20,1144
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,join_residual,meters,1,1144,847,0,6.705522537231445e-08,0.0019671919569373103,0.017061160877346992,25,2,1144
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ensemble_std,meters,24,27456,25461,0,5.2619725465774536e-08,0.005419390462338946,0.020709704607725143,707,68,27456
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ensemble_velocity_std,meters / year,1,1144,1143,0,1.3335375115275383e-07,0.01151947537437081,0.018320787698030472,44,14,1144
+Mac,tule,isolated-study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,jackknife_velocity_std,meters / year,1,1144,1143,0,2.4872133508324623e-07,0.01394663313403724,0.03209841996431351,50,15,1144
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,phase,radian,25,28600,7292,0,0.0,0.10759791545569766,2.9554388908460534,1541,944,28600
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,compressed,radian,1,20592,18811,0,4.512368150244583e-06,0.13875379651784914,3.0044754013197137,1178,745,20592
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,eigenvalues,,1,1144,935,0,4.76837158203125e-07,0.0005988121032714824,0.018214941024780273,9,1,1144
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,phase_factor,radians,25,180900,0,17100,0.0,0.0,0.0,0,0,180900
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,phase_std,radians,25,20100,0,1900,0.0,0.0,0.0,0,0,20100
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,phase_rate_std,radians / year,1,804,0,76,0.0,0.0,0.0,0,0,804
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,interferogram,radian,69,78936,28783,0,0.0,0.10318295098841157,3.1289446140720463,4048,2361,78936
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,correlation,,69,78936,32615,0,0.0,0.0166015625,0.04736328125,17184,2294,78936
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,temporal_coherence,,1,1144,57,0,0.0,0.004812011718749953,0.040283203125,31,7,1144
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,multilooked_coherence,,47,53768,0,0,0.0,0.0,0.0,0,0,53768
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,similarity,,1,544,520,0,1.5795230865478516e-06,0.02078272104263324,0.08513084053993225,29,7,544
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,closure_phase,,23,26312,0,0,0.0,0.0,0.0,0,0,26312
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,unwrapped,radians,69,78935,28503,1,0.0,0.12220118999481205,6.482758522033691,4059,2401,78935
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,components,,69,78936,166,0,0.0,0.0,1.0,166,166,78936
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,displacement,meters,24,27432,21082,0,4.656612873077393e-10,0.0018008537776768203,0.037053126841783524,351,149,27432
+Mac,tule,sarlet,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,velocity,meters / year,1,1143,1143,0,5.5122654885053635e-08,0.010376737564802048,0.0496952198445797,29,12,1143
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase,radian,25,28600,1133,0,0.0,5.913643676080862e-08,0.00010426825756327126,0,0,28600
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,compressed,radian,1,20592,17521,0,8.710035359627e-08,1.7486170202118963e-06,2.6241023912220367e-05,0,0,20592
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,eigenvalues,,1,1144,999,0,7.152557373046875e-07,4.76837158203125e-06,9.5367431640625e-06,0,0,1144
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase_factor,radians,25,198000,0,0,0.0,0.0,0.0,0,0,198000
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase_std,radians,25,22000,0,0,0.0,0.0,0.0,0,0,22000
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase_rate_std,radians / year,1,880,0,0,0.0,0.0,0.0,0,0,880
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,interferogram,radian,69,78936,2426,0,0.0,3.7898510186096235e-06,0.0001234886769457908,0,0,78936
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,correlation,,69,78936,15,0,0.0,0.0,0.00048828125,0,0,78936
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,temporal_coherence,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,multilooked_coherence,,47,53768,16,0,0.0,0.0,0.00048828125,0,0,53768
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,similarity,,1,544,458,0,1.1920928955078125e-07,1.881718635559085e-06,5.125999450683594e-06,0,0,544
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,closure_phase,,23,26312,220,0,0.0,0.0,0.0009765625,0,0,26312
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,unwrapped,radians,69,78933,2087,0,0.0,3.812238574028002e-06,0.00012349337339401245,0,0,78933
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,components,,69,78934,0,0,0.0,0.0,0.0,0,0,78934
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,displacement,meters,24,27432,12189,0,0.0,9.313225746154785e-10,4.5995693653821945e-07,0,0,27432
+Mac,tule,sarlet,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,velocity,meters / year,1,1143,391,0,0.0,7.106951670721166e-08,1.8958235159516335e-07,0,0,1143
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase,radian,25,28600,7723,0,0.0,0.10759791545569766,2.9554407979739494,1540,944,28600
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,compressed,radian,1,20592,18823,0,4.514120519161224e-06,0.13875346645712872,3.004464316908493,1178,745,20592
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,1144,773,0,2.384185791015625e-07,0.0005990338325500468,0.018215179443359375,9,1,1144
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_factor,radians,25,180900,0,17100,0.0,0.0,0.0,0,0,180900
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_std,radians,25,20100,0,1900,0.0,0.0,0.0,0,0,20100
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_rate_std,radians / year,1,804,0,76,0.0,0.0,0.0,0,0,804
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,interferogram,radian,69,78936,28686,0,0.0,0.10318295098841157,3.1289446140720463,4048,2360,78936
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,correlation,,69,78936,32623,0,0.0,0.0166015625,0.04736328125,17184,2295,78936
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,1144,57,0,0.0,0.004812011718749953,0.040283203125,31,7,1144
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,multilooked_coherence,,47,53768,0,0,0.0,0.0,0.0,0,0,53768
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,similarity,,1,544,521,0,1.6093254089355469e-06,0.020782333910465425,0.08513101935386658,29,7,544
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,closure_phase,,23,26312,0,0,0.0,0.0,0.0,0,0,26312
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,unwrapped,radians,69,78933,28465,3,0.0,0.12220147132873525,6.482758522033691,4059,2400,78933
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,components,,69,78934,166,2,0.0,0.0,1.0,166,166,78934
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,displacement,meters,24,27432,21473,0,3.5652192309498787e-10,0.0018008537776768203,0.03705313056707382,351,149,27432
+Mac,tule,sarlet,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,1143,1143,0,5.5122654885053635e-08,0.010376714468002196,0.049695197492837906,29,12,1143
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,25,28600,1132,0,0.0,7.450831617461477e-08,0.06673226603004656,24,18,28600
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,1,20592,19184,0,8.678416207885675e-08,2.2012101339896627e-06,0.053181208717717074,18,15,20592
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,1,1144,1002,0,7.152557373046875e-07,5.7220458984375e-06,0.03463149070739746,1,1,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_factor,radians,25,180900,216,0,0.0,0.0,0.06040487438440323,188,31,180900
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_std,radians,25,20100,24,0,0.0,0.0,0.04183061420917511,24,8,20100
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_rate_std,radians / year,1,804,1,0,0.0,0.0,0.0012272149324417114,1,0,804
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,69,78936,2712,0,0.0,3.81560798814462e-06,0.07631266238271961,65,45,78936
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,69,78936,703,0,0.0,0.0,0.00048828125,0,0,78936
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,1144,1,0,0.0,0.0,0.0048828125,1,0,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,multilooked_coherence,,47,53768,63,0,0.0,0.0,0.019287109375,37,2,53768
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,1144,1,0,0.0,0.0,0.005859375,1,0,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,1,544,460,0,1.1920928955078125e-07,2.2214651107788414e-06,0.0009106993675231934,0,0,544
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,1,1144,1,0,0.0,0.0,1.0,1,1,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase,,23,26312,244,0,0.0,0.0,0.0537109375,20,12,26312
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,69,78936,2281,0,0.0,3.814697265625e-06,0.07631266117095947,65,45,78936
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,24,27432,15152,0,2.9103830456733704e-11,1.2977398000653366e-09,0.0002945450833067298,0,0,27432
+Mac,tule,sarlet,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,1143,517,0,0.0,4.794215783476805e-08,0.00018574477871879935,0,0,1143
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase,radian,25,28600,1077,0,0.0,5.960464125820408e-08,0.06673226603004656,24,18,28600
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,compressed,radian,1,20592,18852,0,6.631611171314944e-08,2.0266170304239514e-06,0.05318114491973352,18,15,20592
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,eigenvalues,,1,1144,871,0,3.5762786865234375e-07,2.86102294921875e-06,0.034632205963134766,1,1,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase_factor,radians,25,180900,216,0,0.0,0.0,0.06040487438440323,188,31,180900
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase_std,radians,25,20100,24,0,0.0,0.0,0.04183061420917511,24,8,20100
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase_rate_std,radians / year,1,804,1,0,0.0,0.0,0.0012272149324417114,1,0,804
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,interferogram,radian,69,78936,2458,0,0.0,9.306697762667657e-07,0.07631266238271961,65,45,78936
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,correlation,,69,78936,707,0,0.0,0.0,0.00048828125,0,0,78936
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,1144,1,0,0.0,0.0,0.0048828125,1,0,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,multilooked_coherence,,47,53768,49,0,0.0,0.0,0.019287109375,37,2,53768
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,1144,1,0,0.0,0.0,0.005859375,1,0,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,similarity,,1,544,523,0,5.960464477539063e-08,1.8647313117980972e-06,0.0009104609489440918,0,0,544
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,shp_counts,,1,1144,1,0,0.0,0.0,1.0,1,1,1144
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,closure_phase,,23,26312,122,0,0.0,0.0,0.0537109375,20,12,26312
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,unwrapped,radians,69,78936,2007,0,0.0,9.5367431640625e-07,0.07631266117095947,65,45,78936
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,components,,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,displacement,meters,24,27432,15850,0,5.820766091346741e-11,9.313225746154785e-10,0.00029454496689140797,0,0,27432
+Mac,tule,sarlet,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,1143,500,0,0.0,5.127862095832777e-08,0.00018574466230347753,0,0,1143
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase,radian,25,28600,7738,0,0.0,0.10759791545569766,2.95544842648475,1540,944,28600
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,compressed,radian,1,20592,16935,0,4.5277784010977484e-06,0.13875187784433382,3.0044788614771814,1178,745,20592
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,1144,887,0,4.76837158203125e-07,0.0005990850925445537,0.018214941024780273,9,1,1144
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase_factor,radians,25,180900,0,17100,0.0,0.0,0.0,0,0,180900
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase_std,radians,25,20100,0,1900,0.0,0.0,0.0,0,0,20100
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase_rate_std,radians / year,1,804,0,76,0.0,0.0,0.0,0,0,804
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,interferogram,radian,69,78936,29393,0,0.0,0.10318295098841157,3.1289446140720463,4048,2361,78936
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,correlation,,69,78936,32604,0,0.0,0.0166015625,0.04736328125,17192,2293,78936
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,1144,57,0,0.0,0.004812011718749953,0.040283203125,31,7,1144
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,multilooked_coherence,,47,53768,0,0,0.0,0.0,0.0,0,0,53768
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,similarity,,1,544,515,0,1.6689300537109375e-06,0.020783608257770723,0.08512991666793823,29,7,544
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,closure_phase,,23,26312,0,0,0.0,0.0,0.0,0,0,26312
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,unwrapped,radians,69,78933,28972,3,0.0,0.12220147132873525,6.482758522033691,4059,2401,78933
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,components,,69,78934,166,2,0.0,0.0,1.0,166,166,78934
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,displacement,meters,24,27432,26120,0,6.257323548197746e-10,0.0018008544202893968,0.037053126841783524,351,149,27432
+Mac,tule,sarlet,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,1143,1143,0,5.506444722414017e-08,0.010376722440123436,0.049695197492837906,29,12,1143
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,phase,radian,25,28600,0,0,0.0,0.0,0.0,0,0,28600
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,compressed,radian,1,20592,0,0,0.0,0.0,0.0,0,0,20592
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,eigenvalues,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,phase_factor,radians,25,180900,0,0,0.0,0.0,0.0,0,0,180900
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,phase_std,radians,25,20100,0,0,0.0,0.0,0.0,0,0,20100
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,phase_rate_std,radians / year,1,804,0,0,0.0,0.0,0.0,0,0,804
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,interferogram,radian,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,correlation,,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,temporal_coherence,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,multilooked_coherence,,47,53768,0,0,0.0,0.0,0.0,0,0,53768
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,similarity,,1,544,0,0,0.0,0.0,0.0,0,0,544
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,closure_phase,,23,26312,0,0,0.0,0.0,0.0,0,0,26312
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,unwrapped,radians,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,components,,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,displacement,meters,24,27432,0,0,0.0,0.0,0.0,0,0,27432
+Mac,tule,sarlet,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,velocity,meters / year,1,1143,0,0,0.0,0.0,0.0,0,0,1143
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,25,28600,1093,0,0.0,4.716326657216988e-08,0.00010440471180001412,0,0,28600
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,1,20592,17230,0,7.36230667541804e-08,1.6546816550544486e-06,4.154889355627473e-05,0,0,20592
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,1,1144,1008,0,7.152557373046875e-07,5.517005920410126e-06,7.62939453125e-06,0,0,1144
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_factor,radians,25,180900,0,0,0.0,0.0,0.0,0,0,180900
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_std,radians,25,20100,0,0,0.0,0.0,0.0,0,0,20100
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_rate_std,radians / year,1,804,0,0,0.0,0.0,0.0,0,0,804
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,69,78936,2103,0,0.0,1.8940736651984472e-06,0.00010443797431882724,0,0,78936
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,69,78936,14,0,0.0,0.0,0.00048828125,0,0,78936
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,multilooked_coherence,,47,53768,16,0,0.0,0.0,0.00048828125,0,0,53768
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,1,544,464,0,1.1920928955078125e-07,1.881718635559085e-06,3.2782554626464844e-06,0,0,544
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase,,23,26312,220,0,0.0,0.0,0.0009765625,0,0,26312
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,69,78936,1833,0,0.0,1.9073486328125e-06,0.00010442733764648438,0,0,78936
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,24,27432,9839,0,0.0,9.313225746154785e-10,4.6123750507831573e-07,0,0,27432
+Mac,tule,sarlet,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,1143,351,0,0.0,6.094109266996379e-08,1.341104507446289e-07,0,0,1143
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase,radian,25,28600,7292,0,0.0,0.10759791545569766,2.9554388908460534,1541,944,28600
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,compressed,radian,1,20592,18811,0,4.512368150244583e-06,0.13875379651784914,3.0044754013197137,1178,745,20592
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,1144,935,0,4.76837158203125e-07,0.0005988121032714824,0.018214941024780273,9,1,1144
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_factor,radians,25,180900,0,17100,0.0,0.0,0.0,0,0,180900
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_std,radians,25,20100,0,1900,0.0,0.0,0.0,0,0,20100
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_rate_std,radians / year,1,804,0,76,0.0,0.0,0.0,0,0,804
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,interferogram,radian,69,78936,28783,0,0.0,0.10318295098841157,3.1289446140720463,4048,2361,78936
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,correlation,,69,78936,32615,0,0.0,0.0166015625,0.04736328125,17184,2294,78936
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,1144,57,0,0.0,0.004812011718749953,0.040283203125,31,7,1144
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,multilooked_coherence,,47,53768,0,0,0.0,0.0,0.0,0,0,53768
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,similarity,,1,544,520,0,1.5795230865478516e-06,0.02078272104263324,0.08513084053993225,29,7,544
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,closure_phase,,23,26312,0,0,0.0,0.0,0.0,0,0,26312
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,unwrapped,radians,69,78933,28501,3,0.0,0.12220147132873525,6.482758522033691,4059,2401,78933
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,components,,69,78934,166,2,0.0,0.0,1.0,166,166,78934
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,displacement,meters,24,27432,21095,0,4.656612873077393e-10,0.0018008537776768203,0.037053126841783524,351,149,27432
+Mac,tule,sarlet,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,1143,1143,0,5.5137206800282e-08,0.010376737564802048,0.0496952198445797,29,12,1143
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase,radian,25,28600,0,0,0.0,0.0,0.0,0,0,28600
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,compressed,radian,1,20592,0,0,0.0,0.0,0.0,0,0,20592
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,eigenvalues,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase_factor,radians,25,198000,0,0,0.0,0.0,0.0,0,0,198000
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase_std,radians,25,22000,0,0,0.0,0.0,0.0,0,0,22000
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase_rate_std,radians / year,1,880,0,0,0.0,0.0,0.0,0,0,880
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,interferogram,radian,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,correlation,,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,temporal_coherence,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,multilooked_coherence,,47,53768,0,0,0.0,0.0,0.0,0,0,53768
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,similarity,,1,544,0,0,0.0,0.0,0.0,0,0,544
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,closure_phase,,23,26312,0,0,0.0,0.0,0.0,0,0,26312
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,unwrapped,radians,69,78933,0,0,0.0,0.0,0.0,0,0,78933
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,components,,69,78934,0,0,0.0,0.0,0.0,0,0,78934
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,displacement,meters,24,27432,0,0,0.0,0.0,0.0,0,0,27432
+Mac,tule,sarlet,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,velocity,meters / year,1,1143,0,0,0.0,0.0,0.0,0,0,1143
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,25,28600,1176,0,0.0,1.3068234693491382e-07,0.06678642358049938,24,18,28600
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,20592,19217,0,9.646992538137056e-08,2.1882099349568308e-06,0.0531799025208892,18,15,20592
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,1144,1019,0,7.152557373046875e-07,5.7220458984375e-06,0.034631967544555664,1,1,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_factor,radians,25,198000,217,0,0.0,0.0,0.06040487438440323,188,31,198000
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_std,radians,25,22000,24,0,0.0,0.0,0.04183061420917511,24,8,22000
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_rate_std,radians / year,1,880,1,0,0.0,0.0,0.0012272149324417114,1,0,880
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,69,78936,2956,0,0.0,7.620255428264498e-06,0.07636678504724899,65,45,78936
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,69,78936,728,0,0.0,0.0,0.00048828125,0,0,78936
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,1144,1,0,0.0,0.0,0.0048828125,1,0,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,multilooked_coherence,,47,53768,63,0,0.0,0.0,0.019287109375,37,2,53768
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,1144,1,0,0.0,0.0,0.005859375,1,0,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,1,544,464,0,1.1920928955078125e-07,2.5969743728637725e-06,0.0008980631828308105,0,0,544
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,1144,1,0,0.0,0.0,1.0,1,1,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase,,23,26312,244,0,0.0,0.0,0.0537109375,20,12,26312
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,69,78933,2497,0,0.0,7.62939453125e-06,0.07636678218841553,65,45,78933
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,69,78934,0,0,0.0,0.0,0.0,0,0,78934
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,24,27432,23710,0,2.3283064365386963e-10,1.862645149230957e-09,0.00029478385113179684,0,0,27432
+Mac,tule,sarlet,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,1143,567,0,0.0,6.956135621294362e-08,0.00018580796313472092,0,0,1143
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase,radian,25,28600,1113,0,0.0,6.919512088643375e-08,0.06678642358049938,24,18,28600
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,20592,18944,0,7.276435098901857e-08,1.968977887827351e-06,0.053180125814697075,18,15,20592
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,1144,868,0,4.76837158203125e-07,3.814697265625e-06,0.034632205963134766,1,1,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase_factor,radians,25,198000,217,0,0.0,0.0,0.06040487438440323,188,31,198000
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase_std,radians,25,22000,24,0,0.0,0.0,0.04183061420917511,24,8,22000
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase_rate_std,radians / year,1,880,1,0,0.0,0.0,0.0012272149324417114,1,0,880
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,interferogram,radian,69,78936,2694,0,0.0,1.9073763155574852e-06,0.07636678504724899,65,45,78936
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,correlation,,69,78936,721,0,0.0,0.0,0.00048828125,0,0,78936
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,1144,1,0,0.0,0.0,0.0048828125,1,0,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,multilooked_coherence,,47,53768,49,0,0.0,0.0,0.019287109375,37,2,53768
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,1144,1,0,0.0,0.0,0.005859375,1,0,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,similarity,,1,544,531,0,5.960464477539063e-08,1.379251480102545e-06,0.0008979439735412598,0,0,544
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,1144,1,0,0.0,0.0,1.0,1,1,1144
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,closure_phase,,23,26312,122,0,0.0,0.0,0.0537109375,20,12,26312
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,69,78933,2195,0,0.0,1.9073486328125e-06,0.07636678218841553,65,45,78933
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,components,,69,78934,0,0,0.0,0.0,0.0,0,0,78934
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,displacement,meters,24,27432,22839,0,2.3283064365386963e-10,9.313225746154785e-10,0.00029478385113179684,0,0,27432
+Mac,tule,sarlet,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,1143,535,0,0.0,6.54882751405238e-08,0.00018580790492706,0,0,1143
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,phase,radian,25,28600,0,0,0.0,0.0,0.0,0,0,28600
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,compressed,radian,1,20592,0,0,0.0,0.0,0.0,0,0,20592
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,eigenvalues,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,phase_factor,radians,25,198000,0,0,0.0,0.0,0.0,0,0,198000
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,phase_std,radians,25,22000,0,0,0.0,0.0,0.0,0,0,22000
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,phase_rate_std,radians / year,1,880,0,0,0.0,0.0,0.0,0,0,880
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,interferogram,radian,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,correlation,,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,temporal_coherence,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,multilooked_coherence,,47,53768,0,0,0.0,0.0,0.0,0,0,53768
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,similarity,,1,544,0,0,0.0,0.0,0.0,0,0,544
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,closure_phase,,23,26312,0,0,0.0,0.0,0.0,0,0,26312
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,unwrapped,radians,69,78933,0,2,0.0,0.0,0.0,0,0,78933
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,components,,69,78934,0,2,0.0,0.0,0.0,0,0,78934
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,displacement,meters,24,27432,48,0,0.0,0.0,0.00019471021369099617,0,0,27432
+Mac,tule,sarlet,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,velocity,meters / year,1,1143,2,0,0.0,0.0,0.00022435374557971954,0,0,1143
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase,radian,25,28600,0,0,0.0,0.0,0.0,0,0,28600
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,compressed,radian,1,20592,0,0,0.0,0.0,0.0,0,0,20592
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,eigenvalues,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase_factor,radians,25,198000,0,0,0.0,0.0,0.0,0,0,198000
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase_std,radians,25,22000,0,0,0.0,0.0,0.0,0,0,22000
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase_rate_std,radians / year,1,880,0,0,0.0,0.0,0.0,0,0,880
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,interferogram,radian,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,correlation,,69,78936,0,0,0.0,0.0,0.0,0,0,78936
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,temporal_coherence,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,multilooked_coherence,,47,53768,0,0,0.0,0.0,0.0,0,0,53768
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,similarity,,1,544,0,0,0.0,0.0,0.0,0,0,544
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,closure_phase,,23,26312,0,0,0.0,0.0,0.0,0,0,26312
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,unwrapped,radians,69,78933,0,0,0.0,0.0,0.0,0,0,78933
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,components,,69,78934,0,0,0.0,0.0,0.0,0,0,78934
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,displacement,meters,24,27432,0,0,0.0,0.0,0.0,0,0,27432
+Mac,tule,sarlet,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,velocity,meters / year,1,1143,0,0,0.0,0.0,0.0,0,0,1143
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,25,28600,1133,0,0.0,5.913643676080862e-08,0.00010426825756327126,0,0,28600
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,20592,17521,0,8.710035359627e-08,1.7486170202118963e-06,2.6241023912220367e-05,0,0,20592
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,1,25920,0,0,0.0,0.0,0.0,0,0,25920
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,1144,999,0,7.152557373046875e-07,4.76837158203125e-06,9.5367431640625e-06,0,0,1144
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_factor,radians,25,198000,0,0,0.0,0.0,0.0,0,0,198000
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_std,radians,25,22000,0,0,0.0,0.0,0.0,0,0,22000
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,block_count,blocks,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_rate_std,radians / year,1,880,0,0,0.0,0.0,0.0,0,0,880
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,69,78936,2426,0,0.0,3.7898510186096235e-06,0.0001234886769457908,0,0,78936
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,69,78936,15,0,0.0,0.0,0.00048828125,0,0,78936
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,multilooked_coherence,,47,53768,16,0,0.0,0.0,0.00048828125,0,0,53768
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,1,544,458,0,1.1920928955078125e-07,1.881718635559085e-06,5.125999450683594e-06,0,0,544
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase,,23,26312,220,0,0.0,0.0,0.0009765625,0,0,26312
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,69,78933,2087,0,0.0,3.812238574028002e-06,0.00012349337339401245,0,0,78933
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,69,78934,0,0,0.0,0.0,0.0,0,0,78934
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,24,27432,12189,0,0.0,9.313225746154785e-10,4.5995693653821945e-07,0,0,27432
+Mac,tule,sarlet,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,1143,391,0,0.0,7.106951670721166e-08,1.8958235159516335e-07,0,0,1143
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,phase,radian,30,34320,7589,0,0.0,0.20114367038011527,3.093741917548591,1743,1200,34320
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,compressed,radian,2,41184,36491,0,2.3613497432961594e-06,0.240134500712155,3.141150112571248,2291,1604,41184
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,eigenvalues,,2,2288,1774,0,2.384185791015625e-07,0.0014988029003143491,0.01168358325958252,26,2,2288
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,phase_factor,radians,30,192240,0,19710,0.0,0.0,0.0,0,0,192240
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,phase_std,radians,30,21360,0,2190,0.0,0.0,0.0,0,0,21360
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,phase_rate_std,radians / year,2,1424,0,146,0.0,0.0,0.0,0,0,1424
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,interferogram,radian,78,89232,27494,0,0.0,0.18718300536274912,3.133975752987224,4682,3124,89232
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,correlation,,78,89232,42820,0,0.0,0.024498291015625284,0.06396484375,27487,6317,89232
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,temporal_coherence,,2,2288,112,0,0.0,0.010285644531250027,0.128173828125,75,25,2288
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,similarity,,2,1088,982,0,1.6093254089355469e-06,0.0277724254131304,0.2260345220565796,70,30,1088
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,unwrapped,radians,78,89232,27167,0,0.0,0.20954678654670894,6.6711554527282715,4691,3140,89232
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,components,,78,89232,248,0,0.0,0.0,1.0,248,248,89232
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,displacement,meters,24,27456,20329,0,6.999471224844456e-09,0.00936488816514614,0.041740644723176956,569,259,27456
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,velocity,meters / year,1,1144,1142,0,1.1809606803581119e-07,0.020603580772876676,0.058287329971790314,36,20,1144
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,join_residual,meters,1,1144,847,0,6.705522537231445e-08,0.0019671919569373103,0.017061160877346992,25,2,1144
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,ensemble_std,meters,24,27456,25461,0,5.2619725465774536e-08,0.005419390462338946,0.020709704607725143,707,68,27456
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,ensemble_velocity_std,meters / year,1,1144,1143,0,1.3335375115275383e-07,0.01151947537437081,0.018320787698030472,44,14,1144
+Mac,tule,study,both,rust,alt,rust,49,1e-05,1,1000,1e-07,1,jackknife_velocity_std,meters / year,1,1144,1143,0,2.4872133508324623e-07,0.01394663313403724,0.03209841996431351,50,15,1144
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase,radian,30,34320,1829,0,0.0,4.9919744924409285e-08,0.00017061829909877668,0,0,34320
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,compressed,radian,2,41184,33559,0,6.399519136834897e-08,2.206881074471308e-06,0.00013068570703409887,0,0,41184
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,eigenvalues,,2,2288,2054,0,7.152557373046875e-07,3.876686096191458e-06,6.67572021484375e-06,0,0,2288
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase_factor,radians,30,212355,0,0,0.0,0.0,0.0,0,0,212355
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase_std,radians,30,23595,0,0,0.0,0.0,0.0,0,0,23595
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase_rate_std,radians / year,2,1573,0,0,0.0,0.0,0.0,0,0,1573
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,interferogram,radian,78,89232,2768,0,0.0,3.816263747467019e-06,0.00017063669391797513,0,0,89232
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,correlation,,78,89232,22,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,crlb,,30,31990,18,0,0.0,0.0,0.00048828125,0,0,31990
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,multilooked_coherence,,54,61776,27,0,0.0,0.0,0.00048828125,0,0,61776
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,closure_phase_coh,,2,2288,1,0,0.0,0.0,0.00048828125,0,0,2288
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,similarity,,2,1088,887,0,5.960464477539063e-08,3.3015012741088656e-06,7.212162017822266e-06,0,0,1088
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,closure_phase,,26,29744,279,0,0.0,0.0,0.00048828125,0,0,29744
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,unwrapped,radians,78,89230,2318,0,0.0,3.814697265625e-06,0.00017070770263671875,0,0,89230
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,components,,78,89230,0,0,0.0,0.0,0.0,0,0,89230
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,displacement,meters,24,27456,13025,0,0.0,1.6996636986732483e-08,7.860362529754639e-07,0,0,27456
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,velocity,meters / year,1,1144,1104,0,9.313225746154785e-10,1.0628398740664091e-07,1.4170072972774506e-06,0,0,1144
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,join_residual,meters,1,1144,694,0,1.1641532182693481e-10,1.377216540276998e-07,7.543712854385376e-07,0,0,1144
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,ensemble_std,meters,24,27456,11976,0,0.0,3.771856427192688e-08,3.0919909477233887e-07,0,0,27456
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,ensemble_velocity_std,meters / year,1,1144,760,0,2.3283064365386963e-10,6.218324415385653e-08,2.812594175338745e-07,0,0,1144
+Mac,tule,study,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,jackknife_velocity_std,meters / year,1,1144,749,0,2.3283064365386963e-10,1.6599078662693497e-07,4.7101639211177826e-07,0,0,1144
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase,radian,30,34320,8388,0,0.0,0.2011407768726346,3.093782396420101,1743,1200,34320
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,compressed,radian,2,41184,36455,0,2.3550226160296006e-06,0.24012947663664688,3.1411364142031832,2291,1604,41184
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,eigenvalues,,2,2288,1530,0,2.384185791015625e-07,0.0014990830421447935,0.011683106422424316,26,2,2288
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_factor,radians,30,192240,0,19710,0.0,0.0,0.0,0,0,192240
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_std,radians,30,21360,0,2190,0.0,0.0,0.0,0,0,21360
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase_rate_std,radians / year,2,1424,0,146,0.0,0.0,0.0,0,0,1424
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,interferogram,radian,78,89232,27452,0,0.0,0.18718300536274912,3.133975752987224,4680,3124,89232
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,correlation,,78,89232,42824,0,0.0,0.024498291015625284,0.06396484375,27487,6317,89232
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,temporal_coherence,,2,2288,112,0,0.0,0.010285644531250027,0.128173828125,75,25,2288
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,similarity,,2,1088,983,0,1.5497207641601562e-06,0.027780220657585737,0.2260342538356781,70,30,1088
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,unwrapped,radians,78,89228,27154,2,0.0,0.2089162313938126,6.6711554527282715,4688,3139,89228
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,components,,78,89228,247,2,0.0,0.0,1.0,247,247,89228
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,displacement,meters,24,27456,20504,0,6.428308552131057e-09,0.009327403083443668,0.041740644723176956,569,258,27456
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,1144,1143,0,1.1891097528859973e-07,0.0206035842187702,0.058287329971790314,36,20,1144
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,join_residual,meters,1,1144,891,0,6.705522537231445e-08,0.0019671972654759858,0.017061486840248108,25,2,1144
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ensemble_std,meters,24,27456,25315,0,5.2619725465774536e-08,0.00541944755241277,0.020709704607725143,707,68,27456
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ensemble_velocity_std,meters / year,1,1144,1143,0,1.3221870176494122e-07,0.011519491281360384,0.018320679664611816,44,14,1144
+Mac,tule,study,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,jackknife_velocity_std,meters / year,1,1144,1142,0,2.5029294192790985e-07,0.013946527624502762,0.032098397612571716,50,15,1144
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,30,34320,1813,0,0.0,6.10367186482106e-08,0.00010392639982545582,0,0,34320
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,2,41184,37960,0,7.4278709405462e-08,2.6057711693283587e-06,3.1691464618886034e-05,0,0,41184
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,2,2288,2016,0,4.76837158203125e-07,3.814697265625e-06,6.67572021484375e-06,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_factor,radians,30,192240,0,0,0.0,0.0,0.0,0,0,192240
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_std,radians,30,21360,0,0,0.0,0.0,0.0,0,0,21360
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_rate_std,radians / year,2,1424,0,0,0.0,0.0,0.0,0,0,1424
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,78,89232,3194,0,0.0,1.9193503680980938e-06,0.00010395810395704003,0,0,89232
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,78,89232,30,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,crlb,,30,31990,20,0,0.0,0.0,0.0009765625,0,0,31990
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,multilooked_coherence,,54,61776,29,0,0.0,0.0,0.00048828125,0,0,61776
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,2,2288,2,0,0.0,0.0,0.00048828125,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,2,1088,912,0,1.1920928955078125e-07,3.6993622779846156e-06,1.0192394256591797e-05,0,0,1088
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase,,26,29744,283,0,0.0,0.0,0.0009765625,0,0,29744
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,78,89228,2533,0,0.0,1.9073486328125e-06,0.00010395050048828125,0,0,89228
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,78,89228,0,0,0.0,0.0,0.0,0,0,89228
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,24,27456,21835,0,2.3283064365386963e-10,8.498318493366241e-09,4.5960769057273865e-07,0,0,27456
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,1144,765,0,2.3283064365386963e-10,9.595649316906916e-08,4.814937710762024e-07,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,join_residual,meters,1,1144,766,0,1.1641532182693481e-10,1.3251323252916333e-07,4.5634806156158447e-07,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ensemble_std,meters,24,27456,21944,0,2.3283064365386963e-10,5.930196493864161e-08,2.5634653866291046e-07,0,0,27456
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ensemble_velocity_std,meters / year,1,1144,863,0,2.3283064365386963e-10,1.1201482266187623e-07,4.75090928375721e-07,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,jackknife_velocity_std,meters / year,1,1144,876,0,4.656612873077393e-10,9.313225746154785e-08,4.6589411795139313e-07,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase,radian,30,34320,1731,0,0.0,5.3615149226970954e-08,0.00010306559541090067,0,0,34320
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,compressed,radian,2,41184,37398,0,6.012849596004344e-08,1.9839486094497057e-06,9.134073077196116e-05,0,0,41184
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,eigenvalues,,2,2288,1724,0,2.384185791015625e-07,1.9073486328125e-06,4.76837158203125e-06,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase_factor,radians,30,192240,0,0,0.0,0.0,0.0,0,0,192240
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase_std,radians,30,21360,0,0,0.0,0.0,0.0,0,0,21360
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase_rate_std,radians / year,2,1424,0,0,0.0,0.0,0.0,0,0,1424
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,interferogram,radian,78,89232,2894,0,0.0,8.429499878559454e-08,0.00010306559707972802,0,0,89232
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,correlation,,78,89232,26,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,crlb,,30,31990,4,0,0.0,0.0,0.0009765625,0,0,31990
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,multilooked_coherence,,54,61776,14,0,0.0,0.0,0.00048828125,0,0,61776
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,closure_phase_coh,,2,2288,3,0,0.0,0.0,0.00048828125,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,similarity,,2,1088,1033,0,5.960464477539063e-08,2.5817751884460414e-06,7.510185241699219e-06,0,0,1088
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,closure_phase,,26,29744,153,0,0.0,0.0,0.0009765625,0,0,29744
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,unwrapped,radians,78,89228,2168,0,0.0,1.7881393432617188e-07,0.00010306574404239655,0,0,89228
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,components,,78,89228,0,0,0.0,0.0,0.0,0,0,89228
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,displacement,meters,24,27456,21251,0,2.0372681319713593e-10,1.862645149230957e-09,4.519970389083028e-07,0,0,27456
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,1144,736,0,1.7462298274040222e-10,6.325077265500966e-08,4.810281097888947e-07,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,join_residual,meters,1,1144,767,0,1.1641532182693481e-10,6.471760571002622e-08,4.461035132408142e-07,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,ensemble_std,meters,24,27456,22087,0,2.3283064365386963e-10,3.136046871077294e-08,2.66125425696373e-07,0,0,27456
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,ensemble_velocity_std,meters / year,1,1144,835,0,2.3283064365386963e-10,8.100643754005349e-08,4.842877388000488e-07,0,0,1144
+Mac,tule,study,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,jackknife_velocity_std,meters / year,1,1144,876,0,4.656612873077393e-10,8.820323273539515e-08,3.105960786342621e-07,0,0,1144
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase,radian,30,34320,8395,0,0.0,0.20114367038011527,3.093741917548591,1743,1200,34320
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,compressed,radian,2,41184,31109,0,2.3740365122648655e-06,0.24012325301766266,3.141137242014681,2291,1604,41184
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,eigenvalues,,2,2288,1734,0,2.384185791015625e-07,0.001498891115188617,0.011682987213134766,26,2,2288
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase_factor,radians,30,192240,0,19710,0.0,0.0,0.0,0,0,192240
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase_std,radians,30,21360,0,2190,0.0,0.0,0.0,0,0,21360
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase_rate_std,radians / year,2,1424,0,146,0.0,0.0,0.0,0,0,1424
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,interferogram,radian,78,89232,28190,0,0.0,0.18718712836503984,3.133975752987224,4683,3124,89232
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,correlation,,78,89232,42813,0,0.0,0.024498291015625284,0.06396484375,27487,6317,89232
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,temporal_coherence,,2,2288,112,0,0.0,0.010285644531250027,0.128173828125,75,25,2288
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,similarity,,2,1088,987,0,1.6093254089355469e-06,0.027772615998982068,0.22603726387023926,70,30,1088
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,unwrapped,radians,78,89228,27627,2,0.0,0.2089162313938126,6.6711554527282715,4691,3139,89228
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,components,,78,89228,247,2,0.0,0.0,1.0,247,247,89228
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,displacement,meters,24,27456,23264,0,5.995389074087143e-09,0.009327395446598557,0.041740644723176956,569,258,27456
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,1144,1141,0,1.182197593152523e-07,0.020603581033646998,0.058287397027015686,36,20,1144
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,join_residual,meters,1,1144,945,0,6.693881005048752e-08,0.0019671927578747243,0.017061160877346992,25,2,1144
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,ensemble_std,meters,24,27456,26888,0,5.3783878684043884e-08,0.005419447785243414,0.020709704607725143,707,68,27456
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,ensemble_velocity_std,meters / year,1,1144,1143,0,1.3961107470095158e-07,0.011519468277692792,0.018320798873901367,44,14,1144
+Mac,tule,study,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,jackknife_velocity_std,meters / year,1,1144,1142,0,2.4796463549137115e-07,0.013946657255291922,0.032098498195409775,50,15,1144
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,phase,radian,30,34320,0,0,0.0,0.0,0.0,0,0,34320
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,compressed,radian,2,41184,0,0,0.0,0.0,0.0,0,0,41184
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,eigenvalues,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,phase_factor,radians,30,192240,0,0,0.0,0.0,0.0,0,0,192240
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,phase_std,radians,30,21360,0,0,0.0,0.0,0.0,0,0,21360
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,phase_rate_std,radians / year,2,1424,0,0,0.0,0.0,0.0,0,0,1424
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,interferogram,radian,78,89232,0,0,0.0,0.0,0.0,0,0,89232
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,correlation,,78,89232,0,0,0.0,0.0,0.0,0,0,89232
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,similarity,,2,1088,0,0,0.0,0.0,0.0,0,0,1088
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,unwrapped,radians,78,89228,0,4,0.0,0.0,0.0,0,0,89228
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,components,,78,89228,0,4,0.0,0.0,0.0,0,0,89228
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,displacement,meters,24,27456,66,0,0.0,0.0,0.00562069658190012,2,0,27456
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,velocity,meters / year,1,1144,4,0,0.0,0.0,0.003107115626335144,1,0,1144
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,join_residual,meters,1,1144,4,0,0.0,0.0,2.1769432350993156e-05,0,0,1144
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,ensemble_std,meters,24,27456,56,0,0.0,0.0,6.984523497521877e-05,0,0,27456
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,ensemble_velocity_std,meters / year,1,1144,4,0,0.0,0.0,3.302912227809429e-05,0,0,1144
+Mac,tule,study,fast,rust,both,rust,49,1e-05,0,49,1e-05,1,jackknife_velocity_std,meters / year,1,1144,2,0,0.0,0.0,4.249310586601496e-05,0,0,1144
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,30,34320,1783,0,0.0,4.2823512558242825e-08,0.00010392639982545582,0,0,34320
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,2,41184,33134,0,5.7687239873871476e-08,2.032906020303923e-06,9.062344017084335e-05,0,0,41184
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,2,2288,2071,0,7.152557373046875e-07,3.814697265625e-06,6.67572021484375e-06,0,0,2288
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_factor,radians,30,192240,0,0,0.0,0.0,0.0,0,0,192240
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_std,radians,30,21360,0,0,0.0,0.0,0.0,0,0,21360
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase_rate_std,radians / year,2,1424,0,0,0.0,0.0,0.0,0,0,1424
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,78,89232,2556,0,0.0,1.8844289706976269e-06,0.00010395810395704003,0,0,89232
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,78,89232,18,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,crlb,,30,31990,18,0,0.0,0.0,0.00048828125,0,0,31990
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,multilooked_coherence,,54,61776,27,0,0.0,0.0,0.00048828125,0,0,61776
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,2,2288,1,0,0.0,0.0,0.00048828125,0,0,2288
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,2,1088,872,0,5.960464477539063e-08,2.9957294464111187e-06,7.987022399902344e-06,0,0,1088
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase,,26,29744,279,0,0.0,0.0,0.00048828125,0,0,29744
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,78,89228,2053,0,0.0,1.8694996833800055e-06,0.00010395050048828125,0,0,89228
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,78,89228,0,0,0.0,0.0,0.0,0,0,89228
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,24,27456,8466,0,0.0,5.587935447692871e-09,4.591420292854309e-07,0,0,27456
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,1144,459,0,0.0,8.913688361644727e-08,4.4726766645908356e-07,0,0,1144
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,join_residual,meters,1,1144,337,0,0.0,1.320475712418556e-07,4.5634806156158447e-07,0,0,1144
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,ensemble_std,meters,24,27456,10271,0,0.0,3.818422555923462e-08,2.6565976440906525e-07,0,0,27456
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,ensemble_velocity_std,meters / year,1,1144,618,0,1.1641532182693481e-10,9.12405084818596e-08,4.846369847655296e-07,0,0,1144
+Mac,tule,study,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,jackknife_velocity_std,meters / year,1,1144,816,0,2.3283064365386963e-10,8.754199370741834e-08,4.6566128730773926e-07,0,0,1144
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase,radian,30,34320,7589,0,0.0,0.20114367038011527,3.093741917548591,1743,1200,34320
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,compressed,radian,2,41184,36491,0,2.3613497432961594e-06,0.240134500712155,3.141150112571248,2291,1604,41184
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,eigenvalues,,2,2288,1774,0,2.384185791015625e-07,0.0014988029003143491,0.01168358325958252,26,2,2288
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_factor,radians,30,192240,0,19710,0.0,0.0,0.0,0,0,192240
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_std,radians,30,21360,0,2190,0.0,0.0,0.0,0,0,21360
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase_rate_std,radians / year,2,1424,0,146,0.0,0.0,0.0,0,0,1424
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,interferogram,radian,78,89232,27494,0,0.0,0.18718300536274912,3.133975752987224,4682,3124,89232
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,correlation,,78,89232,42820,0,0.0,0.024498291015625284,0.06396484375,27487,6317,89232
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,temporal_coherence,,2,2288,112,0,0.0,0.010285644531250027,0.128173828125,75,25,2288
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,similarity,,2,1088,982,0,1.6093254089355469e-06,0.0277724254131304,0.2260345220565796,70,30,1088
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,unwrapped,radians,78,89228,27165,2,0.0,0.2089162313938126,6.6711554527282715,4690,3139,89228
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,components,,78,89228,247,2,0.0,0.0,1.0,247,247,89228
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,displacement,meters,24,27456,20328,0,6.999471224844456e-09,0.009327399637550143,0.041740644723176956,569,258,27456
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,1144,1142,0,1.1809606803581119e-07,0.020603580772876676,0.058287329971790314,36,20,1144
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,join_residual,meters,1,1144,847,0,6.705522537231445e-08,0.0019671919569373103,0.017061160877346992,25,2,1144
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ensemble_std,meters,24,27456,25461,0,5.2619725465774536e-08,0.005419390462338946,0.020709704607725143,707,68,27456
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ensemble_velocity_std,meters / year,1,1144,1143,0,1.3335375115275383e-07,0.01151947537437081,0.018320787698030472,44,14,1144
+Mac,tule,study,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,jackknife_velocity_std,meters / year,1,1144,1143,0,2.4872133508324623e-07,0.01394663313403724,0.03209841996431351,50,15,1144
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase,radian,30,34320,42,0,0.0,0.0,0.021018577179319348,16,3,34320
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,compressed,radian,2,41184,54,0,0.0,0.0,0.047004512611929325,23,6,41184
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,eigenvalues,,2,2288,2,0,0.0,0.0,3.5762786865234375e-07,0,0,2288
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase_factor,radians,30,211950,0,405,0.0,0.0,0.0,0,0,211950
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase_std,radians,30,23550,0,45,0.0,0.0,0.0,0,0,23550
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase_rate_std,radians / year,2,1570,0,3,0.0,0.0,0.0,0,0,1570
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,interferogram,radian,78,89232,116,0,0.0,0.0,0.0250564659269676,57,9,89232
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,correlation,,78,89232,493,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,temporal_coherence,,2,2288,3,0,0.0,0.0,0.000244140625,0,0,2288
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,similarity,,2,1088,0,0,0.0,0.0,0.0,0,0,1088
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,unwrapped,radians,78,89230,116,0,0.0,0.0,0.02505648136138916,57,9,89230
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,components,,78,89230,0,0,0.0,0.0,0.0,0,0,89230
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,displacement,meters,24,27456,62,0,0.0,0.0,7.122568786144257e-05,0,0,27456
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,velocity,meters / year,1,1144,3,0,0.0,0.0,3.7340447306632996e-05,0,0,1144
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,join_residual,meters,1,1144,3,0,0.0,0.0,4.301033914089203e-05,0,0,1144
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,ensemble_std,meters,24,27456,132,0,0.0,0.0,0.00010072952136397362,0,0,27456
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,ensemble_velocity_std,meters / year,1,1144,7,0,0.0,0.0,0.00010344653856009245,0,0,1144
+Mac,tule,study,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,jackknife_velocity_std,meters / year,1,1144,2,0,0.0,0.0,3.259629011154175e-08,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,30,34320,1858,0,0.0,7.007947715464869e-08,0.00017061829909877668,0,0,34320
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,2,41184,38096,0,8.107505777843471e-08,2.8357307246551426e-06,9.389715713015326e-05,0,0,41184
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,2,2288,1988,0,4.76837158203125e-07,4.291534423828125e-06,6.67572021484375e-06,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_factor,radians,30,211950,0,0,0.0,0.0,0.0,0,0,211950
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_std,radians,30,23550,0,0,0.0,0.0,0.0,0,0,23550
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_rate_std,radians / year,2,1570,0,0,0.0,0.0,0.0,0,0,1570
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,78,89232,3404,0,0.0,7.58945855068305e-06,0.00017063669391797513,0,0,89232
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,78,89232,15,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,crlb,,30,31990,20,0,0.0,0.0,0.0009765625,0,0,31990
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,multilooked_coherence,,54,61776,29,0,0.0,0.0,0.00048828125,0,0,61776
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,2,2288,2,0,0.0,0.0,0.00048828125,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,2,1088,899,0,1.1920928955078125e-07,3.166794776916497e-06,8.374452590942383e-06,0,0,1088
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase,,26,29744,283,0,0.0,0.0,0.0009765625,0,0,29744
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,78,89230,2749,0,0.0,7.552504539490128e-06,0.00017070770263671875,0,0,89230
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,78,89230,0,0,0.0,0.0,0.0,0,0,89230
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,24,27456,24821,0,3.4924596548080444e-10,2.9208604246378114e-08,7.860362529754639e-07,0,0,27456
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,1144,1098,0,9.313225746154785e-10,1.1068768799304933e-07,1.4174729585647583e-06,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,join_residual,meters,1,1144,894,0,2.3283064365386963e-10,1.3171462342143054e-07,7.543712854385376e-07,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ensemble_std,meters,24,27456,19348,0,1.1641532182693481e-10,4.936009645462036e-08,2.5425106287002563e-07,0,0,27456
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ensemble_velocity_std,meters / year,1,1144,1025,0,5.820766091346741e-10,6.818445399403565e-08,2.87545844912529e-07,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,jackknife_velocity_std,meters / year,1,1144,1121,0,4.6566128730773926e-09,1.2951903045177454e-07,4.76837158203125e-07,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase,radian,30,34320,1775,0,0.0,5.742986104451103e-08,0.00010553612244168185,0,0,34320
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,compressed,radian,2,41184,37610,0,6.555291776066952e-08,2.0532299186015717e-06,8.057106917815361e-05,0,0,41184
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,eigenvalues,,2,2288,1698,0,2.384185791015625e-07,1.9073486328125e-06,3.814697265625e-06,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase_factor,radians,30,211950,0,0,0.0,0.0,0.0,0,0,211950
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase_std,radians,30,23550,0,0,0.0,0.0,0.0,0,0,23550
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase_rate_std,radians / year,2,1570,0,0,0.0,0.0,0.0,0,0,1570
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,interferogram,radian,78,89232,3043,0,0.0,1.1789485336066723e-06,0.00010556163362986681,0,0,89232
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,correlation,,78,89232,20,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,crlb,,30,31990,4,0,0.0,0.0,0.0009765625,0,0,31990
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,multilooked_coherence,,54,61776,14,0,0.0,0.0,0.00048828125,0,0,61776
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,2,2288,3,0,0.0,0.0,0.00048828125,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,similarity,,2,1088,1037,0,5.960464477539063e-08,2.9477477073669187e-06,6.616115570068359e-06,0,0,1088
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,closure_phase,,26,29744,153,0,0.0,0.0,0.0009765625,0,0,29744
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,78,89230,2359,0,0.0,1.1920928955078125e-06,0.0001055598258972168,0,0,89230
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,components,,78,89230,0,0,0.0,0.0,0.0,0,0,89230
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,displacement,meters,24,27456,23544,0,2.3283064365386963e-10,3.6612618714571846e-09,4.6505010686814785e-07,0,0,27456
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,1144,751,0,2.3283064365386963e-10,7.881200872361655e-08,8.195638656616211e-07,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,join_residual,meters,1,1144,750,0,1.1641532182693481e-10,1.6896519809961304e-08,4.209578037261963e-07,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,ensemble_std,meters,24,27456,19248,0,1.1641532182693481e-10,3.420282155275379e-08,2.5890767574310303e-07,0,0,27456
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,ensemble_velocity_std,meters / year,1,1144,1007,0,4.656612873077393e-10,6.430200301110704e-08,2.87545844912529e-07,0,0,1144
+Mac,tule,study,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,jackknife_velocity_std,meters / year,1,1144,1123,0,4.540197551250458e-09,1.14167924039065e-07,3.045424818992615e-07,0,0,1144
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,phase,radian,30,34320,0,0,0.0,0.0,0.0,0,0,34320
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,compressed,radian,2,41184,0,0,0.0,0.0,0.0,0,0,41184
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,eigenvalues,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,phase_factor,radians,30,211950,0,0,0.0,0.0,0.0,0,0,211950
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,phase_std,radians,30,23550,0,0,0.0,0.0,0.0,0,0,23550
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,phase_rate_std,radians / year,2,1570,0,0,0.0,0.0,0.0,0,0,1570
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,interferogram,radian,78,89232,0,0,0.0,0.0,0.0,0,0,89232
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,correlation,,78,89232,0,0,0.0,0.0,0.0,0,0,89232
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,similarity,,2,1088,0,0,0.0,0.0,0.0,0,0,1088
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,unwrapped,radians,78,89230,0,2,0.0,0.0,0.0,0,0,89230
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,components,,78,89230,0,2,0.0,0.0,0.0,0,0,89230
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,displacement,meters,24,27456,28,0,0.0,0.0,7.343449397012591e-05,0,0,27456
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,velocity,meters / year,1,1144,2,0,0.0,0.0,8.851871825754642e-05,0,0,1144
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,join_residual,meters,1,1144,2,0,0.0,0.0,2.1769432350993156e-05,0,0,1144
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,ensemble_std,meters,24,27456,41,0,0.0,0.0,6.986904190853238e-05,0,0,27456
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,ensemble_velocity_std,meters / year,1,1144,3,0,0.0,0.0,2.3307453375309706e-05,0,0,1144
+Mac,tule,study,refined,rust,alt,rust,1000,1e-07,0,1000,1e-07,1,jackknife_velocity_std,meters / year,1,1144,2,0,0.0,0.0,4.23104502260685e-05,0,0,1144
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase,radian,30,34320,44,0,0.0,0.0,0.021018982769566614,16,3,34320
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,compressed,radian,2,41184,54,0,0.0,0.0,0.047074966723613346,23,6,41184
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,eigenvalues,,2,2288,2,0,0.0,0.0,2.384185791015625e-07,0,0,2288
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase_factor,radians,30,211950,0,405,0.0,0.0,0.0,0,0,211950
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase_std,radians,30,23550,0,45,0.0,0.0,0.0,0,0,23550
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase_rate_std,radians / year,2,1570,0,3,0.0,0.0,0.0,0,0,1570
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,interferogram,radian,78,89232,117,0,0.0,0.0,0.02505691745843791,57,9,89232
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,correlation,,78,89232,492,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,crlb,,30,31990,0,0,0.0,0.0,0.0,0,0,31990
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,temporal_coherence,,2,2288,3,0,0.0,0.0,0.000244140625,0,0,2288
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,multilooked_coherence,,54,61776,0,0,0.0,0.0,0.0,0,0,61776
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,closure_phase_coh,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,similarity,,2,1088,0,0,0.0,0.0,0.0,0,0,1088
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,closure_phase,,26,29744,0,0,0.0,0.0,0.0,0,0,29744
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,unwrapped,radians,78,89230,117,0,0.0,0.0,0.025056958198547363,57,9,89230
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,components,,78,89230,0,0,0.0,0.0,0.0,0,0,89230
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,displacement,meters,24,27456,62,0,0.0,0.0,7.12275505065918e-05,0,0,27456
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,velocity,meters / year,1,1144,3,0,0.0,0.0,3.6578625440597534e-05,0,0,1144
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,join_residual,meters,1,1144,3,0,0.0,0.0,4.301033914089203e-05,0,0,1144
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,ensemble_std,meters,24,27456,131,0,0.0,0.0,0.00010072952136397362,0,0,27456
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,ensemble_velocity_std,meters / year,1,1144,8,0,0.0,0.0,0.00010341254528611898,0,0,1144
+Mac,tule,study,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,jackknife_velocity_std,meters / year,1,1144,2,0,0.0,0.0,5.21540641784668e-08,0,0,1144
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,30,34320,1822,0,0.0,4.911294126941309e-08,0.00017061829909877668,0,0,34320
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,2,41184,33558,0,6.399274354862428e-08,2.1462675226757652e-06,5.713077616036397e-05,0,0,41184
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,2,51840,0,0,0.0,0.0,0.0,0,0,51840
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,2,2880,0,0,0.0,0.0,0.0,0,0,2880
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,2,2288,2055,0,7.152557373046875e-07,3.876686096191458e-06,6.67572021484375e-06,0,0,2288
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_factor,radians,30,211950,0,0,0.0,0.0,0.0,0,0,211950
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_std,radians,30,23550,0,0,0.0,0.0,0.0,0,0,23550
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,block_count,blocks,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase_rate_std,radians / year,2,1570,0,0,0.0,0.0,0.0,0,0,1570
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,78,89232,2736,0,0.0,3.8023754405003276e-06,0.00017063669391797513,0,0,89232
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,78,89232,19,0,0.0,0.0,0.00048828125,0,0,89232
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,crlb,,30,31990,18,0,0.0,0.0,0.00048828125,0,0,31990
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,multilooked_coherence,,54,61776,27,0,0.0,0.0,0.00048828125,0,0,61776
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,2,2288,1,0,0.0,0.0,0.00048828125,0,0,2288
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,2,1088,887,0,5.960464477539063e-08,3.3015012741088656e-06,7.212162017822266e-06,0,0,1088
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,2,2288,0,0,0.0,0.0,0.0,0,0,2288
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase,,26,29744,279,0,0.0,0.0,0.00048828125,0,0,29744
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,78,89230,2288,0,0.0,3.814697265625e-06,0.00017070770263671875,0,0,89230
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,78,89230,0,0,0.0,0.0,0.0,0,0,89230
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,24,27456,12995,0,0.0,1.2369127944112248e-08,7.860362529754639e-07,0,0,27456
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,1144,1103,0,9.313225746154785e-10,9.795388905331413e-08,1.4170072972774506e-06,0,0,1144
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,join_tie_count,,1,1440,0,0,0.0,0.0,0.0,0,0,1440
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,join_residual,meters,1,1144,694,0,1.1641532182693481e-10,1.3131415471434583e-07,7.543712854385376e-07,0,0,1144
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ensemble_count,,24,27456,0,0,0.0,0.0,0.0,0,0,27456
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ensemble_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,jackknife_velocity_count,,1,1144,0,0,0.0,0.0,0.0,0,0,1144
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ensemble_std,meters,24,27456,11971,0,0.0,3.771856427192688e-08,3.0919909477233887e-07,0,0,27456
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ensemble_velocity_std,meters / year,1,1144,760,0,2.3283064365386963e-10,6.218324415385653e-08,2.812594175338745e-07,0,0,1144
+Mac,tule,study,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,jackknife_velocity_std,meters / year,1,1144,749,0,2.3283064365386963e-10,1.6599078662693497e-07,4.7101639211177826e-07,0,0,1144
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase,radian,22,338272,18026,0,0.0,5.8460791478864696e-08,0.00015695704490376297,0,0,338272
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,compressed,radian,1,492032,439373,0,8.589524114199776e-08,9.212336976816004e-07,0.00016575603462420826,0,0,492032
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,eigenvalues,,1,15376,13395,0,9.5367431640625e-07,4.76837158203125e-06,9.5367431640625e-06,0,0,15376
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,interferogram,radian,41,630416,30798,0,0.0,1.8758842827537245e-06,0.00015697501094959012,0,0,630416
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,correlation,,41,630416,50,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,temporal_coherence,,1,15376,6,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,similarity,,1,12996,9552,0,5.960464477539063e-08,1.2233853340148709e-06,6.556510925292969e-06,0,0,12996
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,unwrapped,radians,41,630400,29587,0,0.0,1.8747802823782227e-06,0.0001569986343383789,0,0,630400
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,components,,41,630405,0,0,0.0,0.0,0.0,0,0,630405
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,displacement,meters,21,322875,208796,0,4.656612873077393e-10,5.755573511123657e-07,3.0472874641418457e-06,0,0,322875
+canis,nisar,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,velocity,meters / year,1,15375,13639,0,1.862645149230957e-09,2.3517757654190104e-07,1.0170042514801025e-06,0,0,15375
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase,radian,22,338272,123536,0,0.0,0.0003812053569708943,0.8634468802563666,1712,568,338272
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,compressed,radian,1,492032,491767,0,9.592252354195807e-06,0.00040841882961103717,2.079194476685312,2716,835,492032
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,15376,10494,0,4.76837158203125e-07,1.9073486328125e-06,0.0006706714630126953,0,0,15376
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,interferogram,radian,41,630416,321376,0,1.4869500741809816e-08,0.00015589416143484402,0.6940709549167782,1168,296,630416
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,correlation,,41,630416,9295,0,0.0,0.00048828125,0.00732421875,1194,0,630416
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,15376,52,0,0.0,0.0,0.00830078125,6,0,15376
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,similarity,,1,12996,12634,0,1.0728836059570312e-06,4.029572010040279e-05,0.03713178634643555,24,2,12996
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,unwrapped,radians,41,630396,318928,8,1.4901161193847656e-08,0.00015592575073242188,6.305118083953857,1174,303,630396
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,components,,41,630402,0,4,0.0,0.0,0.0,0,0,630402
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,displacement,meters,21,322875,262071,0,1.862645149230957e-09,8.233161643147612e-06,0.016760792583227158,206,20,322875
+canis,nisar,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,15375,15337,0,3.9301812648773193e-07,6.309151649475106e-06,0.009667355567216873,14,0,15375
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,22,338272,17775,0,0.0,7.116666893125508e-08,0.0001089503762002247,0,0,338272
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,1,492032,459959,0,8.501054793441654e-08,6.043675688260921e-07,6.290389715756733e-05,0,0,492032
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,1,15376,13906,0,9.5367431640625e-07,4.76837158203125e-06,9.5367431640625e-06,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,41,630416,33229,0,0.0,9.351650163580414e-07,0.00011739866074747235,0,0,630416
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,41,630416,96,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,15376,12,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,1,12996,10902,0,1.1920928955078125e-07,1.2516975402832031e-06,6.616115570068359e-06,0,0,12996
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,41,630400,32029,0,0.0,9.5367431640625e-07,0.00011754035949707031,0,0,630400
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,41,630403,0,0,0.0,0.0,0.0,0,0,630403
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,21,322875,312470,0,7.450580596923828e-09,6.332993507385254e-08,2.1122395992279053e-06,0,0,322875
+canis,nisar,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,15375,14958,0,1.234002411365509e-08,2.2542546503245834e-07,1.1157244443893433e-06,0,0,15375
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,phase,radian,22,338272,20672,0,0.0,1.9073397834290518e-06,0.00017243718120733636,0,0,338272
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,compressed,radian,1,492032,382715,0,2.0923999954902683e-07,1.907870650939003e-06,0.00018738961259508394,0,0,492032
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,eigenvalues,,1,15376,15376,0,3.5762786865234375e-05,0.000125885009765625,0.00020599365234375,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,interferogram,radian,41,630416,45866,0,0.0,1.7580075200385108e-05,0.00017246758253730582,0,0,630416
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,correlation,,41,630416,104,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,15376,1238,0,0.0,0.00048828125,0.00048828125,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,similarity,,1,12996,5016,0,0.0,2.1457672119140625e-06,6.556510925292969e-06,0,0,12996
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,unwrapped,radians,41,630399,45080,1,0.0,1.7524957656861462e-05,0.00017261505126953125,0,0,630399
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,components,,41,630402,0,1,0.0,0.0,0.0,0,0,630402
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,displacement,meters,21,322875,322835,0,2.2626190911978483e-06,1.565812155604365e-05,0.0012983791530132294,2,0,322875
+canis,nisar,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,15375,15373,0,3.9727892726659775e-06,2.3073777556419378e-05,0.0010289102792739868,1,0,15375
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase,radian,22,338272,17538,0,0.0,6.96948700351639e-08,0.0001056892715969529,0,0,338272
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,compressed,radian,1,492032,456877,0,7.776256438773999e-08,5.249696783948823e-07,6.293276158166085e-05,0,0,492032
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,eigenvalues,,1,15376,11904,0,4.76837158203125e-07,2.86102294921875e-06,7.62939453125e-06,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,interferogram,radian,41,630416,32555,0,0.0,4.2975423184543554e-07,0.00010571496646369843,0,0,630416
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,correlation,,41,630416,83,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,15376,7,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,15376,12,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,similarity,,1,12996,12625,0,5.960464477539063e-08,1.1920928955078125e-06,5.7220458984375e-06,0,0,12996
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,unwrapped,radians,41,630400,31386,0,0.0,4.6938657760620117e-07,0.00010585784912109375,0,0,630400
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,components,,41,630403,0,0,0.0,0.0,0.0,0,0,630403
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,displacement,meters,21,322875,312314,0,7.450580596923828e-09,6.239861249923706e-08,2.054031938314438e-06,0,0,322875
+canis,nisar,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,15375,14958,0,1.210719347000122e-08,2.0489096641540527e-07,1.280568540096283e-06,0,0,15375
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase,radian,22,338272,123431,0,0.0,0.0003805826566531317,0.8634468802563666,1710,568,338272
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,compressed,radian,1,492032,490349,0,9.550174581818283e-06,0.00040840469737304377,2.0792127935582982,2715,835,492032
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,15376,11166,0,4.76837158203125e-07,2.86102294921875e-06,0.0006705522537231445,0,0,15376
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,interferogram,radian,41,630416,324566,0,2.8822695341546023e-08,0.00015537151484750077,0.6940709549167782,1164,296,630416
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,correlation,,41,630416,9288,0,0.0,0.00048828125,0.00732421875,1196,0,630416
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,15376,51,0,0.0,0.0,0.00830078125,6,0,15376
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,similarity,,1,12996,12657,0,1.0132789611816406e-06,4.0298700332641515e-05,0.03713160753250122,24,2,12996
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,unwrapped,radians,41,630396,322139,8,2.9802322387695312e-08,0.00015544891357421875,6.305118083953857,1170,303,630396
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,components,,41,630402,0,4,0.0,0.0,0.0,0,0,630402
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,displacement,meters,21,322875,316460,0,1.909211277961731e-08,8.297432214021726e-06,0.016760697588324547,206,20,322875
+canis,nisar,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,15375,15339,0,3.91155481338501e-07,6.248466670513168e-06,0.009667445905506611,14,0,15375
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,22,338272,20747,0,0.0,1.9073428347837762e-06,0.00017243718120733636,0,0,338272
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,1,492032,476470,0,1.8097286869078744e-07,1.8701073622651176e-06,0.00018765807438648384,0,0,492032
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,1,15376,15376,0,3.4809112548828125e-05,0.0001239776611328125,0.0002040863037109375,0,0,15376
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,41,630416,45496,0,0.0,1.523664582236961e-05,0.00017246758253730582,0,0,630416
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,41,630416,118,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,15376,1240,0,0.0,0.00048828125,0.00048828125,0,0,15376
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,1,12996,11238,0,1.1920928955078125e-07,2.086162567138672e-06,6.139278411865234e-06,0,0,12996
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,41,630399,44554,1,0.0,1.52587890625e-05,0.00017261505126953125,0,0,630399
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,41,630402,0,1,0.0,0.0,0.0,0,0,630402
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,21,322875,322851,0,2.2621825337409973e-06,1.5659499913454064e-05,0.0012983735650777817,2,0,322875
+canis,nisar,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,15375,15375,0,3.9711594581604e-06,2.303107641637326e-05,0.00102890282869339,1,0,15375
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,phase,radian,22,338272,119340,0,0.0,0.0003806950687430733,0.8634468802563666,1709,569,338272
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,compressed,radian,1,492032,490279,0,9.56147960096132e-06,0.0004088537939242088,2.0791244242139792,2715,835,492032
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,15376,12116,0,4.76837158203125e-07,3.4570693969726562e-06,0.0006705522537231445,0,0,15376
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,interferogram,radian,41,630416,321517,0,3.437735784928009e-08,0.00015604318978148512,0.6940204902138019,1166,296,630416
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,correlation,,41,630416,9276,0,0.0,0.00048828125,0.00732421875,1196,0,630416
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,15376,49,0,0.0,0.0,0.00830078125,6,0,15376
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,15376,527,0,0.0,0.00048828125,0.00048828125,0,0,15376
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,similarity,,1,12996,12692,0,1.0728836059570312e-06,3.98457050323482e-05,0.03712928295135498,24,2,12996
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,unwrapped,radians,41,630396,319349,8,2.9802322387695312e-08,0.0001561075448989896,6.305118083953857,1172,303,630396
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,components,,41,630402,0,4,0.0,0.0,0.0,0,0,630402
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,displacement,meters,21,322875,321409,0,1.9022372725885361e-06,2.5466084480285645e-05,0.01676493138074875,203,20,322875
+canis,nisar,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,15375,15371,0,4.793517291545868e-06,3.465048968791967e-05,0.009678556583821774,13,0,15375
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,22,338272,17635,0,0.0,5.281828634906545e-08,0.0001089503762002247,0,0,338272
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,1,492032,430462,0,7.326143958152898e-08,5.351787513063755e-07,5.186937659542607e-05,0,0,492032
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,1,15376,13372,0,9.5367431640625e-07,4.76837158203125e-06,1.049041748046875e-05,0,0,15376
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,41,630416,29348,0,0.0,4.794119973894335e-07,0.00010894944893863769,0,0,630416
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,41,630416,67,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,15376,7,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,1,12996,9549,0,5.960464477539063e-08,1.1920928955078125e-06,6.198883056640625e-06,0,0,12996
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,41,630400,28169,0,0.0,4.76837158203125e-07,0.00010895729064941406,0,0,630400
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,41,630403,0,0,0.0,0.0,0.0,0,0,630403
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,21,322875,184885,0,2.9103830456733704e-10,3.725290298461914e-09,2.1141022443771362e-06,0,0,322875
+canis,nisar,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,15375,5733,0,0.0,2.0910054445266764e-07,1.5448895283043385e-06,0,0,15375
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase,radian,22,338272,115789,0,0.0,0.0003810087396414015,0.8635381419796129,1711,568,338272
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,compressed,radian,1,492032,491770,0,9.583808150637196e-06,0.00040845999552402667,2.0792161661813324,2714,835,492032
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,15376,11919,0,4.76837158203125e-07,2.86102294921875e-06,0.0006707906723022461,0,0,15376
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,interferogram,radian,41,630416,316301,0,1.4760949795800116e-08,0.00015577587400912246,0.6940709549167782,1166,296,630416
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,correlation,,41,630416,9296,0,0.0,0.00048828125,0.00732421875,1195,0,630416
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,15376,51,0,0.0,0.0,0.00830078125,6,0,15376
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,similarity,,1,12996,12697,0,1.0728836059570312e-06,3.9720535278319966e-05,0.03713160753250122,24,2,12996
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,unwrapped,radians,41,630396,314078,8,0.0,0.00015580952167511264,6.305118083953857,1172,303,630396
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,components,,41,630402,0,4,0.0,0.0,0.0,0,0,630402
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,displacement,meters,21,322875,241909,0,1.3969838619232178e-09,8.324645459651964e-06,0.016762560233473778,206,20,322875
+canis,nisar,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,15375,15339,0,3.91155481338501e-07,6.3102692365646484e-06,0.009668026119470596,14,0,15375
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase,radian,22,338272,1,0,0.0,0.0,4.3182808440178624e-09,0,0,338272
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,compressed,radian,1,492032,25,0,0.0,0.0,4.708196499293433e-07,0,0,492032
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,eigenvalues,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,interferogram,radian,41,630416,1,0,0.0,0.0,7.424443565699131e-09,0,0,630416
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,correlation,,41,630416,0,0,0.0,0.0,0.0,0,0,630416
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,temporal_coherence,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,similarity,,1,12996,0,0,0.0,0.0,0.0,0,0,12996
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,unwrapped,radians,41,630400,1,0,0.0,0.0,7.450580596923828e-09,0,0,630400
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,components,,41,630405,0,0,0.0,0.0,0.0,0,0,630405
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,displacement,meters,21,322875,0,0,0.0,0.0,0.0,0,0,322875
+canis,nisar,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,velocity,meters / year,1,15375,0,0,0.0,0.0,0.0,0,0,15375
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,22,338272,18210,0,0.0,8.21142430140744e-08,0.00017061829909877668,0,0,338272
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,492032,462820,0,9.473128059767078e-08,1.0332106273835965e-06,0.00016921677769010776,0,0,492032
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,15376,13843,0,9.5367431640625e-07,4.76837158203125e-06,9.5367431640625e-06,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,41,630416,34916,0,0.0,1.9189511135664353e-06,0.00017062548042782286,0,0,630416
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,41,630416,90,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,15376,3,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,15376,12,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,1,12996,10988,0,1.1920928955078125e-07,1.4901161193847656e-06,6.616115570068359e-06,0,0,12996
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,41,630400,33768,0,0.0,1.9073486328125e-06,0.00017070770263671875,0,0,630400
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,41,630405,0,0,0.0,0.0,0.0,0,0,630405
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,21,322875,313017,0,7.450580596923828e-09,5.865003913640976e-07,3.3099204301834106e-06,0,0,322875
+canis,nisar,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,15375,14914,0,1.30385160446167e-08,2.5890767574310303e-07,9.5367431640625e-07,0,0,15375
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,phase,radian,22,338272,20772,0,0.0,1.9072950715326441e-06,0.00017254065687783885,0,0,338272
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,492032,387896,0,2.1873597688681912e-07,1.920857166624046e-06,0.00021791020184497545,0,0,492032
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,15376,15376,0,3.5762786865234375e-05,0.000125885009765625,0.00020599365234375,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,interferogram,radian,41,630416,46325,0,0.0,1.5215882331176544e-05,0.00017254475702815116,0,0,630416
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,correlation,,41,630416,111,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,15376,4,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,15376,1435,0,0.0,0.00048828125,0.00048828125,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,similarity,,1,12996,5053,0,0.0,2.205371856689453e-06,8.165836334228516e-06,0,0,12996
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,41,630400,45505,1,0.0,1.52587890625e-05,0.00017261505126953125,0,0,630400
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,components,,41,630405,0,1,0.0,0.0,0.0,0,0,630405
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,displacement,meters,21,322875,322846,0,2.259504981338978e-06,1.5342608094215393e-05,0.0001907944679260254,0,0,322875
+canis,nisar,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,15375,15373,0,3.9637088775634766e-06,2.1750703454017652e-05,8.851662278175354e-05,0,0,15375
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase,radian,22,338272,18000,0,0.0,7.998998626135198e-08,0.00017061829909877668,0,0,338272
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,492032,461034,0,8.882133428755878e-08,8.428615575439836e-07,0.00026321123387662457,0,0,492032
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,15376,11940,0,4.76837158203125e-07,2.86102294921875e-06,7.62939453125e-06,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,interferogram,radian,41,630416,34340,0,0.0,1.1504568362818027e-06,0.00017062548042782286,0,0,630416
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,correlation,,41,630416,82,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,15376,7,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,15376,12,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,similarity,,1,12996,12568,0,5.960464477539063e-08,1.3113021850585938e-06,6.139278411865234e-06,0,0,12996
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,41,630400,33101,0,0.0,1.1920928955078125e-06,0.00017070770263671875,0,0,630400
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,components,,41,630405,0,0,0.0,0.0,0.0,0,0,630405
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,displacement,meters,21,322875,312413,0,7.450580596923828e-09,6.51925802230835e-08,3.310851752758026e-06,0,0,322875
+canis,nisar,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,15375,14933,0,1.30385160446167e-08,2.407655119895939e-07,8.167698979377747e-07,0,0,15375
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,22,338272,20916,0,0.0,2.964733673699593e-06,0.00017254065687783885,0,0,338272
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,492032,476921,0,1.8742806418003966e-07,1.924484279243189e-06,0.00014940063065692647,0,0,492032
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,15376,15376,0,3.457069396972656e-05,0.0001239776611328125,0.00020503997802734375,0,0,15376
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,41,630416,46249,0,0.0,1.5231193810905095e-05,0.00017254475702815116,0,0,630416
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,41,630416,119,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,15376,3,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,15376,1437,0,0.0,0.00048828125,0.00048828125,0,0,15376
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,1,12996,11298,0,1.1920928955078125e-07,2.1457672119140625e-06,7.68899917602539e-06,0,0,12996
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,41,630400,45326,1,0.0,1.52587890625e-05,0.00017261505126953125,0,0,630400
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,41,630405,0,1,0.0,0.0,0.0,0,0,630405
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,21,322875,322850,0,2.25752592086792e-06,1.5340745449066162e-05,0.00019077956676483154,0,0,322875
+canis,nisar,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,15375,15373,0,3.968714736402035e-06,2.1799267269670967e-05,8.850730955600739e-05,0,0,15375
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase,radian,22,338272,0,0,0.0,0.0,0.0,0,0,338272
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,compressed,radian,1,492032,0,0,0.0,0.0,0.0,0,0,492032
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,eigenvalues,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,interferogram,radian,41,630416,0,0,0.0,0.0,0.0,0,0,630416
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,correlation,,41,630416,0,0,0.0,0.0,0.0,0,0,630416
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,temporal_coherence,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,similarity,,1,12996,0,0,0.0,0.0,0.0,0,0,12996
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,unwrapped,radians,41,630400,0,0,0.0,0.0,0.0,0,0,630400
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,components,,41,630405,0,0,0.0,0.0,0.0,0,0,630405
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,displacement,meters,21,322875,0,0,0.0,0.0,0.0,0,0,322875
+canis,nisar,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,velocity,meters / year,1,15375,0,0,0.0,0.0,0.0,0,0,15375
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,22,338272,18026,0,0.0,5.8460791478864696e-08,0.00015695704490376297,0,0,338272
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,492032,439380,0,8.589938715886092e-08,9.212336976816004e-07,0.00016575603462420826,0,0,492032
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,1,524288,0,0,0.0,0.0,0.0,0,0,524288
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,1,16384,0,0,0.0,0.0,0.0,0,0,16384
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,15376,13395,0,9.5367431640625e-07,4.76837158203125e-06,9.5367431640625e-06,0,0,15376
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,41,630416,30798,0,0.0,1.8758842827537245e-06,0.00015697501094959012,0,0,630416
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,41,630416,50,0,0.0,0.0,0.00048828125,0,0,630416
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,15376,6,0,0.0,0.0,0.00048828125,0,0,15376
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,15376,0,0,0.0,0.0,0.0,0,0,15376
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,1,12996,9552,0,5.960464477539063e-08,1.2233853340148709e-06,6.556510925292969e-06,0,0,12996
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,41,630400,29587,0,0.0,1.8747802823782227e-06,0.0001569986343383789,0,0,630400
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,41,630405,0,0,0.0,0.0,0.0,0,0,630405
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,21,322875,208796,0,4.656612873077393e-10,5.755573511123657e-07,3.0472874641418457e-06,0,0,322875
+canis,nisar,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,15375,13639,0,1.862645149230957e-09,2.3517757654190104e-07,1.0170042514801025e-06,0,0,15375
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,phase,radian,45,2131920,72112,0,0.0,4.7683269599474443e-07,0.0006810082819388076,0,0,2131920
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,compressed,radian,1,568512,529160,0,1.2794638593049967e-07,2.2371057002601514e-06,0.00024386883430759843,0,0,568512
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,eigenvalues,,1,47376,38605,0,2.384185791015625e-07,1.1920928955078125e-06,3.337860107421875e-06,0,0,47376
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,interferogram,radian,87,4121712,129102,0,0.0,7.629960246049451e-06,0.0006810121084149998,0,0,4121712
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,correlation,,87,4121712,5606,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,temporal_coherence,,1,47376,27,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,47376,3,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,similarity,,1,43076,38631,0,4.470348358154297e-08,1.4975666999816895e-06,7.495284080505371e-06,0,0,43076
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,unwrapped,radians,87,4121620,90140,3,0.0,7.62939453125e-06,0.0006809234619140625,0,0,4121620
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,components,,87,4121626,2,3,0.0,0.0,1.0,2,2,4121626
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,displacement,meters,44,2084500,590321,0,0.0,7.450580596923828e-09,0.0076975226402282715,30,0,2084500
+DNN25,capella,observed,extended,rust,extended,cubecl,4096,1e-07,0,4096,1e-07,0,velocity,meters / year,1,47375,18861,0,0.0,5.960464477539063e-08,0.013428561389446259,2,2,47375
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,phase,radian,45,2131920,1853570,0,0.001726058661006391,1.073602367639542,3.141592653589793,1166639,690025,2131920
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,compressed,radian,1,568512,568469,0,0.0020489292219281197,1.1386830306053166,3.141418677603793,320847,191494,568512
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,47376,41258,0,1.430511474609375e-06,0.015681028366088867,0.12097179889678955,4233,781,47376
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,interferogram,radian,87,4121712,3833638,0,0.0017901493702083826,1.0777954745292688,3.141206835870798,2274427,1330483,4121712
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,correlation,,87,4121712,3971823,0,0.0052490234375,0.036376953125,0.1063232421875,3386410,1207362,4121712
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,47376,21977,0,0.0,0.022216796875,0.101318359375,9384,1625,47376
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,47376,0,0,0.0,0.0,0.0,0,0,47376
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,similarity,,1,43076,43071,0,0.0015757977962493896,0.02710336772724986,0.1594683825969696,26102,2474,43076
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,unwrapped,radians,87,4121521,4001299,179,6.282149791717529,25.11115417480469,37.699058532714844,3462579,3132636,4121521
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,components,,87,4121536,665244,164,0.0,11.0,38.0,665244,665244,4121536
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,displacement,meters,44,2084500,2057686,0,0.00015041232109069824,0.04646270044147968,0.10994511842727661,869728,699526,2084500
+DNN25,capella,observed,fast,cubecl,refined,cubecl,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,47375,47375,0,0.04236306995153427,0.16573628515005118,0.34265345335006714,39352,30546,47375
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,45,2131920,62203,0,0.0,7.514739081671011e-08,0.00022806443280515916,0,0,2131920
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,1,568512,535771,0,9.921490828901369e-08,8.644840045235485e-07,0.000164880550011723,0,0,568512
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,1,47376,37980,0,2.384185791015625e-07,1.1920928955078125e-06,2.86102294921875e-06,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,87,4121712,115983,0,0.0,9.095278500126409e-07,0.0002280783457960466,0,0,4121712
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,87,4121712,3678,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,47376,6,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,47376,37,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,1,43076,38505,0,2.9802322387695312e-08,1.2516975402832031e-06,3.6507844924926758e-06,0,0,43076
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,87,4121601,106011,0,0.0,6.2831854820251465,6.283289909362793,47366,47366,4121601
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,87,4121610,109,0,0.0,0.0,9.0,109,109,4121610
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,44,2084500,2008515,0,1.4901161193847656e-08,1.695007085800171e-07,0.0004698279080912471,0,0,2084500
+DNN25,capella,observed,fast,jaxcpu,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,47375,45562,0,5.21540641784668e-08,2.3096799850463867e-07,0.0013257786631584167,1,0,47375
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,phase,radian,45,2131920,69990,0,0.0,2.3841850804728892e-07,0.0008665975125297929,0,0,2131920
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,compressed,radian,1,568512,395440,0,1.241699933984819e-07,1.645049134140213e-06,0.00023785644706679992,0,0,568512
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,eigenvalues,,1,47376,38742,0,2.384185791015625e-07,1.1920928955078125e-06,3.814697265625e-06,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,interferogram,radian,87,4121712,155792,0,0.0,7.615118161083958e-06,0.0008666283974770951,0,0,4121712
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,correlation,,87,4121712,5362,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,47376,4,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,47376,36,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,similarity,,1,43076,27000,0,1.4901161193847656e-08,1.4463439583778381e-06,1.1622905731201172e-05,0,0,43076
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,unwrapped,radians,87,4121599,95245,2,0.0,7.62939453125e-06,0.0008668899536132812,0,0,4121599
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,components,,87,4121608,5,2,0.0,0.0,11.0,5,5,4121608
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,displacement,meters,44,2084500,2028282,0,2.0489096641540527e-08,3.073364496231079e-07,0.0027812067419290543,27,0,2084500
+DNN25,capella,observed,fast,jaxcpu,fast,jaxgpu,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,47375,45739,0,7.450580596923828e-08,3.241002559661865e-07,0.009963244199752808,1,0,47375
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,phase,radian,45,2131920,62199,0,0.0,7.613562047481537e-08,0.0002736762541371379,0,0,2131920
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,compressed,radian,1,568512,535794,0,9.931478928137949e-08,8.547613418841138e-07,0.00013353606161699673,0,0,568512
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,eigenvalues,,1,47376,35662,0,2.384185791015625e-07,9.5367431640625e-07,4.291534423828125e-06,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,interferogram,radian,87,4121712,117085,0,0.0,5.124906971332175e-07,0.00027367614931351044,0,0,4121712
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,correlation,,87,4121712,3748,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,47376,20,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,47376,40,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,similarity,,1,43076,37935,0,2.514570951461792e-08,1.230626367032528e-06,7.361173629760742e-06,0,0,43076
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,unwrapped,radians,87,4121601,59287,0,0.0,9.5367431640625e-07,0.00027370452880859375,0,0,4121601
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,components,,87,4121610,1,0,0.0,0.0,11.0,1,1,4121610
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,displacement,meters,44,2084500,2008730,0,1.4901161193847656e-08,1.6845297068357468e-07,6.73346221446991e-07,0,0,2084500
+DNN25,capella,observed,fast,jaxcpu,fast,rust,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,47375,45574,0,5.21540641784668e-08,2.2910535335540771e-07,5.066394805908203e-07,0,0,47375
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,phase,radian,45,2131920,1853506,0,0.0017260478343814611,1.073602367639542,3.141592653589793,1166638,690028,2131920
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,compressed,radian,1,568512,568230,0,0.0020487246802076697,1.1386797130107882,3.1414188740200286,320846,191496,568512
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,47376,43619,0,1.5497207641601562e-06,0.01568111777305603,0.12097156047821045,4234,781,47376
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,interferogram,radian,87,4121712,3839571,0,0.001790107460692525,1.0777954745292688,3.141206835870798,2274398,1330478,4121712
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,correlation,,87,4121712,3971817,0,0.0052490234375,0.036376953125,0.1063232421875,3386418,1207365,4121712
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,47376,21979,0,0.0,0.022216796875,0.101318359375,9384,1625,47376
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,47376,0,0,0.0,0.0,0.0,0,0,47376
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,similarity,,1,43076,43068,0,0.0015759430825710297,0.027103339321911335,0.15946829319000244,26102,2474,43076
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,unwrapped,radians,87,4121523,4005224,177,6.282463073730469,25.111150550842282,37.699058532714844,3482673,3162948,4121523
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,components,,87,4121538,665138,162,0.0,11.0,38.0,665138,665138,4121538
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,displacement,meters,44,2084500,2081405,0,0.00015038298442959785,0.0464627743512392,0.10994520783424377,869728,699526,2084500
+DNN25,capella,observed,fast,jaxcpu,refined,jaxcpu,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,47375,47374,0,0.042363062500953674,0.16573636084795004,0.342653751373291,39352,30547,47375
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,45,2131920,70854,0,0.0,2.384182948844682e-07,0.0006385330797246337,0,0,2131920
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,1,568512,544009,0,1.363908097573585e-07,1.6435284089766446e-06,0.00017783048328666448,0,0,568512
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,1,47376,35709,0,2.384185791015625e-07,9.5367431640625e-07,2.384185791015625e-06,0,0,47376
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,87,4121712,154270,0,0.0,7.619321372658306e-06,0.0006385500516810485,0,0,4121712
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,87,4121712,5456,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,47376,4,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,47376,7,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,1,43076,39377,0,4.470348358154297e-08,1.498498022556305e-06,1.1622905731201172e-05,0,0,43076
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,87,4121599,141066,2,0.0,6.2831854820251465,6.283290863037109,47366,47366,4121599
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,87,4121608,112,2,0.0,0.0,11.0,112,112,4121608
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,44,2084500,2009312,0,1.4901161193847656e-08,2.682209014892578e-07,0.002781348302960396,27,0,2084500
+DNN25,capella,observed,fast,jaxgpu,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,47375,45500,0,5.21540641784668e-08,2.3283064365386963e-07,0.00996333360671997,2,0,47375
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,phase,radian,45,2131920,1847446,0,0.001726058661006391,1.0736202609539043,3.141592653589793,1166627,690023,2131920
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,compressed,radian,1,568512,568215,0,0.002048825961537659,1.1386836552619939,3.141420266514562,320845,191495,568512
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,47376,40329,0,1.430511474609375e-06,0.01568084955215454,0.1209714412689209,4233,781,47376
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,interferogram,radian,87,4121712,3839466,0,0.001790131675079465,1.0777954745292688,3.141206835870798,2274385,1330485,4121712
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,correlation,,87,4121712,3971816,0,0.0052490234375,0.036376953125,0.1063232421875,3386409,1207359,4121712
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,47376,21976,0,0.0,0.022216796875,0.101318359375,9385,1625,47376
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,47376,0,0,0.0,0.0,0.0,0,0,47376
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,similarity,,1,43076,43068,0,0.0015761926770210266,0.02710313117131591,0.15946879982948303,26105,2474,43076
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,unwrapped,radians,87,4121518,4002761,182,6.2819976806640625,25.11113662719727,37.699058532714844,3462119,3131749,4121518
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,components,,87,4121533,665132,167,0.0,11.0,38.0,665132,665132,4121533
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,displacement,meters,44,2084500,2081208,0,0.00015041627921164036,0.046462692990899085,0.10994504392147064,869753,699523,2084500
+DNN25,capella,observed,fast,jaxgpu,refined,jaxgpu,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,47375,47375,0,0.042360201478004456,0.16573613286018377,0.3426533043384552,39353,30547,47375
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,phase,radian,45,2131920,58559,0,0.0,2.340675564482808e-08,0.00021740301245785755,0,0,2131920
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,compressed,radian,1,568512,498692,0,7.239503219125254e-08,7.012109040260844e-07,0.0001636065484001676,0,0,568512
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,eigenvalues,,1,47376,38908,0,2.384185791015625e-07,1.1920928955078125e-06,4.291534423828125e-06,0,0,47376
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,interferogram,radian,87,4121712,76819,0,0.0,8.426296460584126e-08,0.00026368993296557627,0,0,4121712
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,correlation,,87,4121712,2893,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,temporal_coherence,,1,47376,16,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,closure_phase_coh,,1,47376,3,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,similarity,,1,43076,36678,0,1.7695128917694092e-08,1.1259689927101135e-06,6.9141387939453125e-06,0,0,43076
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,unwrapped,radians,87,4121601,86586,0,0.0,6.2831854820251465,6.283288955688477,47366,47366,4121601
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,components,,87,4121610,110,0,0.0,0.0,11.0,110,110,4121610
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,displacement,meters,44,2084500,633604,0,0.0,3.725290298461914e-09,0.0004698833217844367,0,0,2084500
+DNN25,capella,observed,fast,rust,fast,cubecl,49,1e-05,0,49,1e-05,0,velocity,meters / year,1,47375,19717,0,0.0,4.470348358154297e-08,0.0013257339596748352,1,0,47375
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,phase,radian,45,2131920,1830697,0,0.0017260509775951505,1.0736202609539043,3.141592653589793,1166649,690026,2131920
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,compressed,radian,1,568512,568471,0,0.002048799069598317,1.1386834657192233,3.141419199721249,320850,191494,568512
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,eigenvalues,,1,47376,44089,0,1.6689300537109375e-06,0.015681087970733643,0.1209726333618164,4233,781,47376
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,interferogram,radian,87,4121712,3833512,0,0.0017901432584039867,1.0777954745292688,3.141206835870798,2274431,1330476,4121712
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,correlation,,87,4121712,3971830,0,0.0052490234375,0.036376953125,0.1063232421875,3386411,1207367,4121712
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,temporal_coherence,,1,47376,21983,0,0.0,0.022216796875,0.101318359375,9385,1625,47376
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,closure_phase_coh,,1,47376,0,0,0.0,0.0,0.0,0,0,47376
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,similarity,,1,43076,43070,0,0.001575857400894165,0.027103408239781857,0.1594683825969696,26101,2474,43076
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,unwrapped,radians,87,4121524,4001292,176,6.2819976806640625,25.111150455474853,37.699058532714844,3462136,3131746,4121524
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,components,,87,4121539,665141,161,0.0,11.0,38.0,665141,665141,4121539
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,displacement,meters,44,2084500,2056956,0,0.0001503853127360344,0.04646270044147968,0.10994511842727661,869722,699526,2084500
+DNN25,capella,observed,fast,rust,refined,rust,49,1e-05,0,1000,1e-07,0,velocity,meters / year,1,47375,47375,0,0.04236306995153427,0.16573630005121237,0.34265345335006714,39351,30546,47375
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,phase,radian,45,2131920,1680,0,0.0,0.0,1.3569214719845353,509,138,2131920
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,compressed,radian,1,568512,708,0,0.0,0.0,0.43987676805651615,138,36,568512
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,eigenvalues,,1,47376,48,0,0.0,0.0,8.749961853027344e-05,0,0,47376
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,interferogram,radian,87,4121712,3821,0,0.0,0.0,1.5822809393165513,1088,315,4121712
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,correlation,,87,4121712,56164,0,0.0,0.0001220703125,0.013671875,3198,70,4121712
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,temporal_coherence,,1,47376,9,0,0.0,0.0,0.01123046875,1,1,47376
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,47376,0,0,0.0,0.0,0.0,0,0,47376
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,similarity,,1,43076,184,0,0.0,0.0,0.02053561434149742,13,1,43076
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,unwrapped,radians,87,4121620,4483,0,0.0,0.0,6.283185958862305,1777,1004,4121620
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,components,,87,4121626,1750,0,0.0,0.0,26.0,1750,1750,4121626
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,displacement,meters,44,2084500,31356,0,0.0,5.632638931274414e-06,0.02322755753993988,6002,5502,2084500
+DNN25,capella,observed,refined,cubecl,extended,cubecl,1000,1e-07,0,4096,1e-07,0,velocity,meters / year,1,47375,737,0,0.0,0.00015188645571471044,0.06141640990972519,297,189,47375
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,45,2131920,74068,0,0.0,9.536262160736442e-07,0.0003257170962810738,0,0,2131920
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,568512,545443,0,1.5020074073390788e-07,2.2615643388235245e-06,0.00014911771163377945,0,0,568512
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,47376,37404,0,2.384185791015625e-07,9.5367431640625e-07,2.86102294921875e-06,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,87,4121712,161372,0,0.0,1.514143455096928e-05,0.00032573179061549115,0,0,4121712
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,87,4121712,5991,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,47376,4,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,47376,37,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,1,43076,39649,0,5.960464477539063e-08,1.5655532479286194e-06,5.766749382019043e-06,0,0,43076
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,87,4121620,149869,2,0.0,12.566370010375977,12.566476821899414,47375,47375,4121620
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,87,4121626,0,2,0.0,0.0,0.0,0,0,4121626
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,44,2084500,2007094,0,1.4901161193847656e-08,1.7508864402770996e-07,0.0035285837948322296,25,0,2084500
+DNN25,capella,observed,refined,jaxcpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,47375,45348,0,5.21540641784668e-08,2.384185791015625e-07,0.013428404927253723,1,1,47375
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,phase,radian,45,2131920,85045,0,0.0,3.8140139213282967e-06,0.0005625065002548722,0,0,2131920
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,568512,456006,0,2.3499671186755222e-07,3.15309363941197e-06,0.00020729123495705047,0,0,568512
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,47376,38367,0,2.384185791015625e-07,1.1920928955078125e-06,3.337860107421875e-06,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,interferogram,radian,87,4121712,213258,0,0.0,2.9817053982696964e-05,0.000563461083658121,0,0,4121712
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,correlation,,87,4121712,7624,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,47376,8,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,47376,36,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,similarity,,1,43076,33980,0,8.079223334789276e-08,1.7434358596801758e-06,6.198883056640625e-06,0,0,43076
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,87,4121619,197406,3,0.0,12.566370010375977,12.566476821899414,47380,47380,4121619
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,components,,87,4121625,6,3,0.0,0.0,1.0,6,6,4121625
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,displacement,meters,44,2084500,2027756,0,2.08965502679348e-08,3.0174851417541504e-07,0.01576736941933632,12,7,2084500
+DNN25,capella,observed,refined,jaxcpu,refined,jaxgpu,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,47375,45695,0,7.450580596923828e-08,3.2282434403896427e-07,0.03477521240711212,3,1,47375
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,phase,radian,45,2131920,72052,0,0.0,4.768319001868804e-07,0.00035529118565773374,0,0,2131920
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,568512,544320,0,1.4099251188781636e-07,1.966511936188909e-06,0.00030483048736037587,0,0,568512
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,47376,35900,0,2.384185791015625e-07,9.5367431640625e-07,2.86102294921875e-06,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,interferogram,radian,87,4121712,154937,0,0.0,7.6271902844382586e-06,0.0003553113348718219,0,0,4121712
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,correlation,,87,4121712,5592,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,47376,27,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,47376,40,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,similarity,,1,43076,39072,0,2.9802322387695312e-08,1.4835968613624573e-06,4.038214683532715e-06,0,0,43076
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,87,4121622,142537,1,0.0,12.566370010375977,12.566479682922363,47375,47375,4121622
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,components,,87,4121628,2,1,0.0,0.0,1.0,2,2,4121628
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,displacement,meters,44,2084500,2006968,0,1.4901161193847656e-08,1.7508864402770996e-07,0.007697530090808868,5,0,2084500
+DNN25,capella,observed,refined,jaxcpu,refined,rust,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,47375,45301,0,5.21540641784668e-08,2.384185791015625e-07,0.012130409479141235,1,1,47375
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,45,2131920,86424,0,0.0,3.8144058316902378e-06,0.0002367894039737984,0,0,2131920
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,568512,552749,0,2.233458502587382e-07,3.3619676332818997e-06,0.0002497156198403346,0,0,568512
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,47376,34785,0,2.384185791015625e-07,9.5367431640625e-07,1.9073486328125e-06,0,0,47376
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,87,4121712,213817,0,0.0,2.990764576679795e-05,0.0002377459103771901,0,0,4121712
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,87,4121712,7889,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,47376,6,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,47376,7,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,1,43076,40594,0,1.0058283805847168e-07,1.810956746339798e-06,4.5299530029296875e-06,0,0,43076
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,87,4121618,153759,3,0.0,2.981722354888916e-05,6.283185958862305,5,5,4121618
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,87,4121624,6,3,0.0,0.0,1.0,6,6,4121624
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,44,2084500,2007732,0,1.4901161193847656e-08,2.8312206268310547e-07,0.015767406672239304,37,7,2084500
+DNN25,capella,observed,refined,jaxgpu,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,47375,45439,0,5.21540641784668e-08,2.3096799850463867e-07,0.0347752720117569,4,2,47375
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,phase,radian,45,2131920,1649,0,0.0,0.0,1.3569214719845353,510,138,2131920
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,compressed,radian,1,568512,708,0,0.0,0.0,0.4398781771993976,138,36,568512
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,eigenvalues,,1,47376,47,0,0.0,0.0,8.690357208251953e-05,0,0,47376
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,interferogram,radian,87,4121712,3811,0,0.0,0.0,1.5822809393165513,1088,315,4121712
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,correlation,,87,4121712,56176,0,0.0,0.0001220703125,0.013671875,3197,70,4121712
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,temporal_coherence,,1,47376,9,0,0.0,0.0,0.01123046875,1,1,47376
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,closure_phase_coh,,1,47376,0,0,0.0,0.0,0.0,0,0,47376
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,similarity,,1,43076,186,0,0.0,0.0,0.02053629234433174,13,1,43076
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,unwrapped,radians,87,4121623,4476,0,0.0,0.0,6.283185958862305,1777,1004,4121623
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,components,,87,4121629,1750,0,0.0,0.0,26.0,1750,1750,4121629
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,displacement,meters,44,2084500,31325,0,0.0,5.632638931274414e-06,0.02322755940258503,6002,5502,2084500
+DNN25,capella,observed,refined,rust,extended,rust,1000,1e-07,0,4096,1e-07,0,velocity,meters / year,1,47375,739,0,0.0,0.00015188576653600523,0.06141640618443489,297,189,47375
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,phase,radian,45,2131920,72046,0,0.0,4.7683244019935955e-07,0.0006810082819388076,0,0,2131920
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,compressed,radian,1,568512,529133,0,1.2782554392742895e-07,2.221252473191271e-06,0.00024386883430759843,0,0,568512
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,ps,,1,589824,0,0,0.0,0.0,0.0,0,0,589824
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,estimator,,1,49152,0,0,0.0,0.0,0.0,0,0,49152
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,eigenvalues,,1,47376,38599,0,2.384185791015625e-07,1.1920928955078125e-06,3.337860107421875e-06,0,0,47376
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,interferogram,radian,87,4121712,128852,0,0.0,7.629280744367862e-06,0.0006810121084149998,0,0,4121712
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,correlation,,87,4121712,5589,0,0.0,0.0,0.00048828125,0,0,4121712
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,temporal_coherence,,1,47376,27,0,0.0,0.0,0.00048828125,0,0,47376
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,closure_phase_coh,,1,47376,3,0,0.0,0.0,0.000244140625,0,0,47376
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,similarity,,1,43076,38627,0,4.470348358154297e-08,1.4980323612689972e-06,7.495284080505371e-06,0,0,43076
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,shp_counts,,1,0,0,0,,,,0,0,0
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,unwrapped,radians,87,4121620,89883,3,0.0,7.62939453125e-06,0.0006809234619140625,0,0,4121620
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,components,,87,4121626,2,3,0.0,0.0,1.0,2,2,4121626
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,displacement,meters,44,2084500,589089,0,0.0,7.450580596923828e-09,0.0076975226402282715,30,0,2084500
+DNN25,capella,observed,refined,rust,refined,cubecl,1000,1e-07,0,1000,1e-07,0,velocity,meters / year,1,47375,18831,0,0.0,5.960464477539063e-08,0.013428561389446259,2,2,47375

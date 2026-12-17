@@ -1,0 +1,4 @@
+files,bands,blocks,samples,run,nonfinite
+300,304,88608,6521587005,kitFull/jaxgpu,0
+300,304,88608,6521587005,kitZstdFull/cubecl,0
+300,304,88608,6521587005,kitZstdFull/jaxgpu,3

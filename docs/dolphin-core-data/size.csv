@@ -209,9 +209,3 @@ DNN25,zstdFull,jaxgpu,interferogram,69,3790068949,zstd,complex64,2910,6361
 DNN25,zstdFull,jaxgpu,phase,100,1031133146,zstd,complex64,1787,3442
 DNN25,zstdFull,jaxgpu,compressed,4,1820572316,zstd,complex64,5361,20652
 DNN25,zstdFull,jaxgpu,ps,12,624315294,lzw,float32,5361,20652
-DNN25,zstdGDAL,cubecl,correlation,69,827953274,zstd,float32,2910,6361
-DNN25,zstdGDAL,cubecl,interferogram,69,3779029097,zstd,complex64,2910,6361
-DNN25,zstdGDAL,cubecl,other,46,274423601,lzw,float32,2910,6361
-DNN25,zstdGDAL,cubecl,phase,100,1034018559,zstd,complex64,1797,3326
-DNN25,zstdGDAL,cubecl,compressed,4,1873866886,zstd,complex64,5391,19956
-DNN25,zstdGDAL,cubecl,ps,12,505586470,zstd,float32,5391,19956

@@ -408,7 +408,8 @@ class WorkerSettings(BaseModel, extra="forbid"):
     h5_chunk_reader: bool = Field(
         False,
         description=(
-            "Use Dolphin Core to decode HDF5 chunks for phase linking. Requires "
+            "Use Dolphin Core to decode HDF5 chunks for phase linking and "
+            "share the SLC read with new amplitude-dispersion PS runs. Requires "
             "one local ministack of shuffled, gzip-compressed complex64 SLCs "
             "with the same chunk shape. The default uses GDAL."
         ),

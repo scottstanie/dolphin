@@ -30,6 +30,41 @@ def _stack(tmp_path, **options):
     return io.VRTStack(files, subdataset="/data/VV", outfile=tmp_path / "slc.vrt"), z
 
 
+def test_jax_chunk_reader_shares_ps_pass(tmp_path, monkeypatch):
+    """Opting into native I/O also avoids the GDAL PS pass with a JAX solver."""
+    from dolphin import ps
+    from dolphin.workflows import wrapped_phase
+    from dolphin.workflows.config import DisplacementWorkflow
+
+    stack, data = _stack(tmp_path, chunks=(16, 20), shuffle=True, compression="gzip")
+    cfg = DisplacementWorkflow(
+        cslc_file_list=stack.file_list,
+        work_directory=tmp_path / "test",
+        input_options={"subdataset": "/data/VV"},
+        phase_linking={
+            "backend": "jax",
+            "half_window": {"y": 2, "x": 3},
+            "use_evd": True,
+            "write_crlb": False,
+            "shp_method": "rect",
+        },
+        output_options={"strides": {"y": 2, "x": 3}},
+        interferogram_network={"max_bandwidth": 1},
+        worker_settings={"gpu_enabled": False, "h5_chunk_reader": True},
+    )
+    cfg.create_dir_tree()
+    monkeypatch.setattr(ps, "create_ps", lambda **kw: pytest.fail("separate PS pass"))
+    result = wrapped_phase.run(cfg)
+    assert result.ps_looked_file.exists()
+    assert result.amp_disp_looked_file.exists()
+    assert len(result.ifg_file_list) == 2
+    _, dispersion, selected = ps.calc_ps_block(
+        np.abs(data), cfg.ps_options.amp_dispersion_threshold, min_count=len(data)
+    )
+    expected = np.where(dispersion == 0, 255, selected)
+    np.testing.assert_array_equal(io.load_gdal(cfg.ps_options._output_file), expected)
+
+
 def test_raw_chunk_windows(tmp_path):
     """Check unaligned windows, padding, negative indices and partial chunks."""
     stack, expected = _stack(

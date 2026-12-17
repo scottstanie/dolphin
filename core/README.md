@@ -5,7 +5,7 @@ with CubeCL on Metal and CUDA. This experimental library has a Rust API and
 an optional Python wheel whose only Python dependency is NumPy. The parent
 Dolphin project supplies the tiled raster workflow, masking, PS substitution,
 temporal segmentation, unwrapping and inversion orchestration. The crate
-also exposes compressed chunk decoding, spatial searches, compression,
+also exposes compressed chunk decoding, amplitude statistics, spatial searches, compression,
 interferogram correlation, L1 network inversion and velocity fitting.
 
 ## Try the Rust library

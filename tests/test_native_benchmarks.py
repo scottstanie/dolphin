@@ -278,6 +278,68 @@ def test_verify_products_reports_unreadable_tile(tmp_path, monkeypatch, capsys):
     assert unopened["path"] == "truncated.tif"
 
 
+def test_verify_l2_reconstructs_the_censored_network(tmp_path, monkeypatch):
+    """Distinguish a missing date, roundoff and a real inversion error."""
+    import json
+    from itertools import combinations
+
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from dolphin import io
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.verify_l2 import verify_l2
+
+    cfg = {
+        "input_options": {"wavelength": 4 * np.pi * 0.001},
+        "timeseries_options": {"method": "L2", "reference_point": [0, 0]},
+    }
+    (tmp_path / "config.yaml").write_text(json.dumps(cfg))
+    folder = tmp_path / "products" / "timeseries"
+    folder.mkdir(parents=True)
+
+    def write(name, data):
+        path = folder / name
+        with rasterio.open(
+            path,
+            "w",
+            driver="GTiff",
+            count=1,
+            height=1,
+            width=3,
+            dtype="float32",
+            transform=from_origin(0, 560, 2, 2),
+            nodata=0,
+        ) as f:
+            f.write(np.array([data], dtype="f4"), 1)
+        return path
+
+    unw, labels = [], []
+    for i, j in reversed(list(combinations(range(4), 2))):
+        pair = f"2026010{i + 1}_2026010{j + 1}"
+        unw.append(write(f"{pair}.unw.tif", [10, 10 + j - i, 10 + 2 * (j - i)]))
+        # The last pixel retains only a triangle, isolating the final date.
+        labels.append(write(f"{pair}.cc.tif", [1, 1, int(j != 3)]))
+    for files, prefix in [(unw, "unw"), (labels, "conncomp")]:
+        io.VRTStack(files, outfile=folder / f"{prefix}_network.vrt", sort_files=False)
+    for j in range(1, 4):
+        write(
+            f"20260101_2026010{j + 1}.tif",
+            [0, -0.001 * j, -0.002 * j if j < 3 else 0],
+        )
+    result = verify_l2(tmp_path)
+    assert (result["connected"], result["disconnected"]) == (2, 1)
+    assert result["unobserved"] == 1
+    assert result["max_mm"] < 1e-6
+    write("20260101_20260104.tif", [0, -0.005, 1e-12])
+    result = verify_l2(tmp_path)
+    assert result["nonzero_isolates"] == 1
+    assert result["millimeter"] == result["connected_above_mm"] == 1
+    assert result["max_mm"] == pytest.approx(2.0)
+
+
 def test_lossless_includes_second_band_and_invalid_samples(tmp_path, monkeypatch):
     """Catch a sign-bit change outside the phase-only comparison."""
     import numpy as np

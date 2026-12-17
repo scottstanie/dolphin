@@ -12,6 +12,10 @@ pool separately from the threads per burst worker.
 
 Requires psutil. Use `taskset` on Linux for a fixed CPU budget. The measured
 time includes imports, PS, SHP, compression, similarity, IFGs and file I/O.
+Use `sampled_tree_cpu_s` and `sampled_mean_cores` to include burst workers
+whose fork server exits after the parent. Stitched runs also report sampled
+CPU and memory by stage. The first stage includes startup and the last
+includes shutdown.
 """
 
 from __future__ import annotations
@@ -19,11 +23,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import resource
 import subprocess
 import sys
 import time
+from bisect import bisect_left
 from contextlib import ExitStack
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -149,6 +156,59 @@ def config(
     }
 
 
+def stage_resources(
+    log: Path,
+    started: float,
+    samples: list[tuple[float, float, int]],
+    through_velocity: bool,
+) -> dict[str, dict[str, float]]:
+    """Split cumulative process-tree CPU seconds and RSS at workflow boundaries.
+
+    `started` is the benchmark's Unix start time. Sample columns are elapsed
+    wall time, cumulative CPU seconds and current bytes of summed RSS. Include
+    both endpoints. Interpolate CPU between polls when stages change.
+    """
+    pattern = re.compile(
+        r"Total elapsed time for dolphin\.workflows\.(stitching_bursts|unwrapping)"
+        r"\.run .*\(([\d.]+) seconds\)"
+    )
+    timers = {}
+    with log.open() as stream:
+        for line in stream:
+            if "Total elapsed time" not in line:
+                continue
+            event = json.loads(line)
+            if match := pattern.search(event["message"]):
+                end = datetime.fromisoformat(event["timestamp"]).timestamp() - started
+                timers[match[1]] = end, float(match[2])
+
+    stitch_end, duration = timers["stitching_bursts"]
+    stages = [("bursts", stitch_end - duration)]
+    if through_velocity:
+        stages.extend([("stitch", stitch_end), ("unwrap", timers["unwrapping"][0])])
+    stages.append(("velocity" if through_velocity else "stitch", samples[-1][0]))
+
+    result = {}
+    last_time = last_cpu = 0.0
+    first = 0
+    for name, end in stages:
+        if not last_time < end <= samples[-1][0]:
+            raise ValueError(f"Unexpected end time for {name}: {end}")
+        idx = bisect_left(samples, end, key=lambda row: row[0])
+        t0, cpu0, _ = samples[idx - 1]
+        t1, cpu1, _ = samples[idx]
+        cpu = cpu0 + (cpu1 - cpu0) * ((end - t0) / (t1 - t0))
+        resident = max((rss for _, _, rss in samples[first:idx]), default=0)
+        result[name] = {
+            "elapsed_s": end - last_time,
+            "sampled_tree_cpu_s": cpu - last_cpu,
+            "sampled_mean_cores": (cpu - last_cpu) / (end - last_time),
+            "peak_sum_rss_gib": resident / 2**30,
+        }
+        last_time, last_cpu, first = end, cpu, idx
+    return result
+
+
 def benchmark(args: argparse.Namespace) -> None:
     """Measure wall, child CPU time and sampled process-tree resident memory."""
     import psutil
@@ -187,9 +247,11 @@ def benchmark(args: argparse.Namespace) -> None:
     observer = psutil.Process()
     peak_rss = 0
     sampled_cpu: dict[tuple[int, float], float] = {}
+    samples = [(0.0, 0.0, 0)]
     running: dict[subprocess.Popen, Path] = {}
     errors = []
     before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    started = time.time()
     start = time.perf_counter()
     with ExitStack() as stack:
         while running or jobs:
@@ -219,6 +281,9 @@ def benchmark(args: argparse.Namespace) -> None:
                 except psutil.NoSuchProcess:
                     continue
             peak_rss = max(peak_rss, resident)
+            samples.append(
+                (time.perf_counter() - start, sum(sampled_cpu.values()), resident)
+            )
             for proc, path in list(running.items()):
                 status = proc.poll()
                 if status is None:
@@ -230,6 +295,7 @@ def benchmark(args: argparse.Namespace) -> None:
             if running:
                 time.sleep(0.1)
     elapsed = time.perf_counter() - start
+    samples.append((elapsed, sum(sampled_cpu.values()), 0))
     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     if errors:
         raise RuntimeError(f"Failed jobs, see {errors}")
@@ -274,10 +340,18 @@ def benchmark(args: argparse.Namespace) -> None:
         "elapsed_s": elapsed,
         "cpu_s": cpu,
         "sampled_tree_cpu_s": sum(sampled_cpu.values()),
+        "sampled_mean_cores": sum(sampled_cpu.values()) / elapsed,
         "mean_cores": cpu / elapsed,
         "peak_sum_rss_gib": peak_rss / 2**30,
         "phase_files": num_phases,
     }
+    if args.stitch:
+        report["stages"] = stage_resources(
+            out / "products/dolphin.log",
+            started,
+            samples,
+            args.through_velocity is not None,
+        )
     (out / "timing.json").write_text(json.dumps(report) + "\n")
     print(json.dumps(report))
 

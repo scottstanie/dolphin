@@ -371,6 +371,52 @@ def test_spatial_summary(tmp_path, monkeypatch, segmented):
         spatial_summary(a, b, record)
 
 
+@pytest.mark.parametrize("through", [True, False])
+def test_burst_stage_resources(monkeypatch, tmp_path, through):
+    """Attribute intervals straddling a stage boundary without losing CPU time."""
+    import json
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.parallel_bursts import stage_resources
+
+    log = tmp_path / "dolphin.log"
+    timers = [("stitching_bursts", "05", 2.5)]
+    if through:
+        timers.append(("unwrapping", "07", 2.0))
+    with log.open("w") as stream:
+        for name, end, dt in timers:
+            event = {
+                "timestamp": f"1970-01-01T00:00:{end}+00:00",
+                "message": (
+                    f"Total elapsed time for dolphin.workflows.{name}.run "
+                    f": 0.04 minutes ({dt} seconds)"
+                ),
+            }
+            stream.write(json.dumps(event) + "\n")
+    # The benchmark starts one second after the Unix epoch, so stitching
+    # begins 1.5 s in, between two polls with four busy CPUs.
+    samples = [
+        (0.0, 0.0, 0),
+        (1.0, 4.0, 5 << 30),
+        (2.0, 8.0, 3 << 30),
+        (4.0, 10.0, 6 << 30),
+        (6.5, 15.0, 2 << 30),
+        (7.0, 15.0, 0),
+    ]
+    stages = stage_resources(log, 1.0, samples, through)
+    assert sum(r["elapsed_s"] for r in stages.values()) == 7
+    assert sum(r["sampled_tree_cpu_s"] for r in stages.values()) == 15
+    assert stages["bursts"]["sampled_mean_cores"] == 4
+    assert stages["bursts"]["peak_sum_rss_gib"] == 5
+    assert stages["stitch"]["sampled_tree_cpu_s"] == (4 if through else 9)
+    if through:
+        assert stages["unwrap"]["sampled_mean_cores"] == 2
+        assert stages["unwrap"]["peak_sum_rss_gib"] == 6
+        assert stages["velocity"]["sampled_tree_cpu_s"] == 1
+    else:
+        assert list(stages) == ["bursts", "stitch"]
+
+
 def test_burst_support_override(monkeypatch, tmp_path):
     """Leave unmodified JAX runs free of the new support field by default."""
     from argparse import Namespace

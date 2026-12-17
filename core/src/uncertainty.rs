@@ -73,6 +73,7 @@ pub fn sandwich(
     let labels: Vec<_> = split(g.h, ny)
         .flat_map(|y| split(g.w, nx).map(move |x| y * nx + x))
         .collect();
+    let positions = cluster_positions(g, &labels, groups);
     factor
         .par_chunks_mut(g.n * groups)
         .zip(count.par_iter_mut())
@@ -84,7 +85,7 @@ pub fn sandwich(
                 if observed.excluded[p] || phase.iter().any(|v| !v.is_finite()) {
                     return;
                 }
-                *count = scratch.accumulate(g, slcs, weights, &labels, p);
+                *count = scratch.accumulate(g, slcs, weights, &positions, p);
                 if *count > 1 {
                     scratch.differentiate(g.opt, phase, observed.estimator[p], *count, dst);
                 }
@@ -93,9 +94,19 @@ pub fn sandwich(
     Ok(SamplingFactors { factor, count })
 }
 
+// All windows share the same cluster map. Keep the row-major order of
+// samples inside each cluster, even when downweighting or dropping samples.
+fn cluster_positions(g: Grid, labels: &[usize], groups: usize) -> Vec<Vec<(usize, usize)>> {
+    let mut positions = vec![Vec::new(); groups];
+    for (k, &group) in labels.iter().enumerate() {
+        positions[group].push((k, (k / g.w) * g.cols + k % g.w));
+    }
+    positions
+}
+
 struct Scatter {
     blocks: Vec<DMatrix<Z>>,
-    sample: Vec<Z>,
+    sample: Vec<[Z; 4]>,
     total: DMatrix<Z>,
 }
 
@@ -103,7 +114,7 @@ impl Scatter {
     fn new(n: usize, groups: usize) -> Self {
         Self {
             blocks: vec![DMatrix::zeros(n, n); groups],
-            sample: vec![Z::ZERO; n],
+            sample: vec![[Z::ZERO; 4]; n],
             total: DMatrix::zeros(n, n),
         }
     }
@@ -113,33 +124,55 @@ impl Scatter {
         g: Grid,
         slcs: &[C],
         weights: Option<&[f32]>,
-        labels: &[usize],
+        positions: &[Vec<(usize, usize)>],
         p: usize,
     ) -> i32 {
         let origin = g.origin(p);
-        for block in &mut self.blocks {
+        for (block, entries) in self.blocks.iter_mut().zip(positions) {
             block.fill(Z::ZERO);
-        }
-        'sample: for (k, &label) in labels.iter().enumerate() {
-            let a = weights.map_or(1., |w| w[p * labels.len() + k] as f64);
-            if a == 0. {
-                continue;
-            }
-            let index = origin + (k / g.w) * g.cols + k % g.w;
-            for (d, value) in self.sample.iter_mut().enumerate() {
-                let z = slcs[d * g.rows * g.cols + index];
-                if !z.is_finite() {
-                    continue 'sample;
+            let mut used = 0;
+            let mut scales = [0.; 4];
+            'sample: for &(k, offset) in entries {
+                let a = weights.map_or(1., |w| w[p * g.h * g.w + k] as f64);
+                if a == 0. {
+                    continue;
                 }
-                *value = Z::new(z.re as f64, z.im as f64);
+                let index = origin + offset;
+                for (d, row) in self.sample.iter_mut().enumerate() {
+                    let z = slcs[d * g.rows * g.cols + index];
+                    if !z.is_finite() {
+                        continue 'sample;
+                    }
+                    row[used] = Z::new(z.re as f64, z.im as f64);
+                }
+                scales[used] = a;
+                used += 1;
+                if used == 4 {
+                    // Load and store each lower-triangular entry once per
+                    // four samples. Separate additions preserve the sum order.
+                    for (j, col) in block.as_mut_slice().chunks_exact_mut(g.n).enumerate() {
+                        let s0 = self.sample[j][0].conj() * scales[0];
+                        let s1 = self.sample[j][1].conj() * scales[1];
+                        let s2 = self.sample[j][2].conj() * scales[2];
+                        let s3 = self.sample[j][3].conj() * scales[3];
+                        for (z, x) in col[j..].iter_mut().zip(&self.sample[j..]) {
+                            *z += x[0] * s0;
+                            *z += x[1] * s1;
+                            *z += x[2] * s2;
+                            *z += x[3] * s3;
+                        }
+                    }
+                    used = 0;
+                }
             }
-            // DMatrix stores whole columns contiguously. Slice the lower
-            // triangle directly so the inner update can be vectorized.
-            let block = self.blocks[label].as_mut_slice();
-            for (j, col) in block.chunks_exact_mut(g.n).enumerate() {
-                let scale = self.sample[j].conj() * a;
-                for (z, &x) in col[j..].iter_mut().zip(&self.sample[j..]) {
-                    *z += x * scale;
+            // A rejected sample may have filled only the first few dates
+            // of the next slot. Read only complete samples in the tail.
+            for (k, &weight) in scales[..used].iter().enumerate() {
+                for (j, col) in block.as_mut_slice().chunks_exact_mut(g.n).enumerate() {
+                    let s = self.sample[j][k].conj() * weight;
+                    for (z, x) in col[j..].iter_mut().zip(&self.sample[j..]) {
+                        *z += x[k] * s;
+                    }
                 }
             }
         }
@@ -223,27 +256,55 @@ impl Scatter {
         }
         // Form the reduced resolvent action on every spatial direction.
         let mut rhs = DMatrix::zeros(n, self.blocks.len());
-        let mut dc = DMatrix::zeros(n, n);
-        let mut dr = DMatrix::zeros(n, n);
+        // Only EMI propagates a full matrix differential through an inverse.
+        let side = if emi { n } else { 0 };
+        let mut dc = DMatrix::zeros(side, side);
+        let mut dr = DMatrix::zeros(side, side);
         for (k, block) in self.blocks.iter().enumerate() {
             let dp = block.diagonal().map(|z| z.re).component_div(&power);
+            if !emi {
+                // Apply the Hermitian differential of C * |C| directly to v.
+                // The lower triangle also gives the upper triangle by conjugation.
+                // Visiting columns in order preserves the sum order for each row.
+                let mut out = rhs.column_mut(k);
+                for j in 0..n {
+                    let mut sum = out[j];
+                    for i in j..n {
+                        let z = c[(i, j)];
+                        let d = block[(i, j)] * scale[(i, j)] - z * (0.5 * (dp[i] + dp[j]));
+                        let mag = magnitude[(i, j)];
+                        let dw = if mag > 0. {
+                            (z.conj() * d).re / mag
+                        } else {
+                            0.
+                        };
+                        let dm = d * mag + z * dw;
+                        if i == j {
+                            sum += dm * v[j];
+                        } else {
+                            out[i] += dm * v[j];
+                            sum += dm.conj() * v[i];
+                        }
+                    }
+                    out[j] = sum;
+                }
+                continue;
+            }
             for j in 0..n {
                 for i in 0..n {
                     let z = c[(i, j)];
                     let d = block[(i, j)] * scale[(i, j)] - z * (0.5 * (dp[i] + dp[j]));
                     let mag = magnitude[(i, j)];
                     dc[(i, j)] = d;
-                    dr[(i, j)] = if mag > 0. && (!emi || active(i, j)) {
+                    dr[(i, j)] = if mag > 0. && active(i, j) {
                         (z.conj() * d).re / mag
                     } else {
                         0.
                     };
                 }
             }
-            if emi {
-                // d(G^-1) = -G^-1 dG G^-1 on the fixed clipping branch.
-                dr = (&weights * &dr * &weights) * (opt.beta as f64 - 1.);
-            }
+            // d(G^-1) = -G^-1 dG G^-1 on the fixed clipping branch.
+            dr = (&weights * &dr * &weights) * (opt.beta as f64 - 1.);
             for j in 0..n {
                 for i in 0..n {
                     let dm = dc[(i, j)] * weights[(i, j)] + c[(i, j)] * dr[(i, j)];
@@ -319,6 +380,71 @@ mod tests {
     use super::*;
 
     #[test]
+    fn four_sample_updates_preserve_weighted_sums_and_all_tail_lengths() {
+        let opt = Options {
+            half_window: [1, 5],
+            strides: [2, 6],
+            ..Options::default()
+        };
+        let shape = [5, 5, 15];
+        let g = Grid::new(shape, opt).unwrap();
+        let labels: Vec<_> = (0..33).map(|k| (k / 8).min(3)).collect();
+        let positions = cluster_positions(g, &labels, 4);
+        let mut slcs: Vec<_> = (0..shape.iter().product::<usize>())
+            .map(|i| C::new((i % 17) as f32 / 13. - 0.7, (i % 19) as f32 / 11. - 0.8))
+            .collect();
+        // The second window ends with an incomplete last sample.
+        slcs.last_mut().unwrap().re = f32::NAN;
+        let mut weights: Vec<_> = (0..g.pixels() * 33)
+            .map(|i| (i % 7 + 1) as f32 / 3.)
+            .collect();
+        for k in [9, 11, 14, 18, 21, 27, 30] {
+            weights[k] = 0.;
+        }
+
+        let mut scatter = Scatter::new(g.n, 4);
+        for p in [0, 3, 0] {
+            assert_eq!(
+                scatter.accumulate(g, &slcs, Some(&weights), &positions, p),
+                4
+            );
+            let mut expected = vec![DMatrix::from_element(g.n, g.n, Z::ZERO); 4];
+            let mut used = [0; 4];
+            for (k, &cluster) in labels.iter().enumerate() {
+                let a = weights[33 * p + k] as f64;
+                let offset = g.origin(p) + (k / 11) * 15 + k % 11;
+                let sample: Vec<_> = (0..g.n)
+                    .map(|i| {
+                        let x = slcs[i * 75 + offset];
+                        Z::new(x.re.into(), x.im.into())
+                    })
+                    .collect();
+                if a == 0. || sample.iter().any(|z| !z.is_finite()) {
+                    continue;
+                }
+                used[cluster] += 1;
+                for j in 0..g.n {
+                    for i in j..g.n {
+                        expected[cluster][(i, j)] += sample[i] * (sample[j].conj() * a);
+                    }
+                }
+            }
+            if p == 0 {
+                assert_eq!(used, [8, 5, 6, 7]);
+            }
+            for (got, want) in scatter.blocks.iter().zip(&expected) {
+                for j in 0..g.n {
+                    assert_eq!(got[(j, j)], Z::new(want[(j, j)].re, 0.));
+                    for i in j + 1..g.n {
+                        assert_eq!(got[(i, j)], want[(i, j)]);
+                        assert_eq!(got[(j, i)], want[(i, j)].conj());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn weighted_scatter_skips_incomplete_samples_and_resets_each_cell() {
         let opt = Options {
             half_window: [0, 2],
@@ -328,7 +454,7 @@ mod tests {
         let grid = Grid::new([3, 1, 5], opt).unwrap();
         let mut slcs: [C; 15] = std::array::from_fn(|i| C::new(i as f32, 4. - i as f32));
         slcs[8] = C::new(f32::NAN, 0.);
-        let labels = [0, 0, 1, 1, 2];
+        let labels = cluster_positions(grid, &[0, 0, 1, 1, 2], 3);
         let w = [1., 0., 0.5, 2., 1.];
         let mut scatter = Scatter::new(3, 3);
         assert_eq!(scatter.accumulate(grid, &slcs, Some(&w), &labels, 0), 3);

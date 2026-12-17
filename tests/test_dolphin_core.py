@@ -269,6 +269,33 @@ def test_evd_stopping_rule_on_a_slow_window(backend):
     )
 
 
+def test_sampling_requires_convergence_within_each_window(backend):
+    """Recover a nonzero factor only after resolving a small eigenvalue gap."""
+    slc = np.tile(np.array([[[1, 0, 0]], [[0.1j, np.sqrt(0.99), 0]]], "c8"), (1, 1, 5))
+    # Keep the net covariance imaginary with opposing cluster contributions.
+    slc[1, 0, 0] += 0.125
+    slc[1, 0, -3] -= 0.125
+    opts = {
+        "half_window": HalfWindow(0, 7),
+        "strides": Strides(1, 15),
+        "use_evd": True,
+        "flatten": False,
+        "compute_crlb": False,
+        "uncertainty_block_grid": (1, 3),
+    }
+    for method in ("jax", backend):
+        result = run_phase_linking(slc, backend=method, **opts)
+        assert np.isfinite(result.cpx_phase).all()
+        assert result.uncertainty.block_count.item() == 3
+        assert np.isnan(result.uncertainty.factor).all()
+    opts.update(evd_max_updates=1000, evd_tolerance=1e-7)
+    reference = run_phase_linking(slc, **opts)
+    actual = run_phase_linking(slc, backend=backend, **opts)
+    expected = reference.uncertainty.factor
+    assert np.isfinite(expected).all() and np.max(np.abs(expected)) > 0.1
+    np.testing.assert_allclose(actual.uncertainty.factor, expected, atol=1e-6)
+
+
 @pytest.mark.parametrize("flatten", [False, True])
 @pytest.mark.parametrize("use_evd", [False, True])
 def test_custom_power_limit_across_passes(backend, use_evd, flatten):

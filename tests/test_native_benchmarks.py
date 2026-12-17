@@ -79,3 +79,56 @@ def test_inventory_uncertainty(tmp_path, monkeypatch):
         (tmp_path / value).parent.mkdir(exist_ok=True, parents=True)
         (tmp_path / value).touch()
     assert inventory(tmp_path) == {k: [Path(v)] for k, v in paths.items()}
+
+
+def test_cross_check_unwrap_cycles(tmp_path, monkeypatch):
+    """Separate a common cycle offset from local changes in phase or correlation."""
+    import numpy as np
+
+    from dolphin import io
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import unwrap_cycles
+
+    def unwrap(phase, correlation, looks, cutoff):
+        assert (looks, cutoff) == (25, 0.3)
+        # An exact zero correlation remains zero in the Whirlwind input.
+        return 2 * np.pi * (np.angle(phase) > 0).astype("f4") + 2 * np.pi * (
+            correlation == 0
+        ).astype("f4")
+
+    monkeypatch.setattr(unwrap_cycles, "_unwrap", unwrap)
+    left, right = tmp_path / "a", tmp_path / "b"
+    for folder in (left, right):
+        phase = np.full((2, 2), -1j, dtype="complex64")
+        corr = np.ones((2, 2), dtype="float32")
+        if folder == right:
+            phase[0, :] = 1j
+            corr[1, 0] = 0
+        unw = unwrap(phase, corr, 25, 0.3)
+        for kind, arr, nodata in [
+            ("int", phase, 0),
+            ("int.cor", corr, 0),
+            ("unw", unw, np.nan),
+        ]:
+            root = folder / ("unwrapped" if kind == "unw" else "interferograms")
+            root.mkdir(parents=True, exist_ok=True)
+            io.write_arr(
+                arr=arr,
+                output_name=root / f"20230102_20230114.{kind}.tif",
+                nodata=nodata,
+                geotransform=(500000, 5, 0, 3500000, 0, -5),
+                projection=32611,
+            )
+
+    result = unwrap_cycles.diagnose(left, right, (0, 0), 25, 0.3)
+    assert result["pairs"] == 1
+    row = result["differences"][0]
+    assert row["valid"] == 4
+    assert row["cycles"] == 3
+    assert row["reference_cycles"] == 1
+    assert row["after_reference"] == 1
+    assert row["reproduced_with_phase"] == 2
+    assert row["reproduced_with_correlation"] == 1
+    with pytest.raises(ValueError, match="both"):
+        unwrap_cycles.diagnose(left, right, (0, 0), 25)

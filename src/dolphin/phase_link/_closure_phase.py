@@ -58,30 +58,20 @@ def closure_phase_coefficient(C: Array) -> Array:
     closure phase. Equals 1 for a rank-1 outer product :math:`T = vv^H` (exact
     linkage) and 0 when :math:`T = I_N` (no coherence).
 
-    The triplet sum is evaluated in closed form to avoid materializing the
-    :math:`O(n^3)` tensor of triplet products per pixel. Because both the numerator
-    integrand :math:`\mathrm{Re}(T_{ij} T_{jk} T_{ki})` and the denominator
-    integrand :math:`|T_{ij} T_{jk} T_{ki}|` are invariant under permutations of
-    :math:`(i,j,k)` (for Hermitian :math:`T` with real unit diagonal), summing
-    over ordered triplets equals :math:`1/6` of the sum over all index tuples,
-    and the degenerate (two or three equal indices) terms cancel cleanly:
-
-    .. math::
-
-        \sum_{i<j<k} \mathrm{Re}(T_{ij} T_{jk} T_{ki})
-          = [\mathrm{Re}(\mathrm{tr}(T^3)) - 3 \|T\|_F^2 + 2n] / 6
-
-        \sum_{i<j<k} |T_{ij} T_{jk} T_{ki}|
-          = [\mathrm{tr}(|T|^3) - 3 \|T\|_F^2 + 2n] / 6
-
-    The factor of :math:`1/6` cancels in the ratio, leaving two :math:`n \times n`
-    matrix multiplications per pixel.
+    Set the diagonal of :math:`T` to zero to form :math:`B`. Each term of
+    :math:`\mathrm{tr}(B^3)` then contains three distinct dates or vanishes.
+    Each unordered triplet appears six times, with opposite orientations
+    contributing complex conjugates. The numerator and denominator are
+    therefore :math:`\mathrm{Re}(\mathrm{tr}(B^3)) / 6` and
+    :math:`\mathrm{tr}(|B|^3) / 6`. This also holds for missing dates
+    represented by all-zero rows and columns. Return zero when no triangle
+    has positive weight.
 
     Parameters
     ----------
     C : Array
         Complex Hermitian sample coherence matrix, shape (..., n, n), with
-        unit-magnitude diagonal.
+        zero rows and columns for any missing dates.
 
     Returns
     -------
@@ -96,18 +86,11 @@ def closure_phase_coefficient(C: Array) -> Array:
        doi:10.1016/j.isprsjprs.2026.04.015
 
     """
-    A = jnp.abs(C)
-    n = C.shape[-1]
-    T2 = C @ C
-    A2 = A @ A
-    # ||T||_F^2 = sum |T_ij|^2
-    fro_sq = jnp.sum(A * A, axis=(-2, -1))
-    # tr(T^3) = <T^2, T>_F = sum T2_ij * conj(T_ij); real for Hermitian T.
-    tr_T3 = jnp.real(jnp.sum(T2 * jnp.conj(C), axis=(-2, -1)))
-    # tr(|T|^3) = <A^2, A>_F for real symmetric A = |T|.
-    tr_A3 = jnp.sum(A2 * A, axis=(-2, -1))
-    num = tr_T3 - 3.0 * fro_sq + 2.0 * n
-    den = tr_A3 - 3.0 * fro_sq + 2.0 * n
-    # For n < 3 (no triplets) or an all-zero window, den == 0; return 0.
+    # Remove repeated indices before multiplication. Subtracting their trace
+    # afterwards assumes a full unit diagonal and loses weak triplets to roundoff.
+    B = jnp.where(jnp.eye(C.shape[-1], dtype=bool), 0, C)
+    A = jnp.abs(B)
+    num = jnp.real(jnp.sum((B @ B) * jnp.conj(B), axis=(-2, -1)))
+    den = jnp.sum((A @ A) * A, axis=(-2, -1))
     safe_den = jnp.where(den > 0, den, 1.0)
-    return jnp.maximum(jnp.where(den > 0, num / safe_den, 0.0), 0.0)
+    return jnp.clip(jnp.where(den > 0, num / safe_den, 0.0), 0.0, 1.0)

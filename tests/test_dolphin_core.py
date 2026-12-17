@@ -206,6 +206,27 @@ def test_validation():
         run_phase_linking(slcs, HALF, STEP, backend="rust")
 
 
+def test_closure_with_missing_dates(backend):
+    # The left window has one 60 degree triangle. The right has no power.
+    c = np.full((3, 3), 0.2, dtype="c8")
+    np.fill_diagonal(c, 1)
+    c[2, 0] *= np.exp(1j * np.pi / 3)
+    c[0, 2] = c[2, 0].conjugate()
+    slcs = np.zeros((4, 3, 6), dtype="c8")
+    slcs[:3, 1, :3] = np.linalg.cholesky(c)
+    result = core.run_cpl(
+        slcs,
+        (1, 1),
+        (3, 3),
+        use_evd=True,
+        compute_crlb=False,
+        flatten=False,
+        backend=backend,
+    )
+    np.testing.assert_allclose(result.closure_phase_coh, [[0.5, 0]], atol=1e-6)
+    assert np.isnan(result.temp_coh).all()
+
+
 @pytest.mark.parametrize("reference", [0, -1, None])
 def test_compress_block(reference):
     from dolphin.phase_link import compress

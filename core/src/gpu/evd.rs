@@ -186,10 +186,6 @@ pub fn metrics(c: &Array<f32>, params: &Array<u32>, out: &mut Array<f32>) {
         let pair = base + 2 * (i * n + j);
         let a = c[pair];
         let b = c[pair + 1];
-        if i == j && a == 0.0 {
-            numerator += 1.0 / 3.0;
-            denominator += 1.0 / 3.0;
-        }
         if i < j {
             let lag = j - i;
             let mag = length(a, b);
@@ -263,7 +259,7 @@ pub fn metrics(c: &Array<f32>, params: &Array<u32>, out: &mut Array<f32>) {
         out[first + 3 * n] = length(real, imag) / ((n * (n - 1) / 2) as f32);
         let mut closure: f32 = 0.0f32;
         if den > 0.0 && params[9] >= 3u32 {
-            closure = f32::max(num / den, 0.0);
+            closure = f32::min(f32::max(num / den, 0.0), 1.0);
         }
         out[first + 3 * n + 3] = closure;
     }

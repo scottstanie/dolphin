@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import ExitStack
 from pathlib import Path
-from typing import Sequence
+from typing import NamedTuple, Sequence
 
 import numpy as np
 import rasterio as rio
@@ -114,6 +114,50 @@ def shared_noise(
     return np.exp(2j * np.pi * phase).astype(np.complex64)
 
 
+class InputCache(NamedTuple):
+    """Describe one workflow's read-only simulation input and grid."""
+
+    files: tuple[Path, ...]
+    subdataset: str | None
+    vrt: Path
+    samples: Path
+
+
+def cache_input_stack(
+    files: Sequence[Path],
+    directory: Path,
+    *,
+    subdataset: str | None = None,
+    file_date_fmt: str = "%Y%m%d",
+) -> InputCache:
+    """Decode observed SLCs once for simulation workers sharing a scratch directory.
+
+    Read each date in strips, using the same VRT mask and complex64 conversion as
+    `simulate_stacks`. This avoids repeatedly opening every input and decoding
+    overlapping tiles for every 64 by 64 simulation block. The caller owns the
+    private directory and must keep it until the last worker has finished.
+    """
+    reader = io.VRTStack(
+        files,
+        outfile=directory / "observed_stack.vrt",
+        sort_files=False,
+        subdataset=subdataset,
+        file_date_fmt=file_date_fmt,
+    )
+    path = directory / "observed.c8"
+    with rio.open(reader.outfile) as src, path.open("xb") as dst:
+        if not src.dtypes[0].startswith("complex"):
+            raise ValueError("Simulation requires complex SLCs")
+        # Bound the temporary array to roughly 32 MiB or a single wide row.
+        rows = max(1, (32 * 1024**2) // (8 * src.width))
+        for band in src.indexes:
+            for row in range(0, src.height, rows):
+                window = Window(0, row, src.width, min(rows, src.height - row))
+                data = src.read(band, window=window, masked=True, out_dtype="complex64")
+                data.filled(0).tofile(dst)
+    return InputCache(tuple(files), subdataset, reader.outfile, path)
+
+
 def simulate_stacks(
     files: Sequence[Path],
     output_dir: Path,
@@ -122,6 +166,7 @@ def simulate_stacks(
     subdataset: str | None = None,
     file_date_fmt: str = "%Y%m%d",
     member_indices: Sequence[int] | None = None,
+    input_cache: InputCache | None = None,
 ) -> list[list[Path]]:
     """Sample all members once, before slicing the stack into time segments.
 
@@ -130,6 +175,8 @@ def simulate_stacks(
     the input grid. Each member has its own deterministic random stream, so
     calls for disjoint `member_indices` can run at the same time and give
     the same stacks, to rounding, as one call for all of them.
+    Pass the same `input_cache` from `cache_input_stack` to each worker to
+    share decoded input. The draw order, padding and masks are unchanged.
     """
     if member_indices is None:
         member_indices = range(options.n_members)
@@ -137,22 +184,35 @@ def simulate_stacks(
     stacks = [output_dir / f"member_{i:03d}" / "stack.tif" for i in member_indices]
     for p in stacks:
         p.parent.mkdir(parents=True, exist_ok=True)
-    # Concurrent calls share `output_dir`, so keep the input VRT private.
-    reader = io.VRTStack(
-        files,
-        outfile=stacks[0].parent / "observed_stack.vrt",
-        sort_files=False,
-        subdataset=subdataset,
-        file_date_fmt=file_date_fmt,
-    )
+    if input_cache is None:
+        # Concurrent calls share `output_dir`, so keep the input VRT private.
+        source = io.VRTStack(
+            files,
+            outfile=stacks[0].parent / "observed_stack.vrt",
+            sort_files=False,
+            subdataset=subdataset,
+            file_date_fmt=file_date_fmt,
+        ).outfile
+    else:
+        if input_cache.files != tuple(files) or input_cache.subdataset != subdataset:
+            raise ValueError("Cached simulation inputs must match the ordered SLCs")
+        source = input_cache.vrt
     y, x = options.half_window.y, options.half_window.x
     noise: Sequence[np.random.Generator] | np.ndarray = generators
     if options.noise == "shared":
         noise = shared_noise(generators, (y, x))
     with ExitStack() as context:
-        src = context.enter_context(rio.open(reader.outfile))
+        src = context.enter_context(rio.open(source))
         if not src.dtypes[0].startswith("complex"):
             raise ValueError("Simulation requires complex SLCs")
+        cached = None
+        if input_cache is not None:
+            cached = np.memmap(
+                input_cache.samples,
+                mode="r",
+                dtype=np.complex64,
+                shape=(src.count, src.height, src.width),
+            )
         writers = []
         for p in stacks:
             writers.append(
@@ -185,7 +245,13 @@ def simulate_stacks(
                 block.height + 2 * y,
             )
             window = expanded.crop(src.height, src.width)
-            data = src.read(window=window, masked=True, out_dtype="complex64").filled(0)
+            if cached is None:
+                data = src.read(
+                    window=window, masked=True, out_dtype="complex64"
+                ).filled(0)
+            else:
+                row_slice, col_slice = window.toslices()
+                data = cached[:, row_slice, col_slice]
             padded = np.zeros(
                 (src.count, int(expanded.height), int(expanded.width)), np.complex64
             )

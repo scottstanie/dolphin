@@ -37,6 +37,11 @@ def main() -> None:
         "--method", choices=["L1", "L2"], help="Override the study's inversion method."
     )
     parser.add_argument("--members", type=int, default=0)
+    parser.add_argument(
+        "--cache-ensemble-input",
+        action="store_true",
+        help="Share one decoded observed stack across all simulation workers.",
+    )
     parser.add_argument("--groups", type=int, default=0)
     args = parser.parse_args()
     cfg = yaml.safe_load(args.config.read_text())
@@ -54,6 +59,10 @@ def main() -> None:
             parser.error(f"{field} must be zero or at least two")
         else:
             cfg[name] = {**(cfg.get(name) or {}), field: count}
+    if args.cache_ensemble_input:
+        if not args.members:
+            parser.error("--cache-ensemble-input requires --members")
+        cfg["ensemble_options"]["cache_input"] = True
     if cfg.get("segment_options") is None and not (args.members or args.groups):
         cfg.pop("n_workers", None)
     else:
@@ -115,6 +124,9 @@ def main() -> None:
         "timeseries_backend": timeseries.get("backend", "jax"),
         "method": timeseries.get("method", "L1"),
         "members": args.members,
+        "cache_ensemble_input": (
+            (cfg.get("ensemble_options") or {}).get("cache_input", False)
+        ),
         "groups": args.groups,
     }
     (out / "timing.json").write_text(json.dumps(summary) + "\n")

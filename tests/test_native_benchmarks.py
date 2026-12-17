@@ -86,6 +86,40 @@ def test_replay_method(tmp_path, monkeypatch, method):
     assert timing["timeseries_backend"] == "rust"
 
 
+def test_cache_ensemble_input(tmp_path, monkeypatch):
+    """Request shared simulation input only for runs with members."""
+    import json
+    import sys
+
+    import yaml
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import observed_workflow
+
+    cfg, dest = tmp_path / "study.yaml", tmp_path / "run"
+    cfg.write_text(
+        "cslc_file_list: slcs/*.tif\n"
+        "phase_linking: {}\n"
+        "worker_settings: {}\n"
+        "ensemble_options: {seed: 2638}\n"
+    )
+    args = ["run", str(cfg), str(dest), "rust", "--cache-ensemble-input"]
+    monkeypatch.setattr(observed_workflow.subprocess, "run", lambda *a, **kw: None)
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(SystemExit):
+        observed_workflow.main()
+    assert not dest.exists()
+    args.extend(["--members", "3"])
+    observed_workflow.main()
+    saved = yaml.safe_load((dest / "config.yaml").read_text())
+    assert saved["ensemble_options"] == {
+        "n_members": 3,
+        "cache_input": True,
+        "seed": 2638,
+    }
+    assert json.loads((dest / "timing.json").read_text())["cache_ensemble_input"]
+
+
 def test_select_common_dates(tmp_path, monkeypatch):
     """Use the acquisition date, ignore processing dates and reject duplicates."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))

@@ -388,6 +388,7 @@ def run(cfg: ParallelDisplacementWorkflow, debug: bool = False) -> ParallelOutpu
         ProcessPoolExecutor if cfg.n_workers > 1 else utils.DummyProcessPoolExecutor
     )
     with (
+        ExitStack() as shared_input,
         ExitStack() as scratch,
         executor(max_workers=cfg.n_workers, mp_context=mp.get_context("spawn")) as pool,
     ):
@@ -434,6 +435,7 @@ def run(cfg: ParallelDisplacementWorkflow, debug: bool = False) -> ParallelOutpu
         )
 
         opts = cfg.ensemble_options
+        input_cache = None
         size = (opts.batch_size or opts.n_members) if opts else 1
         for start in range(0, opts.n_members if opts else 0, size):
             assert opts is not None
@@ -446,6 +448,17 @@ def run(cfg: ParallelDisplacementWorkflow, debug: bool = False) -> ParallelOutpu
             }
             todo = [i for i in batch if i not in dropped and not _complete(expected[i])]
             if todo:
+                # Stage lazily so a completed run can resume without any
+                # scratch allocation. The shared input outlives all batches.
+                if opts.cache_input and input_cache is None:
+                    logger.info("Caching %d SLCs for ensemble simulation", len(files))
+                    temp = TemporaryDirectory(prefix="ensemble-input-", dir=root)
+                    input_cache = ensemble.cache_input_stack(
+                        files,
+                        Path(shared_input.enter_context(temp)),
+                        subdataset=cfg.input_options.subdataset,
+                        file_date_fmt=fmt,
+                    )
                 # Exit the pool before cleaning up on failure. Queued workers
                 # may still be reading VRTs from this batch.
                 work = root
@@ -463,6 +476,7 @@ def run(cfg: ParallelDisplacementWorkflow, debug: bool = False) -> ParallelOutpu
                         subdataset=cfg.input_options.subdataset,
                         file_date_fmt=fmt,
                         member_indices=[i],
+                        input_cache=input_cache,
                     )
                     for i in todo
                 ]
@@ -489,6 +503,7 @@ def run(cfg: ParallelDisplacementWorkflow, debug: bool = False) -> ParallelOutpu
             output.member_products.extend(
                 expected[i] for i in batch if i not in dropped
             )
+        shared_input.close()
         if opts and len(output.member_products) < 2:
             raise ValueError(
                 f"Members {output.failed_members} have no phase at reference "

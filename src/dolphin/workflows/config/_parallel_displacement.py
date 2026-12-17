@@ -59,6 +59,14 @@ class EnsembleOptions(BaseModel, extra="forbid", allow_inf_nan=False):
 
     n_members: int = Field(30, ge=2, description="Number of synthetic runs.")
     seed: int = Field(0, ge=0, description="Seed for independent member streams.")
+    cache_input: bool = Field(
+        False,
+        description=(
+            "Decode the observed SLCs once into a temporary, read-only stack "
+            "shared by all simulated members and batches. Requires eight bytes "
+            "per input pixel per date in the work directory."
+        ),
+    )
     batch_size: int | None = Field(
         None,
         ge=1,

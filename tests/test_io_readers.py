@@ -70,6 +70,19 @@ def binary_reader(slc_stack, binary_file_list):
     return f
 
 
+@pytest.fixture(scope="module")
+def binary_stack(slc_stack, binary_file_list):
+    """Share one stack across the binary reader slice tests."""
+    s = BinaryStackReader.from_file_list(
+        binary_file_list, shape_2d=slc_stack[0].shape, dtype=slc_stack.dtype
+    )
+    assert s.shape == slc_stack.shape
+    assert len(s) == len(slc_stack) == len(binary_file_list)
+    assert s.ndim == 3
+    assert s.dtype == slc_stack.dtype
+    return s
+
+
 class TestBinary:
     def test_binary_file_read(self, binary_reader, slc_stack):
         npt.assert_array_almost_equal(binary_reader[()], slc_stack[0])
@@ -77,17 +90,6 @@ class TestBinary:
         npt.assert_array_almost_equal(
             binary_reader[0:10, 0:10], slc_stack[0][0:10, 0:10]
         )
-
-    @pytest.fixture(scope="module")
-    def binary_stack(self, slc_stack, binary_file_list):
-        s = BinaryStackReader.from_file_list(
-            binary_file_list, shape_2d=slc_stack[0].shape, dtype=slc_stack.dtype
-        )
-        assert s.shape == slc_stack.shape
-        assert len(s) == len(slc_stack) == len(binary_file_list)
-        assert s.ndim == 3
-        assert s.dtype == slc_stack.dtype
-        return s
 
     @pytest.mark.parametrize("dslice", slices_to_test)
     @pytest.mark.parametrize("rslice", slices_to_test)

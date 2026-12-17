@@ -55,5 +55,6 @@ VECLIB_MAXIMUM_THREADS = "1"
 version = { cmd = "python -m setuptools_scm --force-write-version-files > /dev/null", cwd = "../.." }
 dolphin = { cmd = "python -m dolphin", depends-on = ["version"] }
 standalone = "python \"$PIXI_PROJECT_ROOT/../../core/examples/standalone.py\""
+example = { cmd = "python \"$PIXI_PROJECT_ROOT/../simulate_bursts.py\"", depends-on = ["version"] }
 bursts = { cmd = "python \"$PIXI_PROJECT_ROOT/../parallel_bursts.py\"", depends-on = ["version"] }
 block = { cmd = "python \"$PIXI_PROJECT_ROOT/../phase_link_core.py\"", depends-on = ["version"] }

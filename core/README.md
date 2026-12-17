@@ -106,7 +106,8 @@ np.testing.assert_allclose(np.angle(out.cpx_phase[:, 0, 0]), phase, atol=1e-5)
 
 Pass `backend="cubecl"` to run on a GPU. macOS uses the default Metal
 device. On Linux, set `CUDA_PATH` to the toolkit directory containing
-`include/cuda_runtime.h` and make a driver-compatible `libnvrtc` visible
+`include/cuda_runtime.h` and make a driver-compatible `libnvrtc` and the
+corresponding `libnvrtc-builtins.so` visible
 to the dynamic loader. `cubecl_device` indexes the GPUs visible to the
 process. `gpu_backend()` reports the compiled backend. Device initialization
 takes place on first use and failures raise an error. Use

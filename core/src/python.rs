@@ -101,6 +101,7 @@ fn _link<'py>(
 fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add_function(wrap_pyfunction!(_decode_h5_chunks, module)?)?;
+    module.add_function(wrap_pyfunction!(_amplitude_statistics, module)?)?;
     module.add_function(wrap_pyfunction!(_link, module)?)?;
     module.add_function(wrap_pyfunction!(_invert_l1, module)?)?;
     module.add_function(wrap_pyfunction!(_velocity, module)?)?;
@@ -116,6 +117,26 @@ fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(gpu_backend, module)?)?;
     module.add_function(wrap_pyfunction!(set_num_threads, module)?)?;
     Ok(())
+}
+
+#[pyfunction]
+fn _amplitude_statistics<'py>(
+    py: Python<'py>,
+    amplitudes: PyReadonlyArray3<'py, f32>,
+) -> PyResult<Pair<'py, f32, f32>> {
+    if !amplitudes.is_c_contiguous() {
+        return Err(PyValueError::new_err("expected contiguous amplitudes"));
+    }
+    let s = amplitudes.shape();
+    let shape = [s[0], s[1], s[2]];
+    let data = amplitudes.as_slice()?;
+    let (mean, dispersion) = py
+        .allow_threads(|| amplitude_statistics(data, shape))
+        .map_err(exception)?;
+    Ok((
+        PyArray1::from_vec(py, mean),
+        PyArray1::from_vec(py, dispersion),
+    ))
 }
 
 #[pyfunction]

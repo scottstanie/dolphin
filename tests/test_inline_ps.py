@@ -8,6 +8,8 @@ from dolphin.workflows import single
 from dolphin.workflows._inline_ps import InlinePS
 from dolphin.workflows.config import DisplacementWorkflow
 
+pytest.importorskip("dolphin_core")
+
 
 @pytest.mark.parametrize("block_shape", [(36, 36), (35, 37), (120, 144)])
 def test_inline_ps_matches_two_pass(tmp_path, block_shape):

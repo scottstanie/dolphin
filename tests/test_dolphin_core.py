@@ -5,7 +5,7 @@ import os
 import numpy as np
 import pytest
 
-from dolphin import HalfWindow, Strides, shp, similarity
+from dolphin import HalfWindow, Strides, ps, shp, similarity
 from dolphin.phase_link import run_phase_linking
 from dolphin.phase_link._core import PhaseLinkRuntimeError, run_cpl
 from dolphin.phase_link._ps_filling import get_max_idxs
@@ -13,6 +13,28 @@ from dolphin.phase_link._ps_filling import get_max_idxs
 core = pytest.importorskip("dolphin_core")
 HALF = HalfWindow(2, 3)
 STEP = Strides(3, 2)
+
+
+@pytest.mark.parametrize("dates", [2, 25, 45, 78])
+def test_amplitude_dispersion(dates):
+    """Round mean, dispersion and threshold decisions exactly as the PS pass."""
+    rng = np.random.default_rng(196)
+    data = rng.uniform(0.5, 1.5, (dates, 83, 119)).astype("f4")
+    data[:, :2] = 0
+    data[:, 2] = 1
+    data[:, 3] = np.nan
+    data[0, 4, :3] = [np.nan, np.inf, 0]
+    for block in (data, data[:, 1::2, 2::3], data[:, -1:, -1:], data[:, 3:4, :1]):
+        expected = ps.calc_ps_block(block, min_count=dates)
+        for ref, actual in zip(expected, core.calc_ps_block(block), strict=True):
+            np.testing.assert_array_equal(ref, actual)
+
+
+def test_amplitude_input():
+    """Reject complex SLCs, missing axes and empty amplitude stacks."""
+    for arr in (np.empty((2, 3, 3), "c8"), np.empty((3, 3)), np.empty((0, 2, 3))):
+        with pytest.raises(ValueError, match="amplitude"):
+            core.calc_ps_block(arr)
 
 
 @pytest.fixture(

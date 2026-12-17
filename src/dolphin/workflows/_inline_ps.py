@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from dolphin import io, ps
+from dolphin._native import dolphin_core
 from dolphin.ps._amp_dispersion import FILE_DTYPES, REPACK_OPTIONS
 
 if TYPE_CHECKING:
@@ -104,8 +105,8 @@ class InlinePS:
         writer: io.BackgroundBlockWriter,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Write non-overlapping PS tiles and return the haloed phase inputs."""
-        mean, dispersion, selected = ps.calc_ps_block(
-            np.abs(data), self.threshold, min_count=len(data)
+        mean, dispersion, selected = dolphin_core().calc_ps_block(
+            np.abs(data), self.threshold
         )
         y, x = rows.start, cols.start
         ny, nx = data.shape[1:]

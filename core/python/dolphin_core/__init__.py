@@ -10,6 +10,7 @@ from numpy.typing import ArrayLike
 
 from ._dolphin_core import (
     __version__,
+    _amplitude_statistics,
     _brightest,
     _compress,
     _correlation,
@@ -35,6 +36,7 @@ __all__ = [
     "LinkOutput",
     "__version__",
     "brightest",
+    "calc_ps_block",
     "compress_block",
     "decode_h5_chunks",
     "glrt_neighbors",
@@ -262,6 +264,38 @@ def ks_neighbors(
         2 * half_window[0] + 1,
         2 * half_window[1] + 1,
     )
+
+
+def calc_ps_block(
+    amplitudes: ArrayLike, amp_dispersion_threshold: float = 0.25
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Select persistent scatterers from a stack of real amplitudes.
+
+    Accept float32 (date, row, column) magnitudes. Return mean amplitude,
+    population standard deviation divided by the mean, and a boolean mask.
+    The mean ignores NaNs. Dispersion requires all dates. Zero dispersion
+    indicates missing data and never selects a scatterer.
+    """
+    values = np.asarray(amplitudes)
+    if values.ndim != 3 or np.iscomplexobj(values):
+        raise ValueError("Expected real amplitudes with shape (dates, rows, cols)")
+    values = np.ascontiguousarray(values, dtype=np.float32)
+    shape = values.shape[1:]
+    if shape == (1, 1) and len(values):
+        # NumPy uses a pairwise reduction when time is contiguous.
+        # Keep that ordering for the last pixel of a ragged tile.
+        count = np.count_nonzero(~np.isnan(values), axis=0)
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+            mean = np.nansum(values, axis=0)
+            np.divide(mean, count, out=mean)
+            dispersion = np.std(values, axis=0) / mean
+        mean[~np.isfinite(mean)] = 0
+        dispersion[~np.isfinite(dispersion)] = 0
+    else:
+        mean, dispersion = _amplitude_statistics(values)
+        dispersion = dispersion.reshape(shape)
+    selected = (dispersion != 0) & (dispersion < amp_dispersion_threshold)
+    return mean.reshape(shape), dispersion, selected
 
 
 def phase_correlation(

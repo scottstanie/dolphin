@@ -207,6 +207,7 @@ def run(
             scr_window_size=scr_opts.window_size,
             scr_model=scr_opts.model,
             scr_reference_idx=scr_opts.reference_idx,
+            use_native=cfg.phase_linking.backend != "jax",
             **kwargs,
         )
 

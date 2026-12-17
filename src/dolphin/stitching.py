@@ -46,6 +46,7 @@ def merge_by_date(
     num_workers: int = 1,
     overwrite: bool = False,
     interferogram_cache_mib: int = 0,
+    keep_pure_imaginary: bool = False,
 ) -> dict[tuple[datetime, ...], Path]:
     """Group images from the same datetime and merge into one image per datetime.
 
@@ -95,6 +96,9 @@ def merge_by_date(
     interferogram_cache_mib : int
         Share this many MiB of source phases across merge threads and
         evaluate supported `cmul` VRTs in Dolphin Core. Zero uses GDAL.
+    keep_pure_imaginary : bool
+        Include purely imaginary samples when resampling zero-masked
+        single-band complex GeoTIFF mosaics.
 
     Returns
     -------
@@ -149,6 +153,7 @@ def merge_by_date(
             resample_alg=resample_alg,
             options=options,
             phase_cache=cache,
+            keep_pure_imaginary=keep_pure_imaginary,
         )
 
     # loop over the merging in parallel
@@ -179,6 +184,7 @@ def merge_images(
     options: Optional[Sequence[str]] = io.DEFAULT_TIFF_OPTIONS,
     create_only: bool = False,
     phase_cache: PhaseTileCache | None = None,
+    keep_pure_imaginary: bool = False,
 ) -> None:
     """Combine multiple SLC images on the same date into one image.
 
@@ -229,6 +235,9 @@ def merge_images(
         If True, creates an empty output file, does not write data. Default is False.
     phase_cache : PhaseTileCache, optional
         Decoded phases shared by the interferogram pairs in `merge_by_date`.
+    keep_pure_imaginary : bool
+        Include purely imaginary samples when resampling zero-masked
+        single-band complex GeoTIFF mosaics.
 
     """
     if strides is None:
@@ -292,17 +301,18 @@ def merge_images(
     # Keep the intermediate mosaic in memory and retain the final GDAL
     # resampling step, including subpixel shifts from target-aligned bounds.
     mosaic = None
-    if (
+    zero_masked = (
         not create_only
         and driver == "GTiff"
         and out_dtype is None
         and out_nodata == 0
         and (in_nodata if in_nodata is not None else combined_nodata) == 0
-    ):
-        mosaic = _merge_complex_tiles(warped_file_list, phase_cache)
-    # For complex arrays the source mask controls interpolation. Only set
-    # the scalar nodata value on the destination, without writing a sidecar.
-    validity = {"maskBand": "none", "noData": 0} if mosaic is not None else {}
+    )
+    if zero_masked:
+        mosaic = _merge_complex_tiles(
+            warped_file_list, phase_cache, keep_pure_imaginary
+        )
+    explicit_mask = mosaic is not None and keep_pure_imaginary
     if mosaic is None:
         mosaic = _merge_files(
             warped_file_list,
@@ -316,7 +326,12 @@ def merge_images(
             create_only,
             options,
         )
+        if zero_masked and keep_pure_imaginary:
+            explicit_mask = _mask_complex_file(mosaic)
 
+    # The explicit source mask controls interpolation. Keep the destination
+    # compatible with other Dolphin products that use zero as nodata.
+    validity = {"maskBand": "none", "noData": 0} if explicit_mask else {}
     # Now clip to the provided bounding box
     gdal.Translate(
         destName=fspath(outfile),
@@ -334,8 +349,24 @@ def merge_images(
     temp_dir.cleanup()
 
 
+def _mask_complex_file(path: str) -> bool:
+    """Mask a temporary disk mosaic in blocks when the in-memory merge declined."""
+    import rasterio
+
+    with rasterio.open(path, "r+") as src:
+        if src.count != 1 or src.dtypes[0] not in ("complex64", "complex128"):
+            return False
+        # GDAL prioritizes scalar nodata over an explicit dataset mask.
+        src.nodata = None
+        for _, window in src.block_windows(1):
+            src.write_mask(src.read(1, window=window) != 0, window=window)
+    return True
+
+
 def _merge_complex_tiles(
-    filenames: Sequence[Filename], phase_cache: PhaseTileCache | None = None
+    filenames: Sequence[Filename],
+    phase_cache: PhaseTileCache | None = None,
+    keep_pure_imaginary: bool = False,
 ) -> gdal.Dataset | None:
     """Merge aligned single-band complex tiles, using the last nonzero sample.
 
@@ -382,11 +413,14 @@ def _merge_complex_tiles(
     result = gdal_array.OpenArray(data)
     result.SetGeoTransform((left, dx, 0, top, 0, dy))
     result.SetProjection(datasets[0].GetProjection())
-    # GDAL's scalar nodata mask checks only the real component. A phase
-    # of +/- pi/2 is valid and must contribute to the resampling kernel.
-    result.GetRasterBand(1).CreateMaskBand(gdal.GMF_PER_DATASET)
-    mask = result.GetRasterBand(1).GetMaskBand()
-    mask.WriteArray((data != 0).astype("uint8") * 255)
+    band = result.GetRasterBand(1)
+    if keep_pure_imaginary:
+        band.CreateMaskBand(gdal.GMF_PER_DATASET)
+        band.GetMaskBand().WriteArray((data != 0).astype("uint8") * 255)
+    else:
+        # Match the gdal_merge.py intermediate, including how GDAL
+        # treats zero real components during bilinear resampling.
+        band.SetNoDataValue(0)
     return result
 
 

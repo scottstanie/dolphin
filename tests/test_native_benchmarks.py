@@ -522,6 +522,7 @@ def test_burst_support_override(monkeypatch, tmp_path):
         ifg_cache_mib=None,
         shp_backend=None,
         through_velocity=None,
+        keep_pure_imaginary=False,
     )
     settings = config(args, ["slc.h5"], tmp_path, "jax")["phase_linking"]
     assert "backend" not in settings and "shp_backend" not in settings
@@ -552,6 +553,7 @@ def test_burst_velocity_config(tmp_path, monkeypatch, backend):
     monkeypatch.setattr(sys, "argv", command)
     parallel_bursts.main()
     assert not settings["unwrap_options"]["run_unwrap"]
+    assert "keep_pure_imaginary" not in settings["unwrap_options"]
     assert "timeseries_options" not in settings
     command += ["--through-velocity", "16", "32"]
     parallel_bursts.main()
@@ -566,10 +568,17 @@ def test_burst_velocity_config(tmp_path, monkeypatch, backend):
         assert "backend" not in ts
     else:
         assert ts["backend"] == "rust"
-    command += ["--unwrap-workers", "4", "--whirlwind-threads", "8"]
+    command += [
+        "--unwrap-workers",
+        "4",
+        "--whirlwind-threads",
+        "8",
+        "--keep-pure-imaginary",
+    ]
     parallel_bursts.main()
     unwrap = settings["unwrap_options"]
     assert unwrap["n_parallel_jobs"] == 4
+    assert unwrap["keep_pure_imaginary"]
     assert unwrap["whirlwind_options"]["num_threads"] == 8
     assert settings["worker_settings"]["threads_per_worker"] == 2
 

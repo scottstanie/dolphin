@@ -387,6 +387,46 @@ class TestSpurt:
 
 @pytest.mark.skipif(not WHIRLWIND_INSTALLED, reason="whirlwind package not installed")
 class TestWhirlwind:
+    @pytest.mark.parametrize("keep", [False, True])
+    def test_quadrature_mask(self, tmp_path, corr_raster, monkeypatch, keep):
+        """Use the same mask for Whirlwind, phase and component labels."""
+        import rasterio
+        import whirlwind
+
+        inputs = np.full((100, 200), 1 + 1j, dtype=np.complex64)
+        inputs[4, :4] = [0, 1j, -1j, 1]
+        image, mask = tmp_path / "input.int.tif", tmp_path / "mask.tif"
+        io.write_arr(arr=inputs, output_name=image, like_filename=corr_raster, nodata=0)
+        io.write_arr(
+            arr=np.ones(inputs.shape, dtype="uint8"),
+            output_name=mask,
+            like_filename=corr_raster,
+            nodata=0,
+        )
+        options = UnwrapOptions(unwrap_method="whirlwind")
+        assert not options.keep_pure_imaginary
+        options.keep_pure_imaginary = keep
+        with rasterio.open(image) as src:
+            good = inputs != 0 if keep else src.read_masks(1).astype(bool)
+
+        def capture(*args, mask, **kwargs):
+            np.testing.assert_array_equal(mask, good)
+            # Supply valid values everywhere to test both output masks.
+            return np.ones(mask.shape, "f4"), np.ones(mask.shape, "u2")
+
+        monkeypatch.setattr(whirlwind, "unwrap", capture)
+        outputs = dolphin.unwrap.unwrap(
+            ifg_filename=image,
+            corr_filename=corr_raster,
+            mask_filename=mask,
+            unw_filename=tmp_path / "result.unw.tif",
+            unwrap_options=options,
+            nlooks=1,
+        )
+        for filename in outputs:
+            with rasterio.open(filename) as src:
+                np.testing.assert_array_equal(src.read_masks(1).astype(bool), good)
+
     def test_unwrap_whirlwind(
         self, tmp_path, raster_100_by_200, corr_raster, monkeypatch
     ):

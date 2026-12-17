@@ -93,6 +93,8 @@ def config(
     """Apply a common EVD configuration, with the appropriate raster dataset."""
     through = args.through_velocity is not None
     unwrap: dict[str, object] = {"run_unwrap": through}
+    if args.keep_pure_imaginary:
+        unwrap["keep_pure_imaginary"] = True
     extra = {}
     if through:
         unwrap.update(
@@ -317,6 +319,7 @@ def benchmark(args: argparse.Namespace) -> None:
         "backend": args.backend,
         "stitch": args.stitch,
         "through_velocity": args.through_velocity,
+        "keep_pure_imaginary": args.keep_pure_imaginary,
         "whirlwind_threads": args.whirlwind_threads if args.through_velocity else None,
         "unwrap_workers": args.unwrap_workers if args.through_velocity else None,
         "opera_archive": args.archive is not None,
@@ -398,6 +401,7 @@ def main() -> None:
         type=int,
         help="Maximum concurrent pairs during unwrapping (default 1).",
     )
+    parser.add_argument("--keep-pure-imaginary", action="store_true")
     parser.add_argument(
         "--whirlwind-threads",
         type=int,

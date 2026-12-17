@@ -31,6 +31,7 @@ def main() -> None:
     parser.add_argument("--crlb", action="store_true", help="Also write Fisher bounds.")
     parser.add_argument("--emi", action="store_true", help="Request EMI.")
     parser.add_argument("--shp-backend", choices=["jax", "rust"])
+    parser.add_argument("--keep-pure-imaginary", action="store_true")
     parser.add_argument("--timeseries-backend", choices=["jax", "rust"])
     parser.add_argument(
         "--method", choices=["L1", "L2"], help="Override the study's inversion method."
@@ -64,6 +65,11 @@ def main() -> None:
         cfg["phase_linking"]["backend"] = args.backend
     if args.shp_backend:
         cfg["phase_linking"]["shp_backend"] = args.shp_backend
+    if args.keep_pure_imaginary:
+        cfg["unwrap_options"] = {
+            **(cfg.get("unwrap_options") or {}),
+            "keep_pure_imaginary": True,
+        }
     timeseries = cfg.get("timeseries_options") or {}
     if args.timeseries_backend:
         timeseries["backend"] = args.timeseries_backend
@@ -103,6 +109,9 @@ def main() -> None:
         "backend": args.backend,
         "elapsed_s": seconds,
         "phase_linking": cfg["phase_linking"],
+        "keep_pure_imaginary": (
+            (cfg.get("unwrap_options") or {}).get("keep_pure_imaginary", False)
+        ),
         "timeseries_backend": timeseries.get("backend", "jax"),
         "method": timeseries.get("method", "L1"),
         "members": args.members,

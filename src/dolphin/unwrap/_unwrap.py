@@ -357,6 +357,7 @@ def unwrap(
             mask_filename=mask_filename,
             image_filename=ifg_filename,
             output_filename=combined_mask_file,
+            keep_pure_imaginary=unwrap_options.keep_pure_imaginary,
         )
 
     unwrapper_ifg_filename = Path(ifg_filename)
@@ -584,11 +585,17 @@ def unwrap(
     # Reset the input nodata values to be nodata in the unwrapped and CCL
     logger.info(f"Setting nodata values of {unw_path} file")
     set_nodata_values(
-        filename=unw_filename, output_nodata=unw_nodata, like_filename=ifg_filename
+        filename=unw_filename,
+        output_nodata=unw_nodata,
+        like_filename=ifg_filename,
+        keep_pure_imaginary=unwrap_options.keep_pure_imaginary,
     )
     logger.info(f"Setting nodata values of {conncomp_path} file")
     set_nodata_values(
-        filename=conncomp_path, output_nodata=ccl_nodata, like_filename=ifg_filename
+        filename=conncomp_path,
+        output_nodata=ccl_nodata,
+        like_filename=ifg_filename,
+        keep_pure_imaginary=unwrap_options.keep_pure_imaginary,
     )
 
     if delete_scratch:

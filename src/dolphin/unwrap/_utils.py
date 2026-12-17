@@ -13,10 +13,13 @@ from dolphin._types import Filename
 logger = logging.getLogger("dolphin")
 
 
-def _valid_pixels(src: rio.DatasetReader, band: int) -> np.ndarray:
-    """Respect explicit masks and check both components of zero-masked phasors."""
+def _valid_pixels(
+    src: rio.DatasetReader, band: int, keep_pure_imaginary: bool
+) -> np.ndarray:
+    """Respect explicit masks and optionally check both phasor components."""
     if (
-        src.nodatavals[band - 1] == 0
+        keep_pure_imaginary
+        and src.nodatavals[band - 1] == 0
         and src.dtypes[band - 1] in ("complex64", "complex128")
         and src.mask_flag_enums[band - 1] == [MaskFlags.nodata]
     ):
@@ -31,8 +34,10 @@ def create_combined_mask(
     image_filename: Filename,
     output_filename: Filename | None = None,
     band: int = 1,
+    *,
+    keep_pure_imaginary: bool = False,
 ) -> Path:
-    """Create a combined a nodata mask from `image_filename` with `mask_filename`.
+    """Combine the nodata mask from `image_filename` with `mask_filename`.
 
     This function reads the nodata values from `image_filename` and the existing
     mask from `mask_filename`. It combines these two masks such that a pixel is
@@ -51,6 +56,8 @@ def create_combined_mask(
         If None, creates "combined_mask.tif" in the same directory as `mask_filename`
     band : int, default=1
         The band of the image from which to read the nodata values.
+    keep_pure_imaginary : bool
+        Treat a complex sample as zero only if both components are zero.
 
     Returns
     -------
@@ -67,7 +74,7 @@ def create_combined_mask(
         if not src.nodatavals:
             msg = f"{image_filename} does not have any `nodata` values."
             raise ValueError(msg)
-        nd_mask = _valid_pixels(src, band)
+        nd_mask = _valid_pixels(src, band, keep_pure_imaginary)
 
     # In the existing mask, 1 should be valid, 0 invalid
     mask = io.load_gdal(mask_filename).astype(bool)
@@ -85,7 +92,8 @@ def set_nodata_values(
     filename: Filename,
     output_nodata: float | None = None,
     like_filename: Filename,
-):
+    keep_pure_imaginary: bool = False,
+) -> None:
     """Set pixels values for `filename` to be nodata where `like_filename` is nodata.
 
     Updates pixels where `like_filename` is nodata, but keeps the nodata pixels
@@ -94,13 +102,15 @@ def set_nodata_values(
     Parameters
     ----------
     filename : Filename
-        _description_
+        Raster to update in place.
     output_nodata : float, optional
         Value to use as nodata in the newly saved `filename`.
         If none, will keep the same nodata value currently in `filename`.
     like_filename : Filename
         Raster whose nodata values will be used to mask out `filename.`
         Must have a `nodata` value set.
+    keep_pure_imaginary : bool
+        Treat a complex sample as zero only if both components are zero.
 
     Raises
     ------
@@ -112,7 +122,7 @@ def set_nodata_values(
         if not src.nodatavals:
             msg = f"{like_filename} does not have any `nodata` values."
             raise ValueError(msg)
-        bad_like = ~_valid_pixels(src, 1)
+        bad_like = ~_valid_pixels(src, 1, keep_pure_imaginary)
 
     with rio.open(filename, "r+") as dst:
         # We also want to keep the currently-nodata-pixels as nodata,

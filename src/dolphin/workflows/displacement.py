@@ -421,6 +421,7 @@ def run(
         use_native=cfg.phase_linking.backend != "jax",
         interferogram_cache_mib=cfg.worker_settings.interferogram_cache_mib,
         run_burst_align=cfg.unwrap_options.run_burst_align,
+        keep_pure_imaginary=cfg.unwrap_options.keep_pure_imaginary,
         burst_align_planar_ramp=cfg.unwrap_options.burst_align_planar_ramp,
         burst_align_max_fringes=cfg.unwrap_options.burst_align_max_fringes,
     )

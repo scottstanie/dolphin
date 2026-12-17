@@ -288,8 +288,9 @@ def test_complex_mosaic_rejects_fractional_offsets(tmp_path):
     assert stitching._merge_complex_tiles(files) is None
 
 
-def test_complex_resample_preserves_imaginary_sample(tmp_path):
-    """Do not drop a valid quadrature sample with exactly zero real part."""
+@pytest.mark.parametrize("disk", [False, True])
+def test_complex_resample_preserves_imaginary_sample(tmp_path, monkeypatch, disk):
+    """Keep quadrature on request and otherwise reproduce the original GDAL path."""
     import numpy as np
     from osgeo import gdal
 
@@ -308,8 +309,10 @@ def test_complex_resample_preserves_imaginary_sample(tmp_path):
         )
         paths.append(path)
 
+    if disk:
+        monkeypatch.setattr(stitching, "_merge_complex_tiles", lambda *_: None)
     out = tmp_path / "aligned.tif"
-    stitching.merge_images(paths, out, target_aligned_pixels=True)
+    stitching.merge_images(paths, out, keep_pure_imaginary=True)
     ds = gdal.Open(str(out))
     assert ds.GetRasterBand(1).GetNoDataValue() == 0
     assert ds.GetRasterBand(1).GetMaskFlags() == gdal.GMF_NODATA
@@ -320,6 +323,13 @@ def test_complex_resample_preserves_imaginary_sample(tmp_path):
     np.testing.assert_allclose(values[4, 4], expected, atol=1e-6)
     np.testing.assert_equal(values[1, 4], 0)
     np.testing.assert_allclose(values[2, 4], -0.6 + 0.8j, atol=1e-6)
+
+    default = tmp_path / "default.tif"
+    stitching.merge_images(paths, default)
+    monkeypatch.setattr(stitching, "_merge_complex_tiles", lambda *_: None)
+    reference = tmp_path / "reference.tif"
+    stitching.merge_images(paths, reference)
+    np.testing.assert_array_equal(io.load_gdal(default), io.load_gdal(reference))
 
 
 def test_copy_float16_does_not_request_nbits(tmp_path):

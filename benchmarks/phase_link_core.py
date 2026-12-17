@@ -20,6 +20,7 @@ from typing import Any
 
 import numpy as np
 
+import dolphin
 from dolphin import HalfWindow, Strides
 from dolphin.phase_link import run_phase_linking
 
@@ -360,6 +361,11 @@ def main() -> None:
     """Benchmark a single backend on a fixed set of inputs."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("backend", choices=["jax", "rust", "cubecl"])
+    p.add_argument(
+        "--expect-source",
+        type=Path,
+        help="Require imports from this Dolphin src directory.",
+    )
     p.add_argument("--slcs", type=Path)
     p.add_argument("--start", type=int, default=0)
     p.add_argument("--dates", type=int)
@@ -397,6 +403,10 @@ def main() -> None:
         help="Replay differences above 1 mrad against a direct eigendecomposition.",
     )
     args = p.parse_args()
+    if args.expect_source and (
+        Path(dolphin.__file__).resolve().parents[1] != args.expect_source.resolve()
+    ):
+        p.error(f"Expected Dolphin from {args.expect_source}, got {dolphin.__file__}")
     if args.diagnose and (args.flatten or not args.compare):
         p.error("--diagnose requires --compare and an unflattened block")
     if args.repeats < 1:
@@ -444,6 +454,7 @@ def main() -> None:
         times.append(time.perf_counter() - start)
         cpu_times.append(time.process_time() - cpu_start)
     report = {
+        "dolphin_version": dolphin.__version__,
         "backend": args.backend,
         "device": device,
         "version": version,
@@ -458,7 +469,16 @@ def main() -> None:
         "settings": {
             k: v
             for k, v in vars(args).items()
-            if k not in {"save", "compare", "slcs", "shape", "backend", "diagnose"}
+            if k
+            not in {
+                "save",
+                "compare",
+                "slcs",
+                "shape",
+                "backend",
+                "diagnose",
+                "expect_source",
+            }
         },
         "sha256": digest.hexdigest(),
         "first_s": times[0],

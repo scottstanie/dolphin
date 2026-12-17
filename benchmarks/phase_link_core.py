@@ -249,8 +249,11 @@ def check_evd(
     """Compare unflattened weighted EVD to a direct complex128 Hermitian solve.
 
     Exclude PS substitutions, unsupported dates and nonunique leading vectors.
-    Exclude the phase reference from error statistics. No part of this
-    diagnostic runs inside the phase-linking timer.
+    Exclude the phase reference from error statistics. Locate the worst phase
+    by zero-based output row, column and input date index. Report the ratio
+    of the two largest eigenvalues and both relevant component magnitudes of
+    the unit-norm direct eigenvector there. No part of this diagnostic runs
+    inside the phase-linking timer.
     """
     if not options["use_evd"] or options["flatten"]:
         raise ValueError("The direct check requires unflattened EVD")
@@ -272,6 +275,17 @@ def check_evd(
     skipped = int((~keep).sum())
     unsupported = ambiguous = invalid = 0
     errors = []
+    worst: dict[str, int | float | None] = dict.fromkeys(
+        (
+            "worst_row",
+            "worst_col",
+            "worst_date",
+            "worst_eigenvalue_ratio",
+            "worst_amplitude",
+            "worst_reference_amplitude",
+        )
+    )
+    max_error = -1.0
     windows = np.lib.stride_tricks.sliding_window_view(stack, (h, w), axis=(1, 2))
     holes = np.lib.stride_tricks.sliding_window_view(missing, (h, w))
     ys, xs = np.nonzero(keep)
@@ -305,7 +319,24 @@ def check_evd(
         invalid += int((unique & ~valid).sum())
         target = v * v[:, [ref]].conj()
         delta = np.angle(observed * target.conj())
-        errors.append(np.abs(delta[unique & valid][:, dates]))
+        accepted = unique & valid
+        if not accepted.any():
+            continue
+        err = np.abs(delta[accepted][:, dates])
+        errors.append(err)
+        if err.max() > max_error:
+            i, j = np.unravel_index(err.argmax(), err.shape)
+            max_error = float(err[i, j])
+            k = np.flatnonzero(accepted)[i]
+            date = np.flatnonzero(dates)[j]
+            worst.update(
+                worst_row=int(y[good][k]),
+                worst_col=int(x[good][k]),
+                worst_date=int(date),
+                worst_eigenvalue_ratio=float(values[k, -2] / values[k, -1]),
+                worst_amplitude=float(abs(v[k, date])),
+                worst_reference_amplitude=float(abs(v[k, ref])),
+            )
     err = np.concatenate(errors) if errors else np.empty((0, n - 1))
     return {
         "windows": ny * nx,
@@ -321,6 +352,7 @@ def check_evd(
         "median_rad": float(np.median(err)) if err.size else None,
         "p99_rad": float(np.quantile(err, 0.99)) if err.size else None,
         "max_rad": float(err.max()) if err.size else None,
+        **worst,
     }
 
 

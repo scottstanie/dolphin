@@ -76,9 +76,25 @@ def test_direct_evd_checks_all_non_ps_windows(monkeypatch):
     assert result["compared"] == 12 and result["phases"] == 24
     assert result["above_1mrad"] == result["pixels_above_100mrad"] == 1
     assert result["max_rad"] == pytest.approx(0.5)
+    assert (result["worst_row"], result["worst_col"], result["worst_date"]) == (2, 4, 1)
+    assert result["worst_eigenvalue_ratio"] == pytest.approx(0)
+    assert result["worst_amplitude"] == pytest.approx(1 / np.sqrt(3))
+    assert result["worst_reference_amplitude"] == pytest.approx(1 / np.sqrt(3))
     assert result["median_rad"] < 1e-12
     weights.fill(0)
-    assert check_evd(stack, options, phase)["max_rad"] is None
+    empty = check_evd(stack, options, phase)
+    assert empty["max_rad"] is None
+    assert empty["worst_row"] is empty["worst_date"] is None
+    # With the reference in the middle, the last date shifts in the error array.
+    weights.fill(1)
+    phase = np.broadcast_to(
+        (phases * phases[1].conj())[:, None, None], (3, 3, 5)
+    ).copy()
+    phase[2, 0, 4] *= np.exp(0.75j)
+    middle = check_evd(stack, dict(options, reference_idx=1), phase)
+    assert middle["worst_date"] == 2
+    assert middle["worst_row"] == 0 and middle["worst_col"] == 4
+    assert middle["max_rad"] == pytest.approx(0.75)
     with pytest.raises(ValueError, match="unflattened"):
         check_evd(stack, dict(options, flatten=True), phase)
 

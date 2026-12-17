@@ -216,6 +216,68 @@ def test_compare_complex_pixels(tmp_path, monkeypatch):
     np.testing.assert_allclose(result["median_p99_max"], [0, 0, np.pi / 2])
 
 
+def test_verify_products_reports_unreadable_tile(tmp_path, monkeypatch, capsys):
+    """Read past a damaged tile in band two and report the exact block."""
+    import json
+    import sys
+
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.verify_products import main, verify_products
+
+    with pytest.raises(ValueError, match="No TIFF products"):
+        verify_products(tmp_path)
+
+    product = tmp_path / "linked_phase" / "compressed.tif"
+    product.parent.mkdir()
+    data = np.arange(2 * 16 * 47, dtype="int32").reshape(2, 16, 47)
+    with rasterio.open(
+        product,
+        "w",
+        driver="GTiff",
+        width=47,
+        height=16,
+        count=2,
+        dtype="int32",
+        transform=from_origin(0, 42, 1, 1),
+        interleave="band",
+        tiled=True,
+        blockxsize=16,
+        blockysize=16,
+        nodata=0,
+        compress="deflate",
+    ) as dst:
+        dst.write(data)
+    assert verify_products(tmp_path) == {
+        "files": 1,
+        "bands": 2,
+        "blocks": 6,
+        "samples": data.size,
+        "failures": [],
+    }
+    with rasterio.open(product) as src:
+        offset = int(src.get_tag_item("BLOCK_OFFSET_1_0", "TIFF", bidx=2))
+    with product.open("r+b") as stream:
+        stream.seek(offset)
+        stream.write(bytes(32))
+    (tmp_path / "truncated.tif").write_bytes(b"")
+    monkeypatch.setattr(sys, "argv", ["verify", str(tmp_path)])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["files"] == 2
+    assert result["blocks"] == 5
+    assert result["samples"] == data.size - 16**2
+    tile, unopened = result["failures"]
+    assert tile["path"] == "linked_phase/compressed.tif"
+    assert (tile["band"], tile["block_row"], tile["block_col"]) == (2, 0, 1)
+    assert unopened["path"] == "truncated.tif"
+
+
 def test_lossless_includes_second_band_and_invalid_samples(tmp_path, monkeypatch):
     """Catch a sign-bit change outside the phase-only comparison."""
     import numpy as np

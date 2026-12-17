@@ -116,10 +116,12 @@ def compare(actual: dict, expected: dict) -> dict:
         else:
             err = np.abs(a.astype(float) - b.astype(float))
         report[name] = {
-            "bitwise_equal": x.dtype == y.dtype
-            and np.array_equal(
-                np.ascontiguousarray(x).view(np.uint8),
-                np.ascontiguousarray(y).view(np.uint8),
+            "bitwise_equal": (
+                x.dtype == y.dtype
+                and np.array_equal(
+                    np.ascontiguousarray(x).view(np.uint8),
+                    np.ascontiguousarray(y).view(np.uint8),
+                )
             ),
             "valid": int(good.sum()),
             "mask_changes": int(np.sum(np.isfinite(x) != np.isfinite(y))),

@@ -9,6 +9,8 @@ single-tile runs with Whirlwind interpolation and otherwise default options.
 A mismatch with either original solve aborts the replay.
 With --spatial --audit-masks, count valid observations restored at purely
 imaginary phasors and locate downstream changes at the same pixels.
+For --trace-pixel pass two individual unwrapped TIFFs from one pair. This
+mode is for small changes to an unmasked, single-tile Whirlwind input.
 """
 
 from __future__ import annotations
@@ -280,6 +282,89 @@ def spatial_summary(
     return summary
 
 
+def trace_pixel(
+    left: Path,
+    right: Path,
+    reference: tuple[int, int],
+    pixel: tuple[int, int],
+    looks: float,
+    cutoff: float,
+    max_swaps: int = 32,
+) -> dict[str, Any]:
+    """Swap each changed phasor separately with either correlation raster.
+
+    Require the reference and query phasors to agree between runs. An
+    integer change at the query then measures nonlocal unwrapping effects.
+    Each swap costs four complete unwraps.
+    """
+    if left.name != right.name or not left.name.endswith(".unw.tif"):
+        raise ValueError("Expected matching unwrapped pair filenames")
+    with rasterio.open(left) as a, rasterio.open(right) as b:
+        if (a.shape, a.transform, a.crs) != (b.shape, b.transform, b.crs):
+            raise ValueError("Unwrapped grids must agree")
+        for i, j in (reference, pixel):
+            if not (0 <= i < a.height and 0 <= j < a.width):
+                raise ValueError("Point outside the pair grid")
+    first, second = _read(left), _read(right)
+    (x, cx), (y, cy) = _inputs(left), _inputs(right)
+    if any(arr.shape != first.shape for arr in (x, y, cx, cy)):
+        raise ValueError("Input dimensions do not match the unwrapped pair")
+    for point in (reference, pixel):
+        if (
+            not np.isfinite([first[point], second[point], x[point]]).all()
+            or x[point] == 0
+            or x[point] != y[point]
+        ):
+            raise ValueError("Expected unchanged valid phasors at both points")
+    changed = (x != y) & ~(np.isnan(x) & np.isnan(y))
+    if changed.sum() > max_swaps:
+        raise ValueError(f"More than {max_swaps} changes. Increase --max-swaps.")
+    if (
+        not (np.isfinite(x[changed]) & np.isfinite(y[changed])).all()
+        or ((x[changed] == 0) | (y[changed] == 0)).any()
+    ):
+        raise ValueError("Expected the same valid interferogram footprint")
+    for image, corr, truth in ((x, cx, first), (y, cy, second)):
+        replay = _unwrap(image, corr, looks, cutoff)
+        valid = np.isfinite(truth)
+        np.testing.assert_allclose(replay[valid], truth[valid], atol=1e-5, rtol=0)
+    phase = float(first[pixel] - first[reference])
+
+    def cycles(image: np.ndarray, corr: np.ndarray) -> int:
+        result = _unwrap(image, corr, looks, cutoff)
+        delta = result[pixel] - result[reference] - phase
+        return int(np.rint(delta / (2 * np.pi)))
+
+    swaps = []
+    for row, col in np.argwhere(changed).tolist():
+        p = row, col
+        forward, reverse = x.copy(), y.copy()
+        forward[p], reverse[p] = y[p], x[p]
+        swaps.append(
+            {
+                "row": row,
+                "col": col,
+                "phase_delta_rad": float(np.angle(np.complex128(y[p]) * x[p].conj())),
+                "add_with_left_corr": cycles(forward, cx),
+                "add_with_right_corr": cycles(forward, cy),
+                "remove_with_left_corr": cycles(reverse, cx),
+                "remove_with_right_corr": cycles(reverse, cy),
+            }
+        )
+    return {
+        "pair": left.name,
+        "pixel": pixel,
+        "reference": reference,
+        "changed_correlations": int(
+            ((cx != cy) & ~(np.isnan(cx) & np.isnan(cy))).sum()
+        ),
+        "cycles": cycles(y, cy),
+        "phase_only": cycles(y, cx),
+        "correlation_only": cycles(x, cy),
+        "swaps": swaps,
+    }
+
+
 def main() -> None:
     """Report differing pairs and optional cross checks as JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -288,6 +373,14 @@ def main() -> None:
     parser.add_argument("--reference-pixel", type=int, required=True, nargs=2)
     parser.add_argument("--looks", type=float)
     parser.add_argument("--interp-cutoff", type=float)
+    parser.add_argument(
+        "--trace-pixel",
+        type=int,
+        nargs=2,
+        metavar=("ROW", "COL"),
+        help="Swap phasors for two matching .unw.tif files and measure cycles here.",
+    )
+    parser.add_argument("--max-swaps", type=int, default=32)
     parser.add_argument(
         "--spatial",
         action="store_true",
@@ -299,6 +392,27 @@ def main() -> None:
         help="Trace unwrapped mask changes to the input interferograms.",
     )
     args = parser.parse_args()
+    if args.trace_pixel:
+        if (
+            args.looks is None
+            or args.interp_cutoff is None
+            or args.spatial
+            or args.audit_masks
+        ):
+            parser.error(
+                "--trace-pixel needs both replay parameters and no spatial options"
+            )
+        result = trace_pixel(
+            args.left,
+            args.right,
+            tuple(args.reference_pixel),
+            tuple(args.trace_pixel),
+            args.looks,
+            args.interp_cutoff,
+            args.max_swaps,
+        )
+        print(json.dumps(result, allow_nan=False))
+        return
     if args.audit_masks and not args.spatial:
         parser.error("--audit-masks requires --spatial")
     output = diagnose(

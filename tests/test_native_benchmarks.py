@@ -253,6 +253,33 @@ def test_cross_check_unwrap_cycles(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="both"):
         unwrap_cycles.diagnose(left, right, (0, 0), 25)
 
+    def nonlocal_unwrap(phase, correlation, looks, cutoff):
+        output = unwrap(phase, correlation, looks, cutoff)
+        output[1, 1] += 2 * np.pi * (phase[0, 1].imag > 0)
+        return output
+
+    monkeypatch.setattr(unwrap_cycles, "_unwrap", nonlocal_unwrap)
+    pair = "unwrapped/20230102_20230114.unw.tif"
+    files = left / pair, right / pair
+    with pytest.raises(ValueError, match="unchanged valid phasors"):
+        unwrap_cycles.trace_pixel(*files, (0, 0), (1, 1), 25, 0.3)
+    with pytest.raises(ValueError, match="max-swaps"):
+        unwrap_cycles.trace_pixel(*files, (1, 0), (1, 1), 25, 0.3, max_swaps=1)
+    # A replay needs to reproduce the saved unwrapped inputs first.
+    with pytest.raises(AssertionError):
+        unwrap_cycles.trace_pixel(*files, (1, 0), (1, 1), 25, 0.3)
+    io.write_block(nonlocal_unwrap(phase, corr, 25, 0.3), right / pair, 0, 0)
+    traced = unwrap_cycles.trace_pixel(*files, (1, 0), (1, 1), 25, 0.3)
+    assert traced["cycles"] == 0
+    assert traced["phase_only"] == 1
+    assert traced["correlation_only"] == -1
+    assert traced["changed_correlations"] == 1
+    other, cause = traced["swaps"]
+    assert other["add_with_left_corr"] == 0
+    assert cause["add_with_left_corr"] == 1
+    assert cause["remove_with_right_corr"] == -1
+    assert cause["remove_with_left_corr"] == 0
+
 
 def test_replay_glrt(tmp_path, monkeypatch):
     """Verify the score, offsets and saved counts at a known support change."""

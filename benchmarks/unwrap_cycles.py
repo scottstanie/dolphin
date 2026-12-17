@@ -1,7 +1,8 @@
 """Trace changes of a whole cycle in a pair of Whirlwind workflows.
 
 Use the same reference pixel for both runs. Input directories are the products
-folders from observed_workflow.py. The default comparison only reads results.
+folders from observed_workflow.py or a stitched parallel_bursts.py run.
+The default comparison only reads results.
 Supplying --looks and --interp-cutoff additionally replays the affected pairs
 with the phase and correlation interchanged. Only use this for the unmasked
 single-tile runs with Whirlwind interpolation and otherwise default options.
@@ -17,6 +18,7 @@ from typing import Any
 
 import numpy as np
 import rasterio
+import yaml
 
 
 def _read(path: Path) -> np.ndarray:
@@ -135,18 +137,26 @@ def diagnose(
 def spatial_summary(left: Path, right: Path, result: dict[str, Any]) -> dict[str, Any]:
     """Locate displacement and velocity outliers relative to local cycle changes.
 
-    Compare a pair of segmented workflows on a shared grid in meters.
+    Compare a pair of workflows on a shared grid in meters.
     Count distinct pixels separately from pixel-date observations.
     """
-    prefix = Path("observed/merged_timeseries")
+    segmented = (left / "observed").is_dir()
+    prefix = Path("observed/merged_timeseries" if segmented else "timeseries")
     point = tuple(result["reference_pixel"])
     for folder in left, right:
-        ref = folder / "observed/reference/reference_point.txt"
+        ref_dir = Path("observed/reference") if segmented else prefix
+        ref = folder / ref_dir / "reference_point.txt"
         if ref.exists():
             saved = tuple(map(int, ref.read_text().strip().split(",")))
         else:
             # Only automatically selected references get their own text file.
-            config = json.loads((folder / "parallel_config.json").read_text())
+            if segmented:
+                config = json.loads((folder / "parallel_config.json").read_text())
+            else:
+                path = folder.parent / "stitched.yaml"
+                if not path.exists():
+                    path = folder.parent / "config.yaml"
+                config = yaml.safe_load(path.read_text())
             saved = tuple(config["timeseries_options"]["reference_point"] or ())
         if saved != point:
             raise ValueError("Expected matching reference pixels")
@@ -220,7 +230,7 @@ def main() -> None:
     parser.add_argument(
         "--spatial",
         action="store_true",
-        help="Also check merged time series in meters.",
+        help="Also check displacements and velocity in meters and meters per year.",
     )
     args = parser.parse_args()
     output = diagnose(

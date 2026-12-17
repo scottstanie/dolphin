@@ -298,7 +298,8 @@ def test_replay_glrt(tmp_path, monkeypatch):
         replay_glrt.replay(ref, native)
 
 
-def test_spatial_summary(tmp_path, monkeypatch):
+@pytest.mark.parametrize("segmented", [True, False])
+def test_spatial_summary(tmp_path, monkeypatch, segmented):
     """Separate persistent time series errors from the number of distinct pixels."""
     import numpy as np
     import rasterio
@@ -307,15 +308,19 @@ def test_spatial_summary(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     from benchmarks.unwrap_cycles import diagnose, spatial_summary
 
-    a, b = tmp_path / "first", tmp_path / "second"
+    a, b = tmp_path / "first/products", tmp_path / "second/products"
     for root in a, b:
-        observed = root / "observed"
-        ref = observed / "reference/reference_point.txt"
+        observed = root / "observed" if segmented else root
+        ref = observed / ("reference" if segmented else "timeseries")
+        ref = ref / "reference_point.txt"
         ref.parent.mkdir(parents=True)
         if root == a:
-            (root / "parallel_config.json").write_text(
-                '{"timeseries_options":{"reference_point":[0,0]}}'
+            config = (
+                root / "parallel_config.json"
+                if segmented
+                else root.parent / "stitched.yaml"
             )
+            config.write_text('{"timeseries_options":{"reference_point":[0,0]}}')
         else:
             ref.write_text("0,0")
         for file, unit, sample in [
@@ -329,6 +334,12 @@ def test_spatial_summary(tmp_path, monkeypatch):
             ("merged_timeseries/velocity.tif", "meters / year", 0.01),
         ]:
             path = observed / file
+            if not segmented:
+                path = root / (
+                    file.replace("segment_0000_0003/", "").replace(
+                        "merged_timeseries", "timeseries"
+                    )
+                )
             path.parent.mkdir(parents=True, exist_ok=True)
             values = np.zeros((2, 3), dtype="f4")
             if root == b:

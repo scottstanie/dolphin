@@ -222,9 +222,8 @@ fn _brightest<'py>(
 
 #[pyfunction]
 fn _has_nan(py: Python<'_>, slcs: PyReadonlyArray3<'_, Complex32>) -> PyResult<bool> {
-    use rayon::prelude::*;
     let input = slcs.as_slice()?;
-    Ok(py.allow_threads(|| input.par_iter().any(|z| z.is_nan())))
+    Ok(py.allow_threads(|| crate::any_sample(input, |z| z.is_nan())))
 }
 
 #[pyfunction]

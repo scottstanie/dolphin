@@ -73,7 +73,7 @@ fn transfer(client: &ComputeClient<Rt>, data: &[f32]) -> Result<Handle, Error> {
 fn upload(client: &ComputeClient<Rt>, data: &[C]) -> Result<Handle, Error> {
     // Metal may assume finite numbers during shader optimization. Remove
     // missing samples before the upload, preserving independent date masks.
-    if data.par_iter().any(|z| z.is_nan()) {
+    if crate::any_sample(data, |z| z.is_nan()) {
         let clean: Vec<_> = data
             .iter()
             .flat_map(|z| if z.is_nan() { [0., 0.] } else { [z.re, z.im] })

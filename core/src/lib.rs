@@ -103,6 +103,19 @@ struct Grid {
     opt: Options,
 }
 
+/// Scan contiguous batches so the inner predicate can be vectorized.
+/// A match still short-circuits the rest of a large raster.
+fn any_sample<T: Sync>(data: &[T], predicate: impl Fn(&T) -> bool + Sync) -> bool {
+    use rayon::prelude::*;
+    data.par_chunks(64 * 1024).any(|batch| {
+        let mut found = false;
+        for value in batch {
+            found |= predicate(value);
+        }
+        found
+    })
+}
+
 impl Grid {
     fn for_input(
         slcs: &[Complex32],
@@ -116,7 +129,7 @@ impl Grid {
         }
         if let Some(w) = weights
             && (grid.pixels().checked_mul(grid.h * grid.w) != Some(w.len())
-                || !w.iter().all(|x| x.is_finite() && *x >= 0.))
+                || any_sample(w, |x| !x.is_finite() || *x < 0.))
         {
             return Err(Error::Invalid(
                 "expected finite nonnegative weights on the output grid",

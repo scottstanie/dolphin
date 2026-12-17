@@ -785,3 +785,30 @@ def test_l2_raster_inversion(tmp_path, backend, aux):
         assert np.isnan(result[:, 2, 4]).all()
     total = io.load_gdal(out / "unw_inversion_residuals.tif")
     np.testing.assert_allclose(total[1, 2], 27 if aux == "none" else 0, atol=1e-5)
+
+
+def test_scan_chunk_boundaries():
+    """Catch missing samples in either component and the last partial batch."""
+    data = np.zeros((2, 257, 257), dtype="c8")
+    data[0, 0, 0] = complex(np.inf, -np.inf)
+    assert not core.has_nan(data)
+    for offset in [65535, 65536, -1]:
+        for z in (complex(np.nan, 1), complex(0, np.nan), complex(np.inf, np.nan)):
+            data.flat[offset] = z
+            assert core.has_nan(data)
+        data.flat[offset] = 0
+    assert not core.has_nan(data)
+
+
+def test_weight_validation_partial_batch():
+    """Validate even sparse tail weights before choosing an execution path."""
+    data = np.ones((2, 257, 257), dtype="c8")
+    weights = np.full((1, 1, 257, 257), -0.0, dtype="f4")
+    weights[0, 0, 0, 0] = 1.0
+    options = {"half_window": (128, 128), "strides": (257, 257), "use_evd": True}
+    actual = core.run_cpl(data, neighbor_arrays=weights, **options)
+    np.testing.assert_allclose(actual.cpx_phase, 1 / np.sqrt(2), atol=1e-6)
+    for invalid in (-1.0, np.nan, np.inf, -np.inf):
+        weights.flat[-1] = invalid
+        with pytest.raises(ValueError, match="weights"):
+            core.run_cpl(data, neighbor_arrays=weights, **options)

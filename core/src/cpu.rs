@@ -16,7 +16,7 @@ fn link_with_budget(g: Grid, slcs: &[C], weights: Option<&[f32]>, budget: usize)
     // every date pair. Preserve the existing IEEE behavior for infinities.
     let packed = g.n >= 32
         && weights.is_some_and(|w| w.iter().filter(|&&x| x == 0.).count() > w.len() / 3)
-        && !slcs.iter().any(|z| z.is_infinite());
+        && !crate::any_sample(slcs, |z| z.is_infinite());
     let flat = g
         .opt
         .flatten
@@ -398,6 +398,30 @@ mod tests {
             })
             .collect();
         (g, slcs, weights)
+    }
+
+    #[test]
+    fn sparse_weights_keep_ieee_behavior_at_infinite_samples() {
+        let (mut g, mut slcs, mut weights) = weighted_stack();
+        g.opt.flatten = false;
+        weights.fill(0.);
+        for w in weights.chunks_mut(g.h * g.w) {
+            w[0] = 1.;
+        }
+        // Dropping the second location would turn infinity times zero into
+        // a finite observation. A missing complex sample is treated as zero.
+        slcs[1].im = f32::INFINITY;
+        let mut dense = Window::new(g, false);
+        dense.covariance(g, &slcs, Some(&weights), 0);
+        let mut expected = vec![0.; g.width()];
+        finish(&mut dense.c, &mut dense.solver, g.opt, &mut expected);
+        let actual = link(g, &slcs, Some(&weights));
+        for (a, b) in actual.iter().zip(&expected) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+        slcs[1].re = f32::NAN;
+        let missing = link(g, &slcs, Some(&weights));
+        assert_ne!(actual[0].to_bits(), missing[0].to_bits());
     }
 
     #[test]

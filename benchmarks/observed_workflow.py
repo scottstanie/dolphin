@@ -32,6 +32,9 @@ def main() -> None:
     parser.add_argument("--emi", action="store_true", help="Request EMI.")
     parser.add_argument("--shp-backend", choices=["jax", "rust"])
     parser.add_argument("--timeseries-backend", choices=["jax", "rust"])
+    parser.add_argument(
+        "--method", choices=["L1", "L2"], help="Override the study's inversion method."
+    )
     parser.add_argument("--members", type=int, default=0)
     parser.add_argument("--groups", type=int, default=0)
     args = parser.parse_args()
@@ -61,8 +64,13 @@ def main() -> None:
         cfg["phase_linking"]["backend"] = args.backend
     if args.shp_backend:
         cfg["phase_linking"]["shp_backend"] = args.shp_backend
+    timeseries = cfg.get("timeseries_options") or {}
     if args.timeseries_backend:
-        cfg.setdefault("timeseries_options", {})["backend"] = args.timeseries_backend
+        timeseries["backend"] = args.timeseries_backend
+    if args.method:
+        timeseries["method"] = args.method
+    if timeseries:
+        cfg["timeseries_options"] = timeseries
     if args.grid:
         cfg["phase_linking"]["uncertainty_block_grid"] = args.grid
     if args.crlb:
@@ -95,7 +103,8 @@ def main() -> None:
         "backend": args.backend,
         "elapsed_s": seconds,
         "phase_linking": cfg["phase_linking"],
-        "timeseries_backend": cfg.get("timeseries_options", {}).get("backend", "jax"),
+        "timeseries_backend": timeseries.get("backend", "jax"),
+        "method": timeseries.get("method", "L1"),
         "members": args.members,
         "groups": args.groups,
     }

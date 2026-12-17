@@ -5,6 +5,49 @@ from pathlib import Path
 import pytest
 
 
+@pytest.mark.parametrize("method", [None, "L1", "L2"])
+def test_replay_method(tmp_path, monkeypatch, method):
+    """Keep the study's solver and reference unless the method is overridden."""
+    import json
+    import sys
+
+    import yaml
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import observed_workflow
+
+    config = tmp_path / "study.yaml"
+    output = tmp_path / "trial"
+    config.write_text(
+        "cslc_file_list: slcs/*.tif\n"
+        "phase_linking: {use_evd: true}\n"
+        "worker_settings: {threads_per_worker: 2}\n"
+        "timeseries_options: {reference_point: [7, 9], method: L2}\n"
+    )
+    args = [
+        "replay",
+        str(config),
+        str(output),
+        "cubecl",
+        "--timeseries-backend",
+        "rust",
+    ]
+    if method:
+        args.extend(["--method", method])
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setattr(observed_workflow.subprocess, "run", lambda *a, **kw: None)
+    observed_workflow.main()
+    written = yaml.safe_load((output / "config.yaml").read_text())
+    assert written["timeseries_options"] == {
+        "reference_point": [7, 9],
+        "method": method or "L2",
+        "backend": "rust",
+    }
+    timing = json.loads((output / "timing.json").read_text())
+    assert timing["method"] == (method or "L2")
+    assert timing["timeseries_backend"] == "rust"
+
+
 def test_select_common_dates(tmp_path, monkeypatch):
     """Use the acquisition date, ignore processing dates and reject duplicates."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))

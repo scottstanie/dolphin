@@ -248,7 +248,7 @@ def run_wrapped_phase_sequential(
         # Create one phase similarity raster on the whole wrapped time series
         full_similarity_file = output_folder / f"similarity_full_{full_span}.tif"
         create_similarities(
-            ifg_file_list=cur_output_files,
+            ifg_file_list=output_slc_files,
             output_file=full_similarity_file,
             # TODO: any of these configurable?
             search_radius=11,
@@ -269,17 +269,26 @@ def run_wrapped_phase_sequential(
         slc_fname.rename(output_folder / slc_fname.name)
         out_pl_slcs.append(output_folder / slc_fname.name)
 
-    comp_slc_outputs = []
-    for p in all_comp_slc_files:
-        p.rename(output_folder / p.name)
-        comp_slc_outputs.append(output_folder / p.name)
+    published: dict[Filename, Path] = {
+        p: p.rename(output_folder / p.name) for p in all_comp_slc_files
+    }
+    # Later ministacks use previous compressed SLCs as inputs. Their VRTs
+    # must follow just those files that moved during this run.
+    for ms in ministacks[1:]:
+        if any(f in published for f in ms.file_list):
+            VRTStack(
+                [published.get(f, f) for f in ms.file_list],
+                outfile=output_folder / f"{ms.real_slc_date_range_str}.vrt",
+                sort_files=False,
+                subdataset=slc_vrt_stack.subdataset,
+            )
 
     return (
         out_pl_slcs,
         crlb_files,
         closure_phase_files,
         multilooked_coherence_files,
-        comp_slc_outputs,
+        list(published.values()),
         temp_coh_files,
         closure_phase_coh_files,
         shp_count_files,

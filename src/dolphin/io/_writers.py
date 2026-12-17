@@ -58,22 +58,12 @@ class BackgroundBlockWriter(BackgroundWriter):
     ):
         self._datasets: dict[Path, gdal.Dataset] = {}
         self._max_open_files = 0 if debug else max_open_files
-        self._failure: Exception | None = None
         super().__init__(nq=max_queue, name="Writer")
         self.keep_bits = keep_bits
         if debug:
             #  background thread. Just synchronously write data
             self.notify_finished()
             self.queue_write = self.write  # type: ignore[assignment]
-
-    def process(self, *args, **kwargs) -> None:
-        """Propagate a failed background write when the owner joins the thread."""
-        if self._failure is None:
-            try:
-                self.write(*args, **kwargs)
-            except Exception as exc:
-                # Drain the queue so a producer with a bounded queue can finish.
-                self._failure = exc
 
     def write(
         self,
@@ -134,17 +124,15 @@ class BackgroundBlockWriter(BackgroundWriter):
 
     def notify_finished(self, timeout: float | None = None) -> None:
         """Wait for pending writes before flushing each retained TIFF once."""
-        super().notify_finished(timeout)
-        if self._thread.is_alive():
-            return
         try:
-            for dataset in self._datasets.values():
-                dataset.FlushCache()
+            super().notify_finished(timeout)
         finally:
-            self._datasets.clear()
-        if self._failure is not None:
-            error, self._failure = self._failure, None
-            raise error
+            if not self._thread.is_alive():
+                try:
+                    for dataset in self._datasets.values():
+                        dataset.FlushCache()
+                finally:
+                    self._datasets.clear()
 
 
 @runtime_checkable
@@ -445,8 +433,10 @@ class BackgroundRasterWriter(BackgroundWriter, DatasetWriter):
 
     def close(self):
         """Close the underlying dataset and stop the background thread."""
-        self._raster.close()
-        self.notify_finished()
+        try:
+            self.notify_finished()
+        finally:
+            self._raster.close()
 
     @property
     def closed(self) -> bool:

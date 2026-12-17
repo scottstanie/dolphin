@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field, ValidationInfo, field_validator, model_va
 from tqdm.contrib.concurrent import thread_map
 
 from dolphin import io, utils
+from dolphin._native import dolphin_core
 from dolphin._types import Filename, T
 from dolphin.filtering import gaussian_filter_nan
 from dolphin.io._readers import _parse_vrt_file
@@ -679,6 +680,7 @@ def estimate_interferometric_correlations(
     options: Sequence[str] = io.DEFAULT_TIFF_OPTIONS,
     keep_bits: int = 10,
     num_workers: int = 3,
+    use_native: bool = False,
 ) -> list[Path]:
     """Estimate correlations for a sequence of interferograms.
 
@@ -703,6 +705,8 @@ def estimate_interferometric_correlations(
     num_workers : int
         Number of threads to use for stitching in parallel.
         Default = 3
+    use_native : bool
+        Use the Rust Gaussian filter on complex64 phase products.
 
     Returns
     -------
@@ -725,7 +729,10 @@ def estimate_interferometric_correlations(
         ifg_path, cor_path = args
         logger.debug(f"Estimating correlation for {ifg_path}, writing to {cor_path}")
         ifg = io.load_gdal(ifg_path)
-        cor = estimate_correlation_from_phase(ifg, window_size=window_size)
+        if use_native and ifg.dtype == np.complex64:
+            cor = dolphin_core().phase_correlation(ifg, window_size=window_size)
+        else:
+            cor = estimate_correlation_from_phase(ifg, window_size=window_size)
         if keep_bits:
             io.round_mantissa(cor, keep_bits=keep_bits)
         io.write_arr(

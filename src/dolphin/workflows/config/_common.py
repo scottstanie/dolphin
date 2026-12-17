@@ -18,7 +18,7 @@ from pydantic import (
 )
 
 from dolphin import __version__ as _dolphin_version
-from dolphin._types import Bbox
+from dolphin._types import Bbox, PhaseLinkBackend, ShpBackend
 from dolphin.io import DEFAULT_HDF5_OPTIONS, DEFAULT_TIFF_OPTIONS
 from dolphin.stack import CompressedSlcPlan
 
@@ -137,6 +137,17 @@ class PhaseLinkingOptions(BaseModel, extra="forbid"):
     """Configurable options for wrapped phase estimation."""
 
     _directory: Path = PrivateAttr(Path("linked_phase"))
+    backend: PhaseLinkBackend = Field(
+        "jax",
+        description=(
+            "Phase linking implementation. Use jax (default), rust (Rayon CPU), "
+            "or cubecl (Metal on macOS, CUDA on Linux). Native options require "
+            "the optional dolphin-core wheel."
+        ),
+    )
+    cubecl_device: int = Field(
+        0, ge=0, description="Index among visible CUDA devices. Metal uses index zero."
+    )
     ministack_size: Annotated[
         int,
         tyro.conf.arg(aliases=("--ms",)),
@@ -183,6 +194,14 @@ class PhaseLinkingOptions(BaseModel, extra="forbid"):
         le=1.0,
     )
     shp_method: ShpMethod = ShpMethod.GLRT
+    shp_backend: ShpBackend | None = Field(
+        None,
+        description=(
+            "Override neighbor selection independently of phase linking. "
+            "By default JAX uses the original searches, and both native "
+            "backends use Rust. Set to jax to reproduce JAX GLRT decisions."
+        ),
+    )
     shp_alpha: float = Field(
         0.001,
         description=(

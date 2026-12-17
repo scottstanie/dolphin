@@ -5,6 +5,7 @@ from enum import Enum
 from os import PathLike
 from typing import (
     TYPE_CHECKING,
+    Literal,
     NamedTuple,
     Protocol,
     TypeVar,
@@ -52,6 +53,10 @@ class Bbox(NamedTuple):
     bottom: float
     right: float
     top: float
+
+
+PhaseLinkBackend = Literal["jax", "rust", "cubecl"]
+ShpBackend = Literal["jax", "rust"]
 
 
 class Strides(NamedTuple):

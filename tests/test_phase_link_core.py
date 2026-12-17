@@ -336,3 +336,22 @@ def test_ps_fill_nonzero_reference(use_max_ps):
     npt.assert_allclose(np.angle(result.cpx_phase[:, 0, 0]), phi - phi[2], atol=1e-6)
     assert result.crlb_std_dev[2, 0, 0] == 0
     assert result.crlb_std_dev[0, 0, 0] > 0
+
+
+def test_no_closure_triangle_at_short_lag():
+    """A nearest-neighbor-only graph has no triangle regardless of coherence."""
+    rng = np.random.default_rng(45)
+    z = rng.standard_normal((7, 13, 15, 2), dtype="f4").view("c8")[..., 0]
+    z = (z + 1.3 * z[:1]) * np.exp(
+        1j * np.linspace(-1, 2, len(z), dtype="f4")[:, None, None]
+    )
+    result = _core.run_cpl(
+        z,
+        HalfWindow(2, 3),
+        Strides(3, 2),
+        baseline_lag=2,
+        flatten=False,
+        compute_crlb=False,
+    )
+    npt.assert_array_equal(result.closure_phase_coh, 0)
+    npt.assert_array_equal(result.closure_phases, 0)

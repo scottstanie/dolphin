@@ -7,6 +7,8 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from dolphin import Strides
+from dolphin._native import dolphin_core
+from dolphin._types import PhaseLinkBackend
 from dolphin.workflows import ShpMethod
 
 from . import _gaussian, _glrt, _ks
@@ -29,6 +31,7 @@ def estimate_neighbors(
     method: ShpMethod = ShpMethod.GLRT,
     prune_disconnected: bool = False,
     input_shape: Optional[tuple[int, int]] = None,
+    backend: PhaseLinkBackend = "jax",
 ) -> np.ndarray:
     """Estimate the statistically similar neighbors of each pixel.
 
@@ -63,6 +66,9 @@ def estimate_neighbors(
         Shape of the input image (rows, cols). Required for GAUSSIAN method
         if mean/var/amp_stack are not provided.
 
+    backend : str, optional
+        Use Rust spatial searches for the native phase-linking backends.
+
     Returns
     -------
     Optional[np.ndarray]
@@ -79,6 +85,8 @@ def estimate_neighbors(
         - `method` not a valid `ShpMethod`
 
     """
+    if backend not in ("jax", "rust", "cubecl"):
+        raise ValueError(f"Unknown phase-linking backend {backend!r}")
     if strides is None:
         strides = Strides(x=1, y=1)
     if prune_disconnected:
@@ -96,6 +104,13 @@ def estimate_neighbors(
             mean = np.mean(amp_stack, axis=0)
         if var is None:
             var = np.var(amp_stack, axis=0)
+        if backend != "jax":
+            from scipy.stats import chi2
+
+            scale = (np.asarray(var) + np.asarray(mean) ** 2) / 2
+            return dolphin_core().glrt_neighbors(
+                scale, halfwin_rowcol, tuple(strides), chi2.ppf(1 - alpha, df=1) / nslc
+            )
         neighbor_arrays = _glrt.estimate_neighbors(
             mean=mean,
             var=var,
@@ -109,6 +124,14 @@ def estimate_neighbors(
             msg = "amp_stack must be provided for KS method"
             raise ValueError(msg)
         logger.debug("Estimating SHP neighbors using KS test")
+        if backend != "jax":
+            return dolphin_core().ks_neighbors(
+                amp_stack,
+                halfwin_rowcol,
+                tuple(strides),
+                _ks.critical_distance(len(amp_stack), alpha),
+                is_sorted,
+            )
         neighbor_arrays = _ks.estimate_neighbors(
             amp_stack=amp_stack,
             halfwin_rowcol=halfwin_rowcol,
@@ -129,6 +152,17 @@ def estimate_neighbors(
             else:
                 msg = "input_shape must be provided for GAUSSIAN method"
                 raise ValueError(msg)
+        if backend != "jax":
+            hy, hx = halfwin_rowcol
+            y, x = np.ogrid[-hy : hy + 1, -hx : hx + 1]
+            kernel = np.exp(-2 * ((y / max(hy, 1)) ** 2 + (x / max(hx, 1)) ** 2))
+            kernel[hy, hx] = 0
+            kernel /= kernel.sum()
+            rows, cols = input_shape
+            return np.broadcast_to(
+                kernel.astype(np.float32),
+                (rows // strides[0], cols // strides[1], *kernel.shape),
+            )
         neighbor_arrays = _gaussian.estimate_neighbors(
             halfwin_rowcol=halfwin_rowcol,
             input_shape=input_shape,

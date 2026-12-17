@@ -473,8 +473,30 @@ def _stack_sandwich(
     zero_correlation_threshold: float,
     reference_idx: int,
     baseline_lag: int | None,
+    native: bool = False,
 ) -> PhaseUncertainty:
-    """Apply the CPU reference implementation in bounded batches of windows."""
+    """Apply the analytic derivative in Rust or in bounded NumPy batches."""
+    phase = np.moveaxis(np.angle(linked), 0, -1)
+    if native:
+        from dolphin._native import dolphin_core
+
+        factor, count = dolphin_core().sampling_factors(
+            stack,
+            phase,
+            estimator,
+            excluded,
+            half_window,
+            strides,
+            block_grid,
+            neighbor_arrays=neighbor_arrays,
+            use_evd=use_evd,
+            beta=beta,
+            zero_correlation_threshold=zero_correlation_threshold,
+            reference_idx=reference_idx,
+            baseline_lag=baseline_lag,
+        )
+        return PhaseUncertainty(phase, factor, count, estimator)
+
     n, rows, cols = linked.shape
     hy, hx = half_window
     sy, sx = strides
@@ -486,7 +508,6 @@ def _stack_sandwich(
     groups = block_grid[0] * block_grid[1]
     factor = np.full((rows, cols, n, groups), np.nan, dtype=np.float32)
     count = np.zeros((rows, cols), dtype=np.int32)
-    phase = np.moveaxis(np.angle(linked), 0, -1)
     candidates = np.argwhere(~excluded & np.all(np.isfinite(phase), axis=-1))
     # Peak allocation is dominated by complex128 block matrices, not the
     # final factor. Avoid materializing all overlapping windows at once.

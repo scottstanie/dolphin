@@ -229,7 +229,9 @@ def run(
     logger.debug(cfg.model_dump())
 
     if not cfg.worker_settings.gpu_enabled:
-        utils.disable_gpu()
+        # A native solve must preserve visible devices, including for a later
+        # CubeCL invocation in the same process.
+        utils.disable_gpu(hide_cuda=cfg.phase_linking.backend == "jax")
     utils.set_num_threads(cfg.worker_settings.threads_per_worker)
 
     grouped = _prepare_grouped_inputs(cfg)
@@ -410,6 +412,7 @@ def run(
         output_options=cfg.output_options,
         file_date_fmt=cfg.input_options.cslc_date_fmt,
         corr_window_size=corr_window_size,
+        use_native=cfg.phase_linking.backend != "jax",
         run_burst_align=cfg.unwrap_options.run_burst_align,
         burst_align_planar_ramp=cfg.unwrap_options.burst_align_planar_ramp,
         burst_align_max_fringes=cfg.unwrap_options.burst_align_max_fringes,

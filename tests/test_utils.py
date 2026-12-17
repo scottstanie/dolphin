@@ -173,3 +173,29 @@ class TestGrowNodataRegion:
         """Test that function raises error for non-2D arrays."""
         with pytest.raises(ValueError):
             utils.grow_nodata_region(invalid_input, nodata=-9999.0)
+
+
+def test_gpu_is_available_disabled(monkeypatch):
+    """Treat disabled Numba CUDA support as an unavailable GPU."""
+    from numba import cuda
+
+    def disabled():
+        raise cuda.CudaSupportError("CUDA disabled by NUMBA_DISABLE_CUDA")
+
+    monkeypatch.setattr(cuda.runtime, "get_version", disabled)
+    assert not utils.gpu_is_available()
+
+
+@pytest.mark.parametrize("hide_cuda", [True, False])
+def test_disable_gpu_visibility(monkeypatch, hide_cuda):
+    """Keep the caller's visible device mapping for Dolphin Core."""
+    import os
+
+    import jax
+
+    settings = {}
+    monkeypatch.setattr(jax.config, "update", settings.__setitem__)
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "2,1")
+    utils.disable_gpu(hide_cuda=hide_cuda)
+    assert settings["jax_platform_name"] == "cpu"
+    assert os.environ["CUDA_VISIBLE_DEVICES"] == ("" if hide_cuda else "2,1")

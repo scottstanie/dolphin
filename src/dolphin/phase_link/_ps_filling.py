@@ -7,7 +7,8 @@ import numpy as np
 from numba import njit
 from numpy.typing import ArrayLike
 
-from dolphin._types import Strides
+from dolphin._native import dolphin_core
+from dolphin._types import PhaseLinkBackend, Strides
 from dolphin.utils import take_looks
 
 logger = logging.getLogger("dolphin")
@@ -23,6 +24,7 @@ def fill_ps_pixels(
     reference_idx: int = 0,
     use_max_ps: bool = True,
     crlb_std_dev: np.ndarray | None = None,
+    backend: PhaseLinkBackend = "jax",
 ) -> None:
     """Fill in the PS locations in the MLE estimate with the original SLC data.
 
@@ -53,6 +55,8 @@ def fill_ps_pixels(
     crlb_std_dev : ndarray, shape = (nslc, rows, cols), optional
         The CRLB standard deviation array. If provided, PS pixel locations are
         filled with the amplitude dispersion as a proxy for phase std deviation.
+    backend : str, optional
+        Use the native brightest-pixel search for either Rust backend.
 
     """
     slc_stack = np.asarray(slc_stack)
@@ -76,7 +80,8 @@ def fill_ps_pixels(
     if use_max_ps:
         logger.debug("Using max PS pixel to fill in MLE estimate")
         # Get the indices of the brightest pixels within each look window
-        slc_r_idxs, slc_c_idxs = get_max_idxs(mag, *strides)
+        brightest = get_max_idxs if backend == "jax" else dolphin_core().brightest
+        slc_r_idxs, slc_c_idxs = brightest(mag, *strides)
 
         # we're only filling where there are PS pixels
         ref = np.exp(-1j * np.angle(slc_stack[reference_idx][slc_r_idxs, slc_c_idxs]))

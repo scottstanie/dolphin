@@ -1,0 +1,416 @@
+"""Compare the optional Rust extension to the public JAX/Numba entry points."""
+
+import os
+
+import numpy as np
+import pytest
+
+from dolphin import HalfWindow, Strides, shp, similarity
+from dolphin.phase_link import run_phase_linking
+from dolphin.phase_link._core import PhaseLinkRuntimeError, run_cpl
+from dolphin.phase_link._ps_filling import get_max_idxs
+
+core = pytest.importorskip("dolphin_core")
+HALF = HalfWindow(2, 3)
+STEP = Strides(3, 2)
+
+
+@pytest.fixture(
+    params=[
+        "rust",
+        pytest.param(
+            "cubecl",
+            marks=pytest.mark.skipif(
+                os.environ.get("DOLPHIN_TEST_GPU") != "1",
+                reason="Set DOLPHIN_TEST_GPU=1 on a Metal/CUDA host",
+            ),
+        ),
+    ]
+)
+def backend(request):
+    return request.param
+
+
+def stack(n=7):
+    rng = np.random.default_rng(45)
+    z = rng.standard_normal((n, 13, 15, 2), dtype="f4").view("c8")[..., 0]
+    return (z + 1.3 * z[:1]) * np.exp(
+        1j * np.linspace(-1, 2, n, dtype="f4")[:, None, None]
+    )
+
+
+def check_fields(actual, expected):
+    for name in core.LinkOutput._fields:
+        a = np.asarray(getattr(actual, name))
+        b = np.asarray(getattr(expected, name))
+        assert a.shape == b.shape, name
+        assert a.dtype == b.dtype, name
+        if name == "closure_phases":
+            a, b = np.exp(1j * a), np.exp(1j * b)
+        np.testing.assert_allclose(a, b, rtol=2e-4, atol=3e-5, err_msg=name)
+
+
+@pytest.mark.parametrize(
+    "evd,flatten,crlb,neighbors,lag",
+    [
+        (True, False, False, None, None),
+        (True, False, True, "bool", None),
+        (False, False, True, "float", None),
+        (False, True, True, "bool", None),
+        (True, True, False, None, 4),
+        (True, False, False, "float", 4),
+    ],
+)
+def test_outputs(backend, evd, flatten, crlb, neighbors, lag):
+    slcs = stack()[:, :, ::-1]
+    slcs[2, 6:8, 3] = np.nan
+    rng = np.random.default_rng(48)
+    values = rng.random((4, 7, 5, 7), dtype="f4")
+    weights = {None: None, "bool": values > 0.2, "float": values}[neighbors]
+    if weights is not None and not flatten:
+        weights[2, 4] = 0
+    saved = slcs.copy()
+    options = {
+        "half_window": HALF,
+        "strides": STEP,
+        "use_evd": evd,
+        "flatten": flatten,
+        "compute_crlb": crlb,
+        "crlb_num_looks": 13.5,
+        "nearest_n_coherence": 3,
+        "baseline_lag": lag,
+        "neighbor_arrays": weights,
+        "beta": 0.15,
+        "reference_idx": -2,
+    }
+    expected = run_cpl(slcs, **options)
+    actual = run_cpl(slcs, **options, backend=backend)
+    check_fields(actual, expected)
+    np.testing.assert_array_equal(slcs, saved)
+
+
+def test_partial_support(backend):
+    slcs = stack()
+    slcs[2, :5, :7] = 0
+    kwargs = {
+        "half_window": HALF,
+        "strides": STEP,
+        "use_evd": True,
+        "flatten": False,
+        "compute_crlb": False,
+    }
+    result = run_cpl(slcs, backend=backend, **kwargs)
+    assert np.isnan(result.cpx_phase[:, 0, 0]).all()
+    assert np.isfinite(result.eigenvalues[0, 0])
+    check_fields(result, run_cpl(slcs, **kwargs))
+
+
+def test_fallback_and_disconnected_bound(backend):
+    slcs = stack()
+    kwargs = {
+        "half_window": HALF,
+        "strides": STEP,
+        "flatten": False,
+        "compute_crlb": True,
+    }
+    result = run_cpl(slcs, backend=backend, baseline_lag=2, **kwargs)
+    assert (result.estimator == 0).any()
+    assert np.isnan(result.crlb_std_dev[:, result.estimator == 0]).all()
+    check_fields(result, run_cpl(slcs, baseline_lag=2, **kwargs))
+    isolated = run_cpl(slcs, backend=backend, beta=1, use_evd=True, **kwargs)
+    assert np.isnan(isolated.crlb_std_dev).all()
+
+
+@pytest.mark.parametrize("use_evd", [False, True])
+def test_public_masks_ps_and_sandwich(backend, use_evd):
+    slcs = stack()
+    mask = np.zeros(slcs.shape[1:], dtype=bool)
+    mask[:3, :2] = True
+    ps = np.zeros_like(mask)
+    ps[6:8, 6:8] = True
+    kwargs = {
+        "half_window": HALF,
+        "strides": STEP,
+        "nodata_mask": mask,
+        "ps_mask": ps,
+        "mask_input_ps": True,
+        "use_evd": use_evd,
+        "beta": 0.1,
+        "reference_idx": -1,
+        "flatten": False,
+        "uncertainty_block_grid": (2, 3),
+    }
+    expected = run_phase_linking(slcs, **kwargs)
+    result = run_phase_linking(slcs, backend=backend, **kwargs)
+    check_fields(result, expected)
+    unc = result.uncertainty
+    assert np.isfinite(unc.factor).any()
+    assert np.isnan(unc.factor[0, 0]).all()
+    assert np.isnan(unc.factor[2, 3]).all()
+    np.testing.assert_array_equal(unc.block_count, expected.uncertainty.block_count)
+    np.testing.assert_allclose(unc.factor, expected.uncertainty.factor, atol=1e-6)
+
+
+@pytest.mark.parametrize("method", ["glrt", "ks", "gaussian"])
+def test_neighbors(method):
+    amp = np.abs(stack(21))
+    amp[:, :2, 3:5] = 0
+    kwargs = {
+        "halfwin_rowcol": tuple(HALF),
+        "alpha": 0.05,
+        "nslc": len(amp),
+        "amp_stack": amp,
+        "method": method,
+        "strides": STEP,
+    }
+    expected = shp.estimate_neighbors(**kwargs)
+    actual = shp.estimate_neighbors(**kwargs, backend="rust")
+    np.testing.assert_allclose(actual, expected, atol=1e-7)
+
+
+def test_brightest():
+    mag = np.array([[3, 3, np.nan, 1, 2], [2, 1, np.nan, np.nan, 8]], dtype="f4")
+    np.testing.assert_equal(core.brightest(mag, 2, 2), get_max_idxs(mag, 2, 2))
+
+
+@pytest.mark.parametrize(
+    "func", [similarity.median_similarity, similarity.max_similarity]
+)
+def test_similarity(func, backend):
+    z = stack()
+    z[:, 3, 7] = 0
+    z[2, 4, 8] = np.nan
+    mask = np.ones(z.shape[1:], bool)
+    mask[:2] = False
+    expected = func(z, 3, mask=mask.copy())
+    actual = func(z, 3, mask=mask.copy(), backend=backend)
+    np.testing.assert_allclose(actual, expected, atol=1e-6)
+
+
+def test_validation():
+    slcs = stack()
+    with pytest.raises(ValueError, match="reference_idx"):
+        core.run_cpl(slcs, HALF, STEP, reference_idx=7)
+    with pytest.raises(ValueError, match="window"):
+        core.run_cpl(slcs, (9, 1))
+    with pytest.raises(ValueError, match="shape"):
+        core.run_cpl(slcs, HALF, STEP, neighbor_arrays=np.ones((4, 7, 7, 5)))
+    with pytest.raises(ValueError, match="weights"):
+        core.run_cpl(slcs, HALF, STEP, neighbor_arrays=-np.ones((4, 7, 5, 7)))
+    with pytest.raises(ValueError, match="positive"):
+        core.run_cpl(slcs, HALF, STEP, crlb_num_looks=0)
+    with pytest.raises(ValueError, match="backend"):
+        run_phase_linking(slcs, HALF, STEP, backend="unknown")
+    slcs[1] = np.nan
+    with pytest.raises(PhaseLinkRuntimeError):
+        run_phase_linking(slcs, HALF, STEP, backend="rust")
+
+
+@pytest.mark.parametrize("reference", [0, -1, None])
+def test_compress_block(reference):
+    from dolphin.phase_link import compress
+    from dolphin.ps import calc_ps_block
+
+    slcs = stack(14)[:, :, ::-1]
+    slcs[2:4, 3, 2] = np.nan
+    slcs[3:, 6, 1] = np.nan
+    phase = np.exp(1j * np.angle(slcs[:, :12:3, :14:2]))
+    phase[:, 0, 0] = 0
+    mean, dispersion, _ = calc_ps_block(np.abs(slcs[2:]))
+    expected = compress(slcs, phase, 2, mean, reference)
+    actual, disp = core.compress_block(slcs, phase, 2, reference)
+    np.testing.assert_allclose(actual, expected, atol=2e-6)
+    np.testing.assert_allclose(disp, dispersion, atol=1e-6)
+
+
+@pytest.mark.parametrize("radius", [2, 7, 10])
+def test_similarity_nearest(backend, radius):
+    from dolphin.timeseries import get_incidence_matrix
+
+    z = stack()
+    z[:, 2, 1] = 0
+    offsets = similarity.get_circle_idxs(radius)
+    pairs = similarity._create_nearest_n_pairs(len(z) + 1, 3)
+    near = similarity._calc_nearest_diffs(z, get_incidence_matrix(pairs))
+    expected = similarity.median_similarity(near, radius)
+    actual = core.similarity(z, offsets, nearest_n=3, backend=backend)
+    np.testing.assert_allclose(actual, expected, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "n,evd,beta,threshold,lag",
+    [
+        (2, True, 0, 0, None),
+        (7, False, 0.15, 0.45, None),
+        (8, False, 0, 0, 2),
+        (13, False, 0.22, 0, None),
+        (25, True, 0, 0, 5),
+        (45, True, 0, 0, None),
+    ],
+)
+def test_sampling_factor(n, evd, beta, threshold, lag):
+    """Compare against the dense double precision derivative on uneven blocks."""
+    from dolphin.phase_link import phase_link_sandwich
+
+    z = stack(n)
+    z[0, 1, 5] = np.nan
+    w = np.random.default_rng(13).uniform(0.1, 1.3, (13, 15)).astype("f4")
+    w[:5, :4] = 0
+    opts = {
+        "use_evd": evd,
+        "beta": beta,
+        "zero_correlation_threshold": threshold,
+        "baseline_lag": lag,
+        "reference_idx": -2,
+        "block_grid": (3, 4),
+    }
+    expected = phase_link_sandwich(z, weights=w, **opts)
+    assert np.isfinite(expected.factor).all()
+    phase = expected.phase.reshape(1, 1, n)
+    estimator = expected.estimator.reshape(1, 1)
+    excluded = np.array([[False]])
+
+    def compute():
+        return core.sampling_factors(
+            z,
+            phase,
+            estimator,
+            excluded,
+            (6, 7),
+            (13, 15),
+            neighbor_arrays=w[None, None],
+            **opts,
+        )
+
+    factor, count = compute()
+    assert count[0, 0] == expected.block_count == 11
+    np.testing.assert_allclose(factor[0, 0], expected.factor, atol=2e-7, rtol=2e-5)
+    np.testing.assert_allclose(factor.sum(axis=-1), 0, atol=2e-6)
+    estimator[:] ^= 1
+    assert np.isnan(compute()[0]).all()
+    estimator[:] ^= 1
+    phase[..., 1] += 0.01
+    assert np.isnan(compute()[0]).all()
+    excluded[:] = True
+    assert compute()[1][0, 0] == 0
+
+
+def test_rayons_worker_budget():
+    """Set the pool size before any worker is started, as in a burst process."""
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "from dolphin_core import set_num_threads; "
+                "assert set_num_threads(2) == 2; assert set_num_threads(3) == 2"
+            ),
+        ],
+        check=True,
+    )
+    with pytest.raises(ValueError, match="positive"):
+        core.set_num_threads(0)
+
+
+def test_normalize_strided_vectors():
+    z = stack(7).transpose(1, 2, 0)[:, ::-1]
+    z[2, 1, 4] = np.nan
+    z[0, 0, 0] = 0
+    actual = core.unit_phases(z)
+    assert actual.flags.c_contiguous
+    np.testing.assert_allclose(actual, np.exp(1j * np.angle(z)), atol=3e-7)
+
+
+def test_odd_pixel_stride():
+    """Keep odd f32 record strides intact when packing complex eigenvectors."""
+    vectors = core.run_cpl(
+        stack(),
+        HALF,
+        STEP,
+        nearest_n_coherence=2,
+        use_evd=True,
+        compute_crlb=False,
+        flatten=False,
+    ).cpx_phase
+    assert vectors.strides[-1] % vectors.itemsize != 0
+    np.testing.assert_allclose(
+        core.unit_phases(vectors), np.exp(1j * np.angle(vectors)), atol=3e-7
+    )
+
+
+@pytest.mark.skipif(os.environ.get("DOLPHIN_TEST_GPU") != "1", reason="GPU only")
+@pytest.mark.parametrize("n", [25, 48, 49])
+def test_batched_solver(n):
+    """Exercise sparse host retries and the workgroup memory limit."""
+    slcs = stack(n)
+    # A missing date in just one independent window must not change its peers.
+    slcs[2, 5:10, 5:10] = 0
+    kwargs = {
+        "half_window": (2, 2),
+        "strides": (5, 5),
+        "use_evd": False,
+        "compute_crlb": True,
+        "beta": 0.3,
+        "flatten": False,
+        "reference_idx": n // 2,
+        "nearest_n_coherence": 2,
+    }
+    cpu = core.run_cpl(slcs, **kwargs)
+    gpu = core.run_cpl(slcs, backend="cubecl", **kwargs)
+    assert np.count_nonzero(~np.isfinite(gpu.temp_coh)) == 1
+    assert np.count_nonzero(np.isfinite(gpu.crlb_std_dev)) == 5 * n
+    check_fields(gpu, cpu)
+
+
+@pytest.mark.skipif(os.environ.get("DOLPHIN_TEST_GPU") != "1", reason="GPU only")
+def test_missing_device():
+    """Reject an invalid device instead of silently using the CPU."""
+    with pytest.raises((ValueError, RuntimeError), match="device"):
+        core.run_cpl(stack(), HALF, STEP, backend="cubecl", cubecl_device=10_000)
+
+
+@pytest.mark.parametrize(
+    ("shape", "window"),
+    [
+        ((1, 1), (11, 11)),
+        ((3, 4), (11, 2)),
+        ((37, 53), (1, 1)),
+        ((531, 504), (9, 13)),
+    ],
+)
+def test_phase_correlation(shape, window):
+    """Match the reference at invalid pixels, edges and internal stripe seams."""
+    from dolphin.interferogram import estimate_correlation_from_phase
+
+    rng = np.random.default_rng(35)
+    a = rng.standard_normal((*shape, 2), dtype="f4").view("c8")[..., 0]
+    if a.size >= 10:
+        a.flat[:8] = [
+            0j,
+            1j,
+            np.nan,
+            complex(1, np.nan),
+            complex(-0.0, -0.0),
+            1e-33j,
+            1e28 + 5e28j,
+            complex(-np.inf, 5.0),
+        ]
+        a[::17, ::31] = 0
+    expected = estimate_correlation_from_phase(a[:, ::-1], window)
+    actual = core.phase_correlation(a[:, ::-1], window)
+    assert actual.dtype == np.float32
+    np.testing.assert_allclose(actual, expected, atol=3e-7, rtol=3e-7)
+    assert np.all(actual[a[:, ::-1] == 0] == 0)
+
+
+def test_correlation_validation():
+    """Reject incompatible images or window sizes."""
+    with pytest.raises(ValueError, match="complex"):
+        core.phase_correlation(np.ones((5, 4)))
+    with pytest.raises(ValueError, match="positive window"):
+        core.phase_correlation(np.ones((4, 5), dtype="c8"), (0, 3))
+    with pytest.raises(ValueError, match="nonempty"):
+        core.phase_correlation(np.ones((0, 5), dtype="c8"))

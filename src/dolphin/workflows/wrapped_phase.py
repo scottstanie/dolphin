@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import datetime
 import logging
+import os
 import time
 from pathlib import Path
 from typing import NamedTuple, Optional, Sequence, cast
@@ -10,11 +11,13 @@ from opera_utils import get_dates, make_nodata_mask
 
 from dolphin import Bbox, Filename, interferogram, masking, ps
 from dolphin._log import log_runtime, setup_logging
+from dolphin._native import dolphin_core
 from dolphin.io import VRTStack
 from dolphin.utils import get_nearest_date_idx
 from dolphin.workflows import UnwrapMethod
 
 from . import InterferogramNetwork, sequential
+from ._inline_ps import InlinePS
 from .config import DisplacementWorkflow
 
 logger = logging.getLogger("dolphin")
@@ -111,6 +114,19 @@ def run(
     """
     t0 = time.perf_counter()
     setup_logging(debug=debug, filename=cfg.log_file)
+    if cfg.phase_linking.backend != "jax":
+        core = dolphin_core()
+        if cfg.phase_linking.backend == "cubecl":
+            logger.info("Using CubeCL on %s", core.gpu_backend())
+        if "RAYON_NUM_THREADS" not in os.environ:
+            requested = cfg.worker_settings.threads_per_worker
+            active = core.set_num_threads(requested)
+            if active != requested:
+                logger.warning(
+                    "Dolphin Core already has %s threads. Set RAYON_NUM_THREADS "
+                    "before starting Python to change the pool size.",
+                    active,
+                )
     if tqdm_kwargs is None:
         tqdm_kwargs = {}
     work_dir = cfg.work_directory
@@ -126,6 +142,7 @@ def run(
         input_file_list,
         subdataset=subdataset,
         outfile=cfg.work_directory / "slc_stack.vrt",
+        keep_open=True,
     )
 
     # Mark any files beginning with "compressed" as compressed
@@ -158,8 +175,21 @@ def run(
     # ###############
     ps_output = cfg.ps_options._output_file
     ps_output.parent.mkdir(parents=True, exist_ok=True)
+    inline_ps = None
+    pl_path = cfg.phase_linking._directory
+    strides_dict = cfg.output_options.strides.model_dump()
     if ps_output.exists():
         logger.info(f"Skipping making existing PS file {ps_output}")
+    elif (
+        cfg.phase_linking.backend != "jax"
+        and not any(is_compressed)
+        and len(input_file_list) <= cfg.phase_linking.ministack_size
+        and cfg.ps_options.method.value == "amplitude_dispersion"
+        and not (cfg.amplitude_mean_files and cfg.amplitude_dispersion_files)
+        and not any(pl_path.rglob("*.tif"))
+    ):
+        logger.info("Sharing the phase-linking SLC read with PS selection")
+        inline_ps = InlinePS(cfg, vrt_stack.shape[-2:], nodata_mask)
     else:
         logger.info(f"Creating persistent scatterer file {ps_output}")
         try:
@@ -190,21 +220,9 @@ def run(
             **kwargs,
         )
 
-    # Save a looked version of the PS mask too
-    strides_dict = cfg.output_options.strides.model_dump()
-    scr_opts = cfg.ps_options.scr
-    scr_file = scr_opts._output_file if scr_opts._output_file.exists() else None
-    ps_looked_file, amp_disp_looked_file, _ = ps.multilook_ps_files(
-        strides=strides_dict,
-        ps_mask_file=cfg.ps_options._output_file,
-        amp_dispersion_file=cfg.ps_options._amp_dispersion_file,
-        scr_file=scr_file,
-    )
-
     # #########################
     # phase linking/EVD step
     # #########################
-    pl_path = cfg.phase_linking._directory
     pl_path.mkdir(parents=True, exist_ok=True)
 
     input_dates = _get_input_dates(
@@ -288,11 +306,25 @@ def run(
             mask_input_ps=cfg.phase_linking.mask_input_ps,
             write_closure_phase=cfg.phase_linking.write_closure_phase,
             nearest_n_coherence=cfg.phase_linking.nearest_n_coherence,
+            backend=cfg.phase_linking.backend,
+            cubecl_device=cfg.phase_linking.cubecl_device,
+            shp_backend=cfg.phase_linking.shp_backend,
+            inline_ps=inline_ps,
             flatten=cfg.phase_linking.flatten,
             block_shape=cfg.worker_settings.block_shape,
             max_workers=max_workers,
             **kwargs,
         )
+    # Save a looked version of the PS mask too
+    scr_opts = cfg.ps_options.scr
+    scr_file = scr_opts._output_file if scr_opts._output_file.exists() else None
+    ps_looked_file, amp_disp_looked_file, _ = ps.multilook_ps_files(
+        strides=strides_dict,
+        ps_mask_file=cfg.ps_options._output_file,
+        amp_dispersion_file=cfg.ps_options._amp_dispersion_file,
+        scr_file=scr_file,
+    )
+
     # Dump the used options for JSON parsing
     logger.info(
         "wrapped_phase complete",

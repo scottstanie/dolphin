@@ -15,7 +15,8 @@ import numpy as np
 from numba import cuda
 from numpy.typing import ArrayLike
 
-from dolphin._types import PathOrStr
+from dolphin._native import dolphin_core
+from dolphin._types import PathOrStr, PhaseLinkBackend
 
 logger = logging.getLogger("dolphin")
 
@@ -151,7 +152,12 @@ def _similarity_gpu_kernel(
 
 
 def median_similarity(
-    ifg_stack: ArrayLike, search_radius: int, mask: ArrayLike | None = None
+    ifg_stack: ArrayLike,
+    search_radius: int,
+    mask: ArrayLike | None = None,
+    *,
+    backend: PhaseLinkBackend = "jax",
+    cubecl_device: int = 0,
 ):
     """Compute the median similarity of each pixel and its neighbors.
 
@@ -167,6 +173,10 @@ def median_similarity(
     mask: ArrayLike (optional)
         Array of mask from True/False indicating whether to include the pixel (True)
         or ignore it (False).
+    backend : str, optional
+        Choose Dolphin's existing implementation, Rust CPU, or CubeCL.
+    cubecl_device : int, optional
+        Index among visible CUDA devices. Metal uses zero.
 
     Returns
     -------
@@ -178,12 +188,19 @@ def median_similarity(
         ifg_stack=ifg_stack,
         search_radius=search_radius,
         mask=mask,
+        backend=backend,
+        cubecl_device=cubecl_device,
         func=np.nanmedian,
     )
 
 
 def max_similarity(
-    ifg_stack: ArrayLike, search_radius: int, mask: ArrayLike | None = None
+    ifg_stack: ArrayLike,
+    search_radius: int,
+    mask: ArrayLike | None = None,
+    *,
+    backend: PhaseLinkBackend = "jax",
+    cubecl_device: int = 0,
 ):
     """Compute the maximum similarity of each pixel and its neighbors.
 
@@ -199,6 +216,10 @@ def max_similarity(
     mask: ArrayLike (optional)
         Array of mask from True/False indicating whether to include the pixel (True)
         or ignore it (False).
+    backend : str, optional
+        Choose Dolphin's existing implementation, Rust CPU, or CubeCL.
+    cubecl_device : int, optional
+        Index among visible CUDA devices. Metal uses zero.
 
     Returns
     -------
@@ -211,6 +232,8 @@ def max_similarity(
         ifg_stack=ifg_stack,
         search_radius=search_radius,
         mask=mask,
+        backend=backend,
+        cubecl_device=cubecl_device,
         func=np.nanmax,
     )
 
@@ -220,7 +243,18 @@ def _create_loop_and_run(
     search_radius: int,
     mask: ArrayLike | None,
     func: Callable[[ArrayLike], np.ndarray],
+    backend: PhaseLinkBackend = "jax",
+    cubecl_device: int = 0,
 ):
+    if backend != "jax":
+        return dolphin_core().similarity(
+            ifg_stack,
+            get_circle_idxs(search_radius),
+            mask,
+            median=func is np.nanmedian,
+            backend=backend,
+            cubecl_device=cubecl_device,
+        )
     _n_ifg, rows, cols = ifg_stack.shape
     # Mark any nans/all zeros as invalid
     invalid_mask = np.nan_to_num(ifg_stack).sum(axis=0) == 0
@@ -432,6 +466,8 @@ def create_similarities(
     num_threads: int = 5,
     add_overviews: bool = True,
     nearest_n: int | None = None,
+    backend: PhaseLinkBackend = "jax",
+    cubecl_device: int = 0,
 ):
     """Create a similarity raster from as stack of ifg files.
 
@@ -455,6 +491,10 @@ def create_similarities(
         Whether to create overviews in `output_file` by default True
     nearest_n : int, optional
         If provided, reform the nearest N interferograms before computing similarity.
+    backend : str, optional
+        Choose Dolphin's existing implementation, Rust CPU, or CubeCL.
+    cubecl_device : int, optional
+        Index among visible CUDA devices. Metal uses zero.
 
     """
     from dolphin._overviews import Resampling, create_image_overviews
@@ -474,7 +514,7 @@ def create_similarities(
 
     nodata_block = np.full(block_shape, fill_value=np.nan, dtype="float32")
 
-    if nearest_n is not None:
+    if backend == "jax" and nearest_n is not None:
         incidence_matrix = get_incidence_matrix(
             _create_nearest_n_pairs(len(ifg_file_list) + 1, n=nearest_n)
         )
@@ -490,7 +530,17 @@ def create_similarities(
         if incidence_matrix is not None:
             block = _calc_nearest_diffs(block, incidence_matrix)
 
-        out_avg = sim_function(ifg_stack=block, search_radius=search_radius)
+        if backend == "jax":
+            out_avg = sim_function(ifg_stack=block, search_radius=search_radius)
+        else:
+            out_avg = dolphin_core().similarity(
+                block,
+                get_circle_idxs(search_radius),
+                median=sim_type == "median",
+                nearest_n=nearest_n,
+                backend=backend,
+                cubecl_device=cubecl_device,
+            )
         logger.debug(f"{rows = }, {cols = }, {block.shape = }, {out_avg.shape = }")
         return out_avg, rows, cols
 

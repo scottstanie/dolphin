@@ -215,3 +215,40 @@ def test_run_single_nearest_n_coherence_duplicate_compressed_base(
         "multilooked_coherence_20220101_20220104.tif",
         "multilooked_coherence_20220103_20220105.tif",
     }
+
+
+def test_read_ahead():
+    """Keep each halo paired with its indices and propagate read errors."""
+    from threading import Event
+
+    import numpy as np
+
+    from dolphin.io import BlockIndices
+
+    second_read = Event()
+    reads = []
+
+    class Reader:
+        shape = (3, 12, 5)
+
+        def __getitem__(self, key):
+            start = key[1].start
+            reads.append(start)
+            if start == 4:
+                second_read.set()
+            if start == 8:
+                raise OSError("test input failure")
+            return np.full((3, 4, 5), start, np.complex64)
+
+    blocks = [(BlockIndices(i, i + 4, 0, 5),) * 5 for i in (0, 4, 8)]
+    stream = single._read_blocks(Reader(), blocks, (4, 5))
+    block, data = next(stream)
+    assert block is blocks[0]
+    np.testing.assert_equal(data, 0)
+    assert second_read.wait(5)
+    assert reads == [0, 4]
+    block, data = next(stream)
+    assert block is blocks[1]
+    np.testing.assert_equal(data, 4)
+    with pytest.raises(OSError, match="test input failure"):
+        next(stream)

@@ -54,7 +54,22 @@ def test_phase_linking_options_defaults():
     assert opts.ministack_size == 15
     assert opts.half_window == config.HalfWindow()
     assert opts._directory == Path("linked_phase")
+    assert opts.backend == "jax"
+    assert opts.cubecl_device == 0
+    assert opts.shp_backend is None
     assert opts.use_evd is False
+
+
+def test_phase_linking_backends():
+    opts = config.PhaseLinkingOptions(
+        backend="cubecl", cubecl_device=1, shp_backend="jax"
+    )
+    assert opts.shp_backend == "jax"
+    assert opts.backend == "cubecl"
+    with pytest.raises(pydantic.ValidationError):
+        config.PhaseLinkingOptions.model_validate({"backend": "unknown"})
+    with pytest.raises(pydantic.ValidationError):
+        config.PhaseLinkingOptions(cubecl_device=-1)
 
 
 def test_phase_linking_options_bad_size():
@@ -120,7 +135,7 @@ def test_outputs_defaults():
     opts = config.OutputOptions()
     assert opts.strides == config.Strides(x=1, y=1)
     assert opts.hdf5_creation_options == {
-        "chunks": [128, 128],
+        "chunks": [256, 256],
         "compression": "gzip",
         "compression_opts": 4,
         "shuffle": True,

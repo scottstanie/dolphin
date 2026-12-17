@@ -132,13 +132,14 @@ def full_suffix(filename: Filename):
     return "".join(fpath.suffixes)
 
 
-def disable_gpu():
-    """Disable GPU usage."""
+def disable_gpu(*, hide_cuda: bool = True) -> None:
+    """Run JAX on CPU, optionally keeping CUDA visible to native libraries."""
     import os
 
     import jax
 
-    os.environ["CUDA_VISIBLE_DEVICES"] = ""
+    if hide_cuda:
+        os.environ["CUDA_VISIBLE_DEVICES"] = ""
     jax.config.update("jax_platform_name", "cpu")
 
 
@@ -155,7 +156,7 @@ def gpu_is_available() -> bool:
     try:
         cuda_version = cuda.runtime.get_version()
         logger.debug(f"CUDA version: {cuda_version}")
-    except (OSError, CudaRuntimeError) as e:
+    except (OSError, CudaRuntimeError, cuda.CudaSupportError) as e:
         logger.debug(f"CUDA runtime version error: {e}")
         return False
     try:
@@ -295,6 +296,8 @@ def upsample_nearest(
     looks : tuple[int, int]
         The number of looks in the row and column directions.
         If not provided, will be calculated from `output_shape`.
+    use_jax : bool, optional
+        Use JAX array operations for a traced input.
 
     Returns
     -------

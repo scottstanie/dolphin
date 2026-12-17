@@ -268,9 +268,9 @@ def _merge(
         [out.timeseries_paths or [] for out in results],
         segments,
         directory / "merged_timeseries",
-        merge_method=cfg.segment_options.merge_method
-        if cfg.segment_options
-        else "mean",
+        merge_method=(
+            cfg.segment_options.merge_method if cfg.segment_options else "mean"
+        ),
         file_date_fmt=fmt,
         block_shape=opts.block_shape,
     )
@@ -335,7 +335,9 @@ def run(cfg: ParallelDisplacementWorkflow, debug: bool = False) -> ParallelOutpu
     that point.
     """
     if not cfg.worker_settings.gpu_enabled:
-        utils.disable_gpu()
+        # A native solve must preserve visible devices, including for a later
+        # CubeCL invocation in the same process.
+        utils.disable_gpu(hide_cuda=cfg.phase_linking.backend == "jax")
     utils.set_num_threads(cfg.worker_settings.threads_per_worker)
     files = cfg.cslc_file_list
     fmt = cfg.input_options.cslc_date_fmt

@@ -15,11 +15,12 @@ from opera_utils import get_dates
 from osgeo_utils import gdal_calc
 
 from dolphin import io
-from dolphin._types import Filename
+from dolphin._types import Filename, PhaseLinkBackend, ShpBackend
 from dolphin.io import VRTStack
 from dolphin.similarity import create_similarities
 from dolphin.stack import CompressedSlcPlan, MiniStackPlanner
 
+from ._inline_ps import InlinePS
 from .config import ShpMethod
 from .single import run_wrapped_phase_single
 
@@ -61,6 +62,10 @@ def run_wrapped_phase_sequential(
     baseline_lag: Optional[int] = None,
     flatten: bool = True,
     max_workers: int = 1,
+    backend: PhaseLinkBackend = "jax",
+    cubecl_device: int = 0,
+    shp_backend: ShpBackend | None = None,
+    inline_ps: InlinePS | None = None,
     **tqdm_kwargs,
 ) -> tuple[
     list[Path],
@@ -101,6 +106,8 @@ def run_wrapped_phase_sequential(
         ministack_size, compressed_idx=new_compressed_reference_idx
     )
 
+    if inline_ps is not None and len(ministacks) != 1:
+        raise ValueError("Inline PS selection requires a single ministack")
     logger.info(f"File range start: {Path(slc_vrt_stack.file_list[0]).name}")
     logger.info(f"File range end: {Path(slc_vrt_stack.file_list[-1]).name}")
     logger.info(f"Output folder: {output_folder}")
@@ -138,6 +145,7 @@ def run_wrapped_phase_sequential(
             cur_vrt = VRTStack(
                 cur_files,
                 outfile=output_folder / f"{start_end}.vrt",
+                keep_open=True,
                 sort_files=False,
                 subdataset=slc_vrt_stack.subdataset,
             )
@@ -167,6 +175,10 @@ def run_wrapped_phase_sequential(
                 nearest_n_coherence=nearest_n_coherence,
                 block_shape=block_shape,
                 baseline_lag=baseline_lag,
+                backend=backend,
+                cubecl_device=cubecl_device,
+                shp_backend=shp_backend,
+                inline_ps=inline_ps,
                 flatten=flatten,
                 max_workers=max_workers,
                 **tqdm_kwargs,
@@ -237,6 +249,8 @@ def run_wrapped_phase_sequential(
             sim_type="median",
             block_shape=block_shape,
             nearest_n=similarity_nearest_n,
+            backend=backend,
+            cubecl_device=cubecl_device,
             num_threads=2,
             add_overviews=False,
         )

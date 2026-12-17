@@ -186,26 +186,26 @@ def test_crlb_with_empirical_coherence(num_acq: int, neighbor_samples: int) -> N
     )
 
     # Basic sanity checks
-    assert not np.any(np.isnan(std_np)), (
-        "NumPy implementation produced NaNs with empirical matrix"
-    )
-    assert not np.any(np.isnan(std_jax)), (
-        "JAX implementation produced NaNs with empirical matrix"
-    )
-    assert std_np.shape == (num_acq,), (
-        f"Expected shape ({num_acq},), got {std_np.shape}"
-    )
-    assert std_jax.shape == (num_acq,), (
-        f"Expected shape ({num_acq},), got {std_jax.shape}"
-    )
+    assert not np.any(
+        np.isnan(std_np)
+    ), "NumPy implementation produced NaNs with empirical matrix"
+    assert not np.any(
+        np.isnan(std_jax)
+    ), "JAX implementation produced NaNs with empirical matrix"
+    assert std_np.shape == (
+        num_acq,
+    ), f"Expected shape ({num_acq},), got {std_np.shape}"
+    assert std_jax.shape == (
+        num_acq,
+    ), f"Expected shape ({num_acq},), got {std_jax.shape}"
     assert std_np[0] == 0.0, "Reference epoch should have zero std"
     assert std_jax[0] == 0.0, "Reference epoch should have zero std"
-    assert np.all(std_np[1:] > 0), (
-        "All non-reference epochs should have positive std (NumPy)"
-    )
-    assert np.all(std_jax[1:] > 0), (
-        "All non-reference epochs should have positive std (JAX)"
-    )
+    assert np.all(
+        std_np[1:] > 0
+    ), "All non-reference epochs should have positive std (NumPy)"
+    assert np.all(
+        std_jax[1:] > 0
+    ), "All non-reference epochs should have positive std (JAX)"
 
     # The empirical and theoretical should be reasonably close, but differ
     # due to sampling variation and potential positive definiteness issues

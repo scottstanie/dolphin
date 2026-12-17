@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from threading import Lock
 from typing import Optional
@@ -17,19 +18,53 @@ from tqdm.auto import tqdm
 
 from dolphin import io, shp, similarity
 from dolphin._decorators import atomic_output
-from dolphin._types import Filename, HalfWindow, Strides
-from dolphin.io import BlockIndices, EagerLoader, StridedBlockManager, VRTStack
+from dolphin._native import dolphin_core
+from dolphin._types import Filename, HalfWindow, PhaseLinkBackend, ShpBackend, Strides
+from dolphin.io import BlockIndices, StridedBlockManager, VRTStack
 from dolphin.phase_link import PhaseLinkRuntimeError, compress, run_phase_linking
 from dolphin.ps import calc_ps_block
 from dolphin.stack import MiniStackInfo
 from dolphin.utils import DummyProcessPoolExecutor, grow_nodata_region
 
+from ._inline_ps import InlinePS
 from ._phase_uncertainty import PhaseUncertaintyFiles
 from .config import ShpMethod
 
 logger = logging.getLogger("dolphin")
 
 __all__ = ["run_wrapped_phase_single"]
+
+
+_Block = tuple[BlockIndices, BlockIndices, BlockIndices, BlockIndices, BlockIndices]
+
+
+def _read_blocks(
+    reader: VRTStack,
+    blocks: list[_Block],
+    block_shape: tuple[int, int],
+    inline_ps: InlinePS | None = None,
+) -> Iterator[tuple[_Block, np.ndarray]]:
+    """Read at most one haloed block ahead on a single, dedicated GDAL thread."""
+
+    def read(block: _Block) -> np.ndarray:
+        rows, cols = block[2]
+        if inline_ps is not None:
+            rows, cols = inline_ps.read_slices(rows, cols)
+        return reader[..., rows, cols]
+
+    # Avoid an extra large allocation per burst for unusually deep stacks.
+    size = reader.shape[0] * block_shape[0] * block_shape[1] * np.dtype("c8").itemsize
+    if len(blocks) < 2 or size > 192 * 1024**2:
+        for block in blocks:
+            yield block, read(block)
+        return
+    with ThreadPoolExecutor(1, thread_name_prefix="slc-reader") as pool:
+        pending = pool.submit(read, blocks[0])
+        for block, following in pairwise(blocks):
+            data = pending.result()
+            pending = pool.submit(read, following)
+            yield block, data
+        yield blocks[-1], pending.result()
 
 
 @dataclass
@@ -70,12 +105,18 @@ def run_wrapped_phase_single(
     baseline_lag: Optional[int] = None,
     flatten: bool = True,
     max_workers: int = 1,
+    backend: PhaseLinkBackend = "jax",
+    cubecl_device: int = 0,
+    shp_backend: ShpBackend | None = None,
+    inline_ps: InlinePS | None = None,
     **tqdm_kwargs,
 ):
     """Estimate wrapped phase for one ministack.
 
     Output files will all be placed in the provided `output_folder`.
     """
+    # Resolve the optional module before starting the background writer.
+    core = dolphin_core() if backend != "jax" else None
     if strides is None:
         strides = {"x": 1, "y": 1}
     # TODO: extract common stuff between here and sequential
@@ -96,8 +137,13 @@ def run_wrapped_phase_single(
     nrows, ncols = vrt_stack.shape[-2:]
 
     nodata_mask = _get_nodata_mask(mask_file, nrows, ncols)
-    ps_mask = _get_ps_mask(ps_mask_file, nrows, ncols)
-    amp_mean, amp_variance = _get_amp_mean_variance(amp_mean_file, amp_dispersion_file)
+    if inline_ps is None:
+        ps_mask = _get_ps_mask(ps_mask_file, nrows, ncols)
+        amp_mean, amp_variance = _get_amp_mean_variance(
+            amp_mean_file, amp_dispersion_file
+        )
+    else:
+        inline_ps.setup(output_folder, vrt_stack.outfile)
 
     xhalf, yhalf = half_window["x"], half_window["y"]
 
@@ -111,9 +157,6 @@ def run_wrapped_phase_single(
         f" {first_real_slc_idx} compressed SLCs. "
     )
     logger.info(msg)
-
-    # Create the background writer for this ministack
-    writer = io.BackgroundBlockWriter()
 
     logger.info(f"Total stack size (in pixels): {vrt_stack.shape}")
     # Set up the output folder with empty files to write into
@@ -233,32 +276,19 @@ def run_wrapped_phase_single(
         strides=strides_tup,
         half_window=half_window_tup,
     )
-    # Set up the background loader
-    loader = EagerLoader(reader=vrt_stack, block_shape=block_shape)
-    # Queue all input slices, skip ones that are all nodata
-    blocks: list[
-        tuple[BlockIndices, BlockIndices, BlockIndices, BlockIndices, BlockIndices]
-    ] = []
-    # Queue all input slices, skip ones that are all nodata
+    blocks: list[_Block] = []
     for b in block_manager.iter_blocks():
         in_rows, in_cols = b[2]
         # nodata_mask is numpy convention: True for bad (masked).
-        if nodata_mask[in_rows, in_cols].all():
+        if inline_ps is None and nodata_mask[in_rows, in_cols].all():
             continue
-        # loader.queue_read(in_rows, in_cols)
         blocks.append(b)
-    ###########################
     write_lock = Lock()
-    read_lock = Lock()
 
     Executor = ThreadPoolExecutor if max_workers > 1 else DummyProcessPoolExecutor
     pbar = tqdm(total=len(blocks), **tqdm_kwargs)
 
-    def _process_block(
-        block: tuple[
-            BlockIndices, BlockIndices, BlockIndices, BlockIndices, BlockIndices
-        ],
-    ):
+    def _process_block(block: _Block, cur_data: np.ndarray) -> None:
         (
             (out_rows, out_cols),
             (out_trim_rows, out_trim_cols),
@@ -266,26 +296,39 @@ def run_wrapped_phase_single(
             (in_no_pad_rows, in_no_pad_cols),
             (in_trim_rows, in_trim_cols),
         ) = block
-        with read_lock:
-            cur_data, _ = loader.read(in_rows, in_cols)
+        window = (in_rows, in_cols)
+        if inline_ps is not None:
+            selected, mean, variance = inline_ps.process(
+                cur_data, in_rows, in_cols, writer
+            )
+            if nodata_mask[window].all():
+                return
+            # Drop the unlooked edge used only in the full-resolution PS files.
+            cur_data = cur_data[:, : selected.shape[0], : selected.shape[1]]
         if np.all(cur_data == 0) or np.isnan(cur_data).all():
-            return block, None, None, None
+            return
 
-        cur_data = cur_data.astype(np.complex64)
+        cur_data = cur_data.astype(np.complex64, copy=False)
 
         # Only actually compute if we need this one
         amp_stack = np.abs(cur_data) if shp_method == "ks" else None
+
+        if inline_ps is None:
+            selected = ps_mask[window]
+            mean = amp_mean[window] if amp_mean is not None else None
+            variance = amp_variance[window] if amp_variance is not None else None
 
         # Compute the neighbor_arrays for this block
         neighbor_arrays = shp.estimate_neighbors(
             halfwin_rowcol=(yhalf, xhalf),
             alpha=shp_alpha,
             strides=Strides(y=strides_tup[0], x=strides_tup[1]),
-            mean=amp_mean[in_rows, in_cols] if amp_mean is not None else None,
-            var=amp_variance[in_rows, in_cols] if amp_variance is not None else None,
+            mean=mean,
+            var=variance,
             nslc=shp_nslc,
             amp_stack=amp_stack,
             method=shp_method,
+            backend=shp_backend or backend,
         )
         try:
             pl_output = run_phase_linking(
@@ -297,16 +340,18 @@ def run_wrapped_phase_single(
                 zero_correlation_threshold=zero_correlation_threshold,
                 reference_idx=ministack.output_reference_idx,
                 nodata_mask=nodata_mask[in_rows, in_cols],
-                ps_mask=ps_mask[in_rows, in_cols],
+                ps_mask=selected,
                 neighbor_arrays=neighbor_arrays,
                 baseline_lag=baseline_lag,
-                avg_mag=amp_mean[in_rows, in_cols] if amp_mean is not None else None,
+                avg_mag=mean,
                 first_real_slc_idx=ministack.first_real_slc_idx,
                 compute_crlb=write_crlb,
                 crlb_num_looks=crlb_num_looks,
                 uncertainty_block_grid=uncertainty_block_grid,
                 mask_input_ps=mask_input_ps,
                 nearest_n_coherence=nearest_n_coherence,
+                backend=backend,
+                cubecl_device=cubecl_device,
                 flatten=flatten,
             )
         except PhaseLinkRuntimeError as e:
@@ -320,7 +365,7 @@ def run_wrapped_phase_single(
                 logger.debug(msg)
             else:
                 logger.warning(msg)
-            return block, None, None, None
+            return
 
         # Fill in the nan values with 0
         np.nan_to_num(pl_output.cpx_phase, copy=False)
@@ -329,17 +374,23 @@ def run_wrapped_phase_single(
         np.nan_to_num(pl_output.closure_phase_coh, copy=False)
 
         # Compress the ministack using only the non-compressed SLCs
-        # Get the mean to set as pixel magnitudes
-        abs_stack = np.abs(cur_data[first_real_slc_idx:, in_trim_rows, in_trim_cols])
-        cur_data_mean, cur_amp_dispersion, _ = calc_ps_block(abs_stack)
-        cur_comp_slc = compress(
-            # Get the inner portion of the full-res SLC data
-            cur_data[:, in_trim_rows, in_trim_cols],
-            pl_output.cpx_phase[:, out_trim_rows, out_trim_cols],
-            first_real_slc_idx=first_real_slc_idx,
-            slc_mean=cur_data_mean,
-            reference_idx=ministack.compressed_reference_idx,
-        )
+        inner = cur_data[:, in_trim_rows, in_trim_cols]
+        phase = pl_output.cpx_phase[:, out_trim_rows, out_trim_cols]
+        if core is None:
+            cur_data_mean, cur_amp_dispersion, _ = calc_ps_block(
+                np.abs(inner[first_real_slc_idx:])
+            )
+            cur_comp_slc = compress(
+                inner,
+                phase,
+                first_real_slc_idx=first_real_slc_idx,
+                slc_mean=cur_data_mean,
+                reference_idx=ministack.compressed_reference_idx,
+            )
+        else:
+            cur_comp_slc, cur_amp_dispersion = core.compress_block(
+                inner, phase, first_real_slc_idx, ministack.compressed_reference_idx
+            )
 
         # Save each of the MLE estimates (ignoring those corresponding to
         # compressed SLCs indexes)
@@ -447,15 +498,25 @@ def run_wrapped_phase_single(
                 )
             pbar.update()
 
-    with Executor(max_workers) as exc:
-        # Consume all blocks from the `.map` call
-        deque(exc.map(_process_block, blocks))
-
-    # Block until all the writers for this ministack have finished
-    logger.info(f"Waiting to write {writer.num_queued} blocks of data.")
-    writer.notify_finished()
+    writer = io.BackgroundBlockWriter(max_open_files=64)
+    try:
+        with Executor(max_workers) as exc:
+            # Executor.map eagerly schedules the entire iterable on Python
+            # <= 3.13. Limit the number of live SLC blocks to the worker count.
+            active: deque[Future[None]] = deque()
+            for block, data in _read_blocks(vrt_stack, blocks, block_shape, inline_ps):
+                active.append(exc.submit(_process_block, block, data))
+                if len(active) >= max_workers:
+                    active.popleft().result()
+            for job in active:
+                job.result()
+    finally:
+        pbar.close()
+        logger.info(f"Waiting to write {writer.num_queued} blocks of data.")
+        writer.notify_finished()
+    if inline_ps is not None:
+        inline_ps.finish()
     logger.info(f"Finished ministack of size {vrt_stack.shape}.")
-    loader.notify_finished()
 
     logger.info("Repacking phase linking outputs for more compression")
     io.repack_rasters(phase_linked_slc_files, keep_bits=12)
@@ -467,6 +528,8 @@ def run_wrapped_phase_single(
         num_threads=1,
         add_overviews=False,
         nearest_n=similarity_nearest_n,
+        backend=backend,
+        cubecl_device=cubecl_device,
         block_shape=block_shape,
     )
 

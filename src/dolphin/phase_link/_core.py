@@ -12,7 +12,8 @@ from jax import Array, jit, lax
 from jax.scipy.linalg import cho_factor, cho_solve
 from jax.typing import ArrayLike
 
-from dolphin._types import HalfWindow, Strides
+from dolphin._native import dolphin_core
+from dolphin._types import HalfWindow, PhaseLinkBackend, Strides
 from dolphin.utils import take_looks
 
 from . import covariance, crlb, metrics
@@ -115,6 +116,8 @@ def run_phase_linking(
     nearest_n_coherence: int = 0,
     crlb_num_looks: float | None = None,
     uncertainty_block_grid: tuple[int, int] | None = None,
+    backend: PhaseLinkBackend = "jax",
+    cubecl_device: int = 0,
 ) -> PhaseLinkOutput:
     """Estimate the linked phase for a stack of SLCs.
 
@@ -193,6 +196,12 @@ def run_phase_linking(
         Compute the empirical sandwich using this many blocks in y and x.
         Requires flatten=False. Mask PS substitutions and inconsistent solves.
 
+    backend : {"jax", "rust", "cubecl"}, optional
+        Use JAX (default), Dolphin Core on CPU, or CubeCL on Metal/CUDA.
+        Install the optional `dolphin-core` package for either native option.
+    cubecl_device : int, optional
+        Index among visible CUDA devices. Use zero for Metal.
+
     Returns
     -------
     PhaseLinkOutput:
@@ -221,7 +230,13 @@ def run_phase_linking(
         ps_mask = np.zeros((rows, cols), dtype=bool)
     else:
         ps_mask = ps_mask.astype(bool)
-    _raise_if_all_nan(slc_stack)
+    if backend not in ("jax", "rust", "cubecl"):
+        raise ValueError(f"Unknown phase-linking backend {backend!r}")
+    # Keep the JAX path unchanged. Most native blocks have complete support
+    # and can be passed directly without two full masks and a stack copy.
+    needs_nan_mask = backend == "jax" or dolphin_core().has_nan(slc_stack)
+    if needs_nan_mask:
+        _raise_if_all_nan(slc_stack)
 
     # Make sure we also are ignoring pixels which are nans for all SLCs
     if nodata_mask.shape != (rows, cols) or ps_mask.shape != (rows, cols):
@@ -231,17 +246,16 @@ def run_phase_linking(
         )
         raise ValueError(msg)
     # for any area that has nans in the SLC stack, mark it as nodata
-    nodata_mask |= np.any(np.isnan(slc_stack), axis=0)
+    if needs_nan_mask:
+        nodata_mask |= np.any(np.isnan(slc_stack), axis=0)
     # Make sure the PS mask didn't have extra burst borders that are nodata here
     ps_mask[nodata_mask] = False
 
-    # Make a copy, and set the masked pixels to np.nan
-    slc_stack_masked = slc_stack.copy()
-    if mask_input_ps:
-        ignore_mask = np.logical_or.reduce((nodata_mask, ps_mask))
+    ignore_mask = (nodata_mask | ps_mask) if mask_input_ps else nodata_mask
+    slc_stack_masked = slc_stack
+    if backend == "jax" or np.any(ignore_mask):
+        slc_stack_masked = slc_stack.copy()
         slc_stack_masked[:, ignore_mask] = np.nan
-    else:
-        slc_stack_masked[:, nodata_mask] = np.nan
 
     cpl_out = run_cpl(
         slc_stack=slc_stack_masked,
@@ -258,6 +272,8 @@ def run_phase_linking(
         flatten=flatten,
         nearest_n_coherence=nearest_n_coherence,
         crlb_num_looks=crlb_num_looks,
+        backend=backend,
+        cubecl_device=cubecl_device,
     )
 
     # Get the smaller, looked versions of the masks
@@ -268,7 +284,10 @@ def run_phase_linking(
     temp_coh = np.array(cpl_out.temp_coh)
 
     # Set as unit-magnitude
-    cpx_phase = np.exp(1j * np.angle(cpl_out.cpx_phase))
+    if backend == "jax":
+        cpx_phase = np.exp(1j * np.angle(cpl_out.cpx_phase))
+    else:
+        cpx_phase = dolphin_core().unit_phases(cpl_out.cpx_phase)
     # Fill in the PS pixels from the original SLC stack, if it was given
     crlb_std_dev = np.array(cpl_out.crlb_std_dev)
     if np.any(ps_mask):
@@ -281,6 +300,7 @@ def run_phase_linking(
             avg_mag,
             reference_idx,
             use_max_ps=use_max_ps,
+            backend=backend,
             crlb_std_dev=crlb_std_dev if compute_crlb else None,
         )
 
@@ -289,7 +309,11 @@ def run_phase_linking(
         # account for the strides when grabbing original data
         # we need to match `io.compute_out_shape` here
         slcs_decimated = decimate(slc_stack, strides)
-        cpx_phase = np.exp(1j * np.angle(cpx_phase)) * np.abs(slcs_decimated)
+        if backend == "jax":
+            cpx_phase = np.exp(1j * np.angle(cpx_phase))
+        else:
+            cpx_phase = dolphin_core().unit_phases(cpx_phase)
+        cpx_phase = cpx_phase * np.abs(slcs_decimated)
 
     closure_phase_coh = np.array(cpl_out.closure_phase_coh)
     # Finally, ensure the nodata regions are 0
@@ -310,6 +334,7 @@ def run_phase_linking(
             np.asarray(cpl_out.estimator),
             mask_looked | ps_looked,
             uncertainty_block_grid,
+            native=backend != "jax",
             use_evd=use_evd,
             beta=beta,
             zero_correlation_threshold=zero_correlation_threshold,
@@ -347,6 +372,8 @@ def run_cpl(
     compute_crlb: bool = True,
     nearest_n_coherence: int = 0,
     crlb_num_looks: float | None = None,
+    backend: PhaseLinkBackend = "jax",
+    cubecl_device: int = 0,
 ) -> PhaseLinkOutput:
     """Run the Combined Phase Linking (CPL) algorithm.
 
@@ -400,6 +427,12 @@ def run_cpl(
         Independent look count for the Fisher diagnostic. If omitted the
         historical square root of the product of half widths is used.
 
+    backend : {"jax", "rust", "cubecl"}, optional
+        Use JAX (default), Dolphin Core on CPU, or CubeCL on Metal/CUDA.
+        Install the optional `dolphin-core` package for either native option.
+    cubecl_device : int, optional
+        Index among visible CUDA devices. Use zero for Metal.
+
     Returns
     -------
     cpx_phase : Array
@@ -419,6 +452,28 @@ def run_cpl(
         shape = (out_rows, out_cols)
 
     """
+    if backend != "jax":
+        if backend not in ("rust", "cubecl"):
+            raise ValueError(f"Unknown phase-linking backend {backend!r}")
+        linked = dolphin_core().run_cpl(
+            slc_stack,
+            half_window,
+            strides,
+            use_evd=use_evd,
+            beta=beta,
+            zero_correlation_threshold=zero_correlation_threshold,
+            reference_idx=reference_idx,
+            neighbor_arrays=neighbor_arrays,
+            baseline_lag=baseline_lag,
+            flatten=flatten,
+            compute_crlb=compute_crlb,
+            nearest_n_coherence=nearest_n_coherence,
+            crlb_num_looks=crlb_num_looks,
+            backend=backend,
+            cubecl_device=cubecl_device,
+        )
+        return PhaseLinkOutput(**linked._asdict())
+
     from dolphin.utils import upsample_nearest
 
     if flatten:
@@ -460,8 +515,14 @@ def run_cpl(
         C_arrays = C_arrays.at[:, :, u_rows, u_cols].set(0.0 + 0j)
         C_arrays = C_arrays.at[:, :, l_rows, l_cols].set(0.0 + 0j)
 
-    closure_phases = compute_nearest_closure_phases_batch(C_arrays)
-    closure_phase_coh = closure_phase_coefficient(C_arrays)
+    # With only first neighbors there are no closed triangles. Subtracting
+    # degenerate terms in the trace formula would divide two roundoff errors.
+    if ns < 3 or (baseline_lag is not None and 0 < baseline_lag < 3):
+        closure_phases = jnp.zeros((*C_arrays.shape[:2], max(ns - 2, 0)), jnp.float32)
+        closure_phase_coh = jnp.zeros(C_arrays.shape[:2], jnp.float32)
+    else:
+        closure_phases = compute_nearest_closure_phases_batch(C_arrays)
+        closure_phase_coh = closure_phase_coefficient(C_arrays)
 
     # Extract nearest-N coherence magnitudes if requested
     if nearest_n_coherence > 0:

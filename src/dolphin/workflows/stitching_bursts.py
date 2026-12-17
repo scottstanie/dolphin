@@ -70,6 +70,7 @@ def run(
     run_burst_align: bool = False,
     burst_align_planar_ramp: bool = False,
     burst_align_max_fringes: float | None = 0.5,
+    use_native: bool = False,
 ) -> StitchedOutputs:
     """Stitch together spatial subsets from phase linking.
 
@@ -121,6 +122,8 @@ def run(
     burst_align_max_fringes : float or None
         Tikhonov prior strength on the planar slopes, in cycles of phase
         across one burst extent. Default 0.5. Pass None to disable.
+    use_native : bool
+        Use Rust for the per-interferogram correlation filter.
 
     Returns
     -------
@@ -164,6 +167,7 @@ def run(
     interferometric_corr_paths = estimate_interferometric_correlations(
         stitched_ifg_paths,
         window_size=corr_window_size,
+        use_native=use_native,
         num_workers=num_workers,
         options=EXTRA_COMPRESSED_TIFF_OPTIONS,
     )

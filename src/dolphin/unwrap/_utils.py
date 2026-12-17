@@ -3,12 +3,27 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+import numpy as np
 import rasterio as rio
+from rasterio.enums import MaskFlags
 
 from dolphin import io
 from dolphin._types import Filename
 
 logger = logging.getLogger("dolphin")
+
+
+def _valid_pixels(src: rio.DatasetReader, band: int) -> np.ndarray:
+    """Respect explicit masks and check both components of zero-masked phasors."""
+    if (
+        src.nodatavals[band - 1] == 0
+        and src.dtypes[band - 1] in ("complex64", "complex128")
+        and src.mask_flag_enums[band - 1] == [MaskFlags.nodata]
+    ):
+        # GDAL's implicit mask compares just the real part to zero. Both
+        # +i and -i are valid interferograms with nonzero magnitude.
+        return src.read(band) != 0
+    return src.read_masks(band).astype(bool)
 
 
 def create_combined_mask(
@@ -52,11 +67,7 @@ def create_combined_mask(
         if not src.nodatavals:
             msg = f"{image_filename} does not have any `nodata` values."
             raise ValueError(msg)
-        # https://rasterio.readthedocs.io/en/stable/topics/masks.html
-        # rasterio loads this where 0 means the pixel is masked, and
-        # 255 is valid.
-        # coerce to True == valid pixels
-        nd_mask = src.read_masks(band).astype(bool)
+        nd_mask = _valid_pixels(src, band)
 
     # In the existing mask, 1 should be valid, 0 invalid
     mask = io.load_gdal(mask_filename).astype(bool)
@@ -101,10 +112,7 @@ def set_nodata_values(
         if not src.nodatavals:
             msg = f"{like_filename} does not have any `nodata` values."
             raise ValueError(msg)
-        # https://rasterio.readthedocs.io/en/stable/topics/masks.html
-        # rasterio loads this where 0 means the pixel is masked
-        # Reform to be like a numpy mask
-        bad_like = ~(src.read_masks(1).astype(bool))
+        bad_like = ~_valid_pixels(src, 1)
 
     with rio.open(filename, "r+") as dst:
         # We also want to keep the currently-nodata-pixels as nodata,

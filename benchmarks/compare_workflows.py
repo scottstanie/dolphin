@@ -19,6 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+from rasterio.enums import MaskFlags
 
 
 def inventory(root: Path) -> dict[str, list[Path]]:
@@ -74,6 +75,25 @@ def inventory(root: Path) -> dict[str, list[Path]]:
     return {key: paths for key, paths in groups.items() if paths}
 
 
+def _read(
+    src: rasterio.DatasetReader, indexes: int | None
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return finite samples and their validity, including quadrature phasors."""
+    if (
+        src.dtypes[0] in ("complex64", "complex128")
+        and src.nodata == 0
+        and src.mask_flag_enums[0] == [MaskFlags.nodata]
+    ):
+        # Avoid GDAL's real-component-only nodata mask.
+        data = src.read(indexes)
+        return data, (data != 0) & np.isfinite(data)
+    arr = src.read(indexes, masked=True)
+    valid = ~np.ma.getmaskarray(arr) & np.isfinite(arr.data)
+    if np.iscomplexobj(arr):
+        valid &= arr.data != 0
+    return arr.data, valid
+
+
 def compare(
     left: Path,
     right: Path,
@@ -96,16 +116,12 @@ def compare(
             ):
                 raise ValueError(f"Grid or band metadata mismatch for {path}")
             indexes = None if family == "phase_factor" else 1
-            x, y = a.read(indexes, masked=True), b.read(indexes, masked=True)
+            x, valid_x = _read(a, indexes)
+            y, valid_y = _read(b, indexes)
             unit = a.units[0]
-        valid_x = ~np.ma.getmaskarray(x) & np.isfinite(x.data)
-        valid_y = ~np.ma.getmaskarray(y) & np.isfinite(y.data)
-        if np.iscomplexobj(x):
-            valid_x &= x.data != 0
-            valid_y &= y.data != 0
         changes += int((valid_x != valid_y).sum())
         good = valid_x & valid_y
-        u, v = x.data[good], y.data[good]
+        u, v = x[good], y[good]
         if np.iscomplexobj(x):
             # Exact products of the f32 components avoid spurious nonzero
             # angles from fused multiply-add for identical complex64 arrays.

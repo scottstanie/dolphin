@@ -39,6 +39,7 @@ def test_compare_complex_pixels(tmp_path, monkeypatch):
     from benchmarks.compare_workflows import compare
 
     data = np.full((4, 5), 0.4 + 1.7j, dtype=np.complex64)
+    data[1, 0:2] = [-1j, 1j]
     root = tmp_path / "ref"
     other = tmp_path / "new"
     path = Path("test.tif")

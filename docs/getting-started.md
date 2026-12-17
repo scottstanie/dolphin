@@ -1,5 +1,9 @@
---8<-- "README.md:25:100"
+For the experimental Rust, Metal and CUDA backends, see the
+[Dolphin Core guide](dolphin-core.md) and
+[performance and numerical checks](dolphin-core-benchmarks.md).
 
-For a more complete tutorial, see our [notebooks](notebooks)
+--8<-- "README.md:getting-started"
+
+See the [tutorial notebooks](tutorials.md) for worked examples.
 
 For help with installing locally and contributing, see the [full developer setup instructions](developer-setup.md).

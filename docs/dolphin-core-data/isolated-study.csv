@@ -1,0 +1,5 @@
+host,case,backend,files,bands,samples,changed_bands,changed_samples,mask_changes,maximum
+canis,nisar,cubecl,3210,3536,149864448,0,0,0,0.0
+canis,nisar,rust,3210,3536,149864448,0,0,0,0.0
+DNN25,capella,cubecl,3770,4241,249004032,483,11425871,0,0.001953125
+DNN25,capella,rust,3770,4241,249004032,483,11425887,0,0.001953125

@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 
@@ -78,6 +79,34 @@ def test_schedule(bench, monkeypatch, tmp_path, capsys):
     assert row.split()[6:] == ["12", "2"]
     with pytest.raises(SystemExit):
         bench.main()
+
+
+def test_grid_coverage(bench):
+    """Count complete factors per pixel, including changes with equal totals."""
+    from benchmarks.phase_link_core import _complete_factors, compare
+
+    reference = np.ones((2, 3, 5, 4))
+    reference[1, 0] = np.nan
+    actual = np.ones_like(reference)
+    actual[0, 1, 4, 0] = np.nan
+    errors = compare({"factor": actual}, {"factor": reference})
+    assert errors["factor"]["mask_changes"] == 21
+    assert errors["factor"]["pixel_mask_changes"] == 2
+    errors["cpx_phase"] = {"mask_changes": 0, "above_1e-3": 0}
+    row = {"median_s": 1, "median_cpu_s": 2, "first_s": 3, "pixels": 6}
+    n = int(_complete_factors(actual).sum())
+    assert n == _complete_factors(reference).sum() == 5
+    table = bench.summarize(
+        [
+            dict(row, label="jax-cpu", factor_pixels=n),
+            dict(row, label="rust", factor_pixels=n, errors=errors),
+            dict(row, label="rust", factor_pixels=n - 1, errors=errors),
+        ]
+    )
+    header, jax, rust, *_ = table.splitlines()
+    assert "Factors/total" in header
+    assert jax.split()[-2:] == ["5/6", "0"]
+    assert rust.split()[-2:] == ["4/6", "2"]
 
 
 def test_changed_inputs(bench, monkeypatch):

@@ -99,6 +99,11 @@ def inputs(args: argparse.Namespace) -> tuple[np.ndarray, dict]:
     return stack, kwargs
 
 
+def _complete_factors(factor: np.ndarray) -> np.ndarray:
+    """Mark pixels with finite sampling factors for every date and block."""
+    return np.isfinite(factor).all(axis=(-2, -1))
+
+
 def compare(actual: dict, expected: dict) -> dict:
     """Check all stored bits as well as numerical errors on common valid pixels."""
     if actual.keys() != expected.keys():
@@ -131,6 +136,10 @@ def compare(actual: dict, expected: dict) -> dict:
             ),
             "above_1e-3": int(np.sum(err > 1e-3)),
         }
+        if name == "factor":
+            report[name]["pixel_mask_changes"] = int(
+                np.count_nonzero(_complete_factors(x) != _complete_factors(y))
+            )
     return report
 
 
@@ -349,6 +358,7 @@ def check_evd(
         "phases": err.size,
         "above_1mrad": int((err > 1e-3).sum()),
         "above_100mrad": int((err > 0.1).sum()),
+        "pixels_above_1mrad": int((err > 1e-3).any(axis=1).sum()),
         "pixels_above_100mrad": int((err > 0.1).any(axis=1).sum()),
         "median_rad": float(np.median(err)) if err.size else None,
         "p99_rad": float(np.quantile(err, 0.99)) if err.size else None,
@@ -491,6 +501,8 @@ def main() -> None:
         "valid_pixels": int(np.isfinite(result["temp_coh"]).sum()),
         "emi_pixels": int(result["estimator"].sum()),
     }
+    if "factor" in result:
+        report["factor_pixels"] = int(_complete_factors(result["factor"]).sum())
     if args.check_evd:
         report["direct_evd"] = check_evd(stack, kwargs, result["cpx_phase"])
     if args.save:

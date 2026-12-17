@@ -57,6 +57,7 @@ def test_direct_evd_checks_all_non_ps_windows(monkeypatch):
         (phases * phases[2].conj())[:, None, None], (3, 3, 5)
     ).copy()
     phase[1, 2, 4] *= np.exp(0.5j)
+    phase[0, 2, 4] *= np.exp(0.002j)
     phase[:, 1, 1] = np.nan
     ps = np.zeros((7, 11), bool)
     ps[0, 0] = True
@@ -74,7 +75,8 @@ def test_direct_evd_checks_all_non_ps_windows(monkeypatch):
     result = check_evd(stack, options, phase)
     assert result["ps"] == result["unsupported"] == result["invalid_output"] == 1
     assert result["compared"] == 12 and result["phases"] == 24
-    assert result["above_1mrad"] == result["pixels_above_100mrad"] == 1
+    assert result["above_1mrad"] == 2
+    assert result["pixels_above_1mrad"] == result["pixels_above_100mrad"] == 1
     assert result["max_rad"] == pytest.approx(0.5)
     assert (result["worst_row"], result["worst_col"], result["worst_date"]) == (2, 4, 1)
     assert result["worst_eigenvalue_ratio"] == pytest.approx(0)

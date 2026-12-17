@@ -76,6 +76,9 @@ def summarize(results: list[dict]) -> str:
         "Backend       First ms   Warm ms    CPU ms  vs JAX CPU  vs JAX CUDA"
         "    >1 mrad    Masks"
     ]
+    grid = "factor_pixels" in results[0]
+    if grid:
+        rows[0] += "   Factors/total  Changed"
     groups = {
         label: [r for r in results if r["label"] == label]
         for label in dict.fromkeys(r["label"] for r in results)
@@ -94,10 +97,25 @@ def summarize(results: list[dict]) -> str:
             f"{label:<12} {1000 * cold:9.2f} {1000 * wall:9.2f} {1000 * cpu:9.2f}"
             f" {times['jax-cpu'] / wall:10.2f}x {cuda:>12} {count:10} {masks:8}"
         )
+        if grid:
+            complete = min(d["factor_pixels"] for d in group)
+            changed = [
+                d["errors"]["factor"]["pixel_mask_changes"]
+                for d in group
+                if "errors" in d
+            ]
+            coverage = f"{complete}/{group[0]['pixels']}"
+            rows[-1] += f" {coverage:>15} {max(changed, default=0):8}"
     rows.append(
-        "CPU ms sums host threads per warm call. Counts are maxima across"
+        "CPU ms sums host threads per warm call. Differences are maxima across"
         " rounds against JAX CPU."
     )
+    if grid:
+        rows.append(
+            "Factors/total gives the minimum coverage across rounds, requiring"
+            " every date and block to be finite. Changed gives the number of"
+            " pixels where this mask differs."
+        )
     return "\n".join(rows)
 
 

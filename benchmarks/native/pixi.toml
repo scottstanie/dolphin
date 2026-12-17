@@ -1,0 +1,47 @@
+[workspace]
+name = "dolphin-native-demo"
+channels = ["conda-forge"]
+platforms = ["osx-arm64", "linux-64"]
+
+[dependencies]
+python = "3.13.*"
+gdal = "3.12.*"
+libgdal-hdf5 = "*"
+libgdal-netcdf = "*"
+h5py = ">=3.6"
+numpy = "2.4.*"
+pydantic = ">=2.1"
+pyproj = ">=3.3"
+rasterio = ">=1.3"
+rich = "*"
+"ruamel.yaml" = ">=0.15"
+scipy = ">=1.12"
+threadpoolctl = ">=3.0"
+tqdm = ">=4.60"
+tyro = ">=0.9.20"
+snaphu = ">=0.4.1,<0.5"
+# Needed only by the optional Sarlet adapter.
+loguru = "*"
+setuptools_scm = ">=10.3"
+# The burst benchmark records child processes and builds workflow YAML.
+psutil = ">=5.9"
+pyyaml = ">=6"
+
+[pypi-dependencies]
+opera-utils = ">=0.25.9"
+whirlwind-insar = "==0.10.*"
+dolphin-core = { path = "../../core" }
+
+[activation.env]
+PYTHONPATH = "$PIXI_PROJECT_ROOT/../../src"
+PYTHONNOUSERSITE = "1"
+OPENBLAS_NUM_THREADS = "1"
+OMP_NUM_THREADS = "1"
+VECLIB_MAXIMUM_THREADS = "1"
+
+[tasks]
+version = { cmd = "python -m setuptools_scm --force-write-version-files > /dev/null", cwd = "../.." }
+dolphin = { cmd = "python -m dolphin", depends-on = ["version"] }
+standalone = "python \"$PIXI_PROJECT_ROOT/../../core/examples/standalone.py\""
+bursts = { cmd = "python \"$PIXI_PROJECT_ROOT/../parallel_bursts.py\"", depends-on = ["version"] }
+block = { cmd = "python \"$PIXI_PROJECT_ROOT/../phase_link_core.py\"", depends-on = ["version"] }

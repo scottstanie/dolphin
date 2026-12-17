@@ -425,7 +425,10 @@ def test_burst_velocity_config(tmp_path, monkeypatch, backend):
     assert "timeseries_options" not in settings
     command += ["--through-velocity", "16", "32"]
     parallel_bursts.main()
-    assert settings["unwrap_options"]["unwrap_method"] == "whirlwind"
+    unwrap = settings["unwrap_options"]
+    assert unwrap["unwrap_method"] == "whirlwind"
+    assert unwrap["n_parallel_jobs"] == 1
+    assert unwrap["whirlwind_options"]["num_threads"] == 2
     ts = settings["timeseries_options"]
     assert ts["reference_point"] == [16, 32]
     assert ts["method"] == "L1" and ts["run_velocity"]
@@ -433,9 +436,36 @@ def test_burst_velocity_config(tmp_path, monkeypatch, backend):
         assert "backend" not in ts
     else:
         assert ts["backend"] == "rust"
-    command.remove("--stitch")
-    with pytest.raises(SystemExit):
+    command += ["--unwrap-workers", "4", "--whirlwind-threads", "8"]
+    parallel_bursts.main()
+    unwrap = settings["unwrap_options"]
+    assert unwrap["n_parallel_jobs"] == 4
+    assert unwrap["whirlwind_options"]["num_threads"] == 8
+    assert settings["worker_settings"]["threads_per_worker"] == 2
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        "--through-velocity 1 2",
+        "--stitch --unwrap-workers 2",
+        "--stitch --through-velocity 1 2 --whirlwind-threads 0",
+        "--stitch --through-velocity 1 2 --unwrap-workers 0",
+    ],
+)
+def test_burst_invalid_concurrency(monkeypatch, options):
+    """Reject missing mosaic settings or invalid pool sizes before creating outputs."""
+    import sys
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import parallel_bursts
+
+    command = ["parallel_bursts", "rust", "out", "t001", "t002", *options.split()]
+    monkeypatch.setattr(sys, "argv", command)
+    monkeypatch.setattr(parallel_bursts, "benchmark", lambda _args: pytest.fail())
+    with pytest.raises(SystemExit) as err:
         parallel_bursts.main()
+    assert err.value.code == 2
 
 
 def test_replay_sampling_masks(tmp_path, monkeypatch):

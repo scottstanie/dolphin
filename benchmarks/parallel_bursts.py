@@ -7,6 +7,8 @@ process through Dolphin's wrapped-phase workflow, with no cross-track mosaic.
 `--stitch` runs Dolphin's own multiprocessing and mosaicking on common dates
 on a single track. Add `--through-velocity ROW COL` to include Whirlwind,
 L1 inversion and velocity at a shared reference pixel on the stitched grid.
+Whirlwind uses one shared thread pool across concurrent pairs. Tune that
+pool separately from the threads per burst worker.
 
 Requires psutil. Use `taskset` on Linux for a fixed CPU budget. The measured
 time includes imports, PS, SHP, compression, similarity, IFGs and file I/O.
@@ -88,9 +90,9 @@ def config(
     if through:
         unwrap.update(
             unwrap_method="whirlwind",
-            n_parallel_jobs=1,
+            n_parallel_jobs=args.unwrap_workers,
             whirlwind_options={
-                "num_threads": args.threads,
+                "num_threads": args.whirlwind_threads,
                 "interpolate": True,
                 "interp_cutoff": 0.3,
             },
@@ -161,7 +163,7 @@ def benchmark(args: argparse.Namespace) -> None:
     env["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
     env["RAYON_NUM_THREADS"] = str(args.threads)
     env["NUMBA_NUM_THREADS"] = str(args.threads)
-    env["WHIRLWIND_NUM_THREADS"] = str(args.threads)
+    env["WHIRLWIND_NUM_THREADS"] = str(args.whirlwind_threads)
     backend = "jax" if args.backend.startswith("jax") else args.backend
     jobs = []
     if args.stitch:
@@ -249,7 +251,8 @@ def benchmark(args: argparse.Namespace) -> None:
         "backend": args.backend,
         "stitch": args.stitch,
         "through_velocity": args.through_velocity,
-        "whirlwind_threads": args.threads if args.through_velocity else None,
+        "whirlwind_threads": args.whirlwind_threads if args.through_velocity else None,
+        "unwrap_workers": args.unwrap_workers if args.through_velocity else None,
         "opera_archive": args.archive is not None,
         "h5_chunk_reader": args.h5_chunks,
         "interferogram_cache_mib": args.ifg_cache_mib,
@@ -316,6 +319,16 @@ def main() -> None:
         metavar=("ROW", "COL"),
         help="Unwrap and invert at a common zero-based pixel in the stitched grid.",
     )
+    parser.add_argument(
+        "--unwrap-workers",
+        type=int,
+        help="Maximum concurrent pairs during unwrapping (default 1).",
+    )
+    parser.add_argument(
+        "--whirlwind-threads",
+        type=int,
+        help="Shared Whirlwind thread pool size (defaults to --threads).",
+    )
     parser.add_argument("--block", type=int, nargs=2, default=(512, 576))
     parser.add_argument("--half", type=int, nargs=2, default=(5, 11))
     parser.add_argument("--strides", type=int, nargs=2, default=(3, 6))
@@ -326,6 +339,16 @@ def main() -> None:
         not args.stitch or min(args.through_velocity) < 0 or args.dates < 3
     ):
         parser.error("--through-velocity requires --stitch, valid indices and 3+ dates")
+    if args.through_velocity is None and (
+        args.unwrap_workers is not None or args.whirlwind_threads is not None
+    ):
+        parser.error("Unwrapping concurrency options require --through-velocity")
+    if args.whirlwind_threads is None:
+        args.whirlwind_threads = args.threads
+    if args.unwrap_workers is None:
+        args.unwrap_workers = 1
+    if min(args.whirlwind_threads, args.unwrap_workers) < 1:
+        parser.error("Whirlwind thread and worker counts must be positive")
     if args.ifg_cache_mib is not None and (
         not args.stitch or args.backend.startswith("jax") or args.ifg_cache_mib < 0
     ):

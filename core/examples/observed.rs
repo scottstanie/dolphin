@@ -51,13 +51,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         .zip(&dispersion)
         .map(|(m, d)| (m * m + (m * d).powi(2)) * 0.5)
         .collect();
-    let chi2 = 10.827_566; // Upper 0.001 quantile with one degree of freedom.
+    let chi2 = 10.827_566_170_662_733; // Upper 0.001 quantile with one degree of freedom.
     let neighbors = glrt(
         &scale,
         [rows, cols],
         options.half_window,
         options.strides,
-        chi2 / n as f32,
+        chi2 / n as f64,
     )?;
     let weights: Vec<_> = neighbors
         .into_iter()

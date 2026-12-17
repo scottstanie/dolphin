@@ -160,7 +160,7 @@ fn _glrt<'py>(
     scale: numpy::PyReadonlyArray2<'py, f32>,
     half_window: [usize; 2],
     strides: [usize; 2],
-    threshold: f32,
+    threshold: f64,
 ) -> PyResult<Bound<'py, PyArray1<bool>>> {
     let shape = [scale.shape()[0], scale.shape()[1]];
     if !scale.is_c_contiguous() {

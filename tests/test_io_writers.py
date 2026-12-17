@@ -1,11 +1,14 @@
 import warnings
 from pathlib import Path
+from queue import Queue
+from threading import Event
 
 import numpy as np
 import pytest
 import rasterio as rio
 from rasterio.errors import NotGeoreferencedWarning
 
+from dolphin.io._background import BackgroundWriter
 from dolphin.io._core import get_raster_units, load_gdal
 from dolphin.io._writers import (
     BackgroundBlockWriter,
@@ -18,6 +21,56 @@ from dolphin.io._writers import (
 
 # Get combinations of slices
 slices_to_test = [slice(None), 1, slice(0, 10, 2)]
+
+
+def test_idle_writer_wakes_on_finish(monkeypatch):
+    """Wake an idle worker without waiting for its polling interval."""
+    waiting = Event()
+
+    class ObservedQueue(Queue):
+        def get(self, *args, **kwargs):
+            waiting.set()
+            return super().get(*args, **kwargs)
+
+    class Writer(BackgroundWriter):
+        def write(self, _item):
+            pytest.fail("No work submitted")
+
+    monkeypatch.setattr("dolphin.io._background.Queue", ObservedQueue)
+    writer = Writer(timeout=5)
+    assert waiting.wait(timeout=2)
+    writer.notify_finished(timeout=1)
+    assert not writer._thread.is_alive()
+    assert writer.num_queued == 0
+    writer.notify_finished()
+    assert writer.num_queued == 0
+
+
+def test_finish_drains_full_write_queue():
+    """A notification must work even if the work queue has no free slot."""
+    writing = Event()
+    proceed = Event()
+    completed = []
+
+    class Writer(BackgroundWriter):
+        def write(self, item):
+            writing.set()
+            proceed.wait(timeout=5)
+            completed.append(item)
+
+    writer = Writer(nq=1)
+    writer.queue_write(1)
+    try:
+        assert writing.wait(timeout=2)
+        writer.queue_write(2)
+        writer.notify_finished(timeout=0)
+        assert not completed
+    finally:
+        proceed.set()
+        writer.notify_finished(timeout=2)
+    assert completed == [1, 2]
+    assert not writer._thread.is_alive()
+    assert not writer.num_queued
 
 
 # Filter rasterio georeferencing warnings

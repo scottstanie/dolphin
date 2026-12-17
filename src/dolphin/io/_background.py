@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import abc
+import contextlib
 import logging
 from queue import Empty, Full, Queue
-from threading import Event, Thread, main_thread
+from threading import Event, Thread, current_thread, main_thread
 from traceback import clear_frames
 from typing import NamedTuple
 
@@ -73,30 +74,20 @@ class BackgroundWorker(abc.ABC):
         self._thread.start()
 
     def _consume_work_queue(self):
-        while True:
-            if not main_thread().is_alive():
-                break
-
-            logger.debug(f"{self.name} getting work")
-            if self._finished_event.is_set():
-                do_exit = self._drop_unfinished_results or (
-                    self._work_queue.unfinished_tasks == 0
-                )
-                if do_exit:
-                    break
-                else:
-                    # Keep going even if finished event is set
-                    logger.debug(
-                        f"{self.name} Finished... but waiting for work queue to empty,"
-                        f" {self._work_queue.qsize()} items left,"
-                        f" {self._work_queue.unfinished_tasks} unfinished"
-                    )
+        while main_thread().is_alive():
+            if self._finished_event.is_set() and (
+                self._drop_unfinished_results or self._work_queue.empty()
+            ):
+                return
             try:
-                args, kw = self._work_queue.get(timeout=self.timeout)
+                item = self._work_queue.get(timeout=self.timeout)
             except Empty:
                 logger.debug(f"{self.name} timed out, checking if done")
                 continue
             try:
+                if item is None:
+                    return
+                args, kw = item
                 result = self.process(*args, **kw)
             except BaseException as exc:
                 if not self.store_results:
@@ -169,14 +160,20 @@ class BackgroundWorker(abc.ABC):
         all work has been processed.
         If `store_results=True` also block until all results have been retrieved.
         """
-        self._finished_event.set()
+        if not self._finished_event.is_set():
+            # Wake an idle get() without waiting for its polling timeout.
+            # A full queue already wakes the worker, which checks the event
+            # again after processing each item.
+            with contextlib.suppress(Full):
+                self._work_queue.put_nowait(None)
+            self._finished_event.set()
         if self.store_results and not self._drop_unfinished_results:
             self._results_queue.join()
         self._thread.join(timeout)
 
     def __del__(self):
-        logger.debug(f"{self.name} notifying of exit")
-        self.notify_finished()
+        if hasattr(self, "_thread") and self._thread is not current_thread():
+            self.notify_finished()
 
 
 class BackgroundWriter(BackgroundWorker):

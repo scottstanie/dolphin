@@ -293,8 +293,11 @@ def test_verify_decodable_nonfinite_slc(tmp_path, monkeypatch, capsys):
     name = "compressed_20240108_20240108_20241022.tif"
     data = np.ones((2, 16, 31), dtype="complex64")
     data[0, 3, 0] = np.nan
+    data[0, 3, 1] = complex(np.nan, np.nan)
     data[0, 4, 17] = complex(1, np.nan)
     data[0, 7, 29] = np.inf
+    data[0, 8, 29] = complex(np.nan, 1)
+    data[0, 8, 30] = complex(np.inf, np.nan)
     data[1, 2, 15] = np.nan
     valid = np.ones(data.shape[1:], dtype=bool)
     valid[3, 0] = False
@@ -327,7 +330,7 @@ def test_verify_decodable_nonfinite_slc(tmp_path, monkeypatch, capsys):
     assert failure["band"] == 1
     assert failure["block_row"] == 0
     assert failure["block_col"] == 1
-    assert failure["nonfinite_samples"] == 2
+    assert failure["nonfinite_samples"] == 4
 
 
 def test_verify_l2_reconstructs_the_censored_network(tmp_path, monkeypatch):

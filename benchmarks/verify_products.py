@@ -2,8 +2,8 @@
 
 Run after timing to catch unreadable files, tiles and strips without a reference
 run. Counts refer to successfully decoded blocks, including nodata samples.
-Use --check-compressed to flag nonfinite values in valid compressed SLC
-samples. Use compare_workflows.py to compare with a reference.
+Use --check-compressed to flag invalid complex values in compressed SLCs.
+Use compare_workflows.py to compare with a reference.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ def verify_products(root: Path, *, check_compressed: bool = False) -> dict:
     """Decode products in bounded windows and locate bad blocks.
 
     Optionally check the complex data in band one of each compressed SLC.
-    Respect its validity mask. The ancillary band may contain undefined
+    Respect both the validity mask and the paired NaNs that Dolphin uses
+    for missing complex data. The ancillary band may contain undefined
     dispersion estimates even where the SLC is valid.
     """
     files = sorted(root.rglob("*.tif"))
@@ -60,6 +61,11 @@ def verify_products(root: Path, *, check_compressed: bool = False) -> dict:
                     samples += data.size
                     if check_values:
                         invalid = (~np.isfinite(data)).filled(False)
+                        if np.iscomplexobj(data):
+                            missing = np.isnan(data.data.real) & np.isnan(
+                                data.data.imag
+                            )
+                            invalid &= ~missing
                         if invalid.any():
                             failures.append(
                                 {
@@ -67,7 +73,7 @@ def verify_products(root: Path, *, check_compressed: bool = False) -> dict:
                                     "band": band,
                                     "block_row": row,
                                     "block_col": col,
-                                    "error": "Nonfinite unmasked compressed SLC",
+                                    "error": "Unexpected nonfinite compressed SLC",
                                     "nonfinite_samples": int(invalid.sum()),
                                 }
                             )
@@ -87,7 +93,7 @@ def main() -> None:
     parser.add_argument(
         "--check-compressed",
         action="store_true",
-        help="Fail on unmasked NaN or infinity in compressed SLC data.",
+        help="Reject infinities and single-component NaNs in compressed SLCs.",
     )
     args = parser.parse_args()
     report = verify_products(args.products, check_compressed=args.check_compressed)

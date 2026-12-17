@@ -304,3 +304,47 @@ def test_native_direct_output_matches_repacking(tmp_path, slc_file_list, monkeyp
                 path, output_dir=tmp_path / "repacked", use_16_bits=True
             )
             np.testing.assert_array_equal(io.load_gdal(path), io.load_gdal(repacked))
+
+
+@pytest.mark.parametrize("backend", ["jax", "rust"])
+def test_empty_window_output_masks(tmp_path, slc_file_list, backend):
+    """Mask an unsupported estimate and keep a valid constant reflector."""
+    import numpy as np
+
+    from dolphin import io
+
+    if backend == "rust":
+        pytest.importorskip("dolphin_core")
+    files = slc_file_list[:4]
+    samples = np.ones((5, 10), dtype="c8")
+    samples[:, 1:4] = 0
+    for f in files:
+        io.write_block(samples, f, 0, 0)
+    vrt = _readers.VRTStack(files, outfile=tmp_path / "stack.vrt")
+    info = stack.MiniStackInfo(
+        file_list=vrt.file_list, dates=vrt.dates, is_compressed=[False] * len(files)
+    )
+    folder = tmp_path / "linked"
+    single.run_wrapped_phase_single(
+        vrt_stack=vrt,
+        ministack=info,
+        output_folder=folder,
+        half_window={"y": 1, "x": 1},
+        strides={"y": 1, "x": 1},
+        use_evd=True,
+        flatten=False,
+        write_crlb=False,
+        write_closure_phase=False,
+        backend=backend,
+    )
+    for kind in ("compressed", "eigenvalues", "closure_phase_coh"):
+        path = next(folder.glob(f"{kind}_*.tif"))
+        band = io.load_gdal(path, band=1, masked=True)
+        assert np.ma.is_masked(band[2, 2]), kind
+        assert np.isfinite(band[2, 7]), kind
+        assert band[2, 7].real > 0, kind
+    # An exactly constant amplitude has valid dispersion zero.
+    dispersion = io.load_gdal(
+        next(folder.glob("compressed_*.tif")), band=2, masked=True
+    )
+    assert dispersion[2, 7] == 0

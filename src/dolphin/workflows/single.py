@@ -254,9 +254,12 @@ def run_wrapped_phase_single(
     # Use the real-SLC date range for output file naming
     start_end = ministack.real_slc_date_range_str
     output_files: dict[str, OutputFile] = {
-        # The compressed SLC does not used strides, but has extra band for dispersion
+        # A zero dispersion is valid. Both bands share the projection's NaN sentinel.
         "compressed_slc": OutputFile(
-            output_folder / comp_slc_info.filename, np.complex64, nbands=2
+            output_folder / comp_slc_info.filename,
+            np.complex64,
+            nbands=2,
+            nodata=np.nan,
         ),
         # but all the rest do:
         "temporal_coherence": OutputFile(
@@ -269,7 +272,10 @@ def run_wrapped_phase_single(
             output_folder / f"shp_counts_{start_end}.tif", np.uint16, strides
         ),
         "eigenvalues": OutputFile(
-            output_folder / f"eigenvalues_{start_end}.tif", np.float32, strides
+            output_folder / f"eigenvalues_{start_end}.tif",
+            np.float32,
+            strides,
+            nodata=np.nan,
         ),
         "estimator": OutputFile(
             output_folder / f"estimator_{start_end}.tif",

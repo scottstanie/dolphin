@@ -252,7 +252,8 @@ def test_reference_validation(tmp_path, monkeypatch, caplog):
 
 
 @pytest.mark.parametrize("noise", ["shared", "independent"])
-def test_synthetic_files_halos_and_reproducibility(tmp_path, noise):
+@pytest.mark.parametrize("amplitude", ["observed", "matched"])
+def test_synthetic_files_halos_and_reproducibility(tmp_path, noise, amplitude):
     rng = np.random.default_rng(4)
     data = rng.normal(size=(4, 67, 68, 2)).astype("f").view("complex64")[..., 0]
     data[1, 1, 1] = 0
@@ -266,7 +267,7 @@ def test_synthetic_files_halos_and_reproducibility(tmp_path, noise):
         seed=23,
         half_window={"x": 2, "y": 1},
         noise=noise,
-        amplitude="observed",
+        amplitude=amplitude,
     )
     paths = ensemble.simulate_stacks(files, tmp_path / "a", opts)
     again = ensemble.simulate_stacks(
@@ -276,13 +277,16 @@ def test_synthetic_files_halos_and_reproducibility(tmp_path, noise):
         files, tmp_path / "batch", opts, member_indices=[1]
     )
     for p, q in zip(subset, paths[1], strict=True):
-        assert_allclose(io.load_gdal(p), io.load_gdal(q), atol=2e-5)
+        assert_array_equal(io.load_gdal(p), io.load_gdal(q))
     for group, repeated in zip(paths, again[:2], strict=True):
         for orig, p, q in zip(files, group, repeated, strict=True):
             assert_array_equal(io.load_gdal(p), io.load_gdal(q))
-            assert_allclose(
-                abs(io.load_gdal(p)), np.nan_to_num(abs(io.load_gdal(orig))), rtol=2e-6
-            )
+            if amplitude == "observed":
+                assert_allclose(
+                    abs(io.load_gdal(p)),
+                    np.nan_to_num(abs(io.load_gdal(orig))),
+                    rtol=2e-6,
+                )
             assert io.get_raster_gt(p) == io.get_raster_gt(orig)
     # First pixel of the second tile must use its left-hand neighbors.
     initial = io.load_gdal(paths[0][0])

@@ -62,8 +62,7 @@ pub(crate) fn flatten(g: Grid, slcs: &[C], weights: Option<&[f32]>) -> Vec<C> {
     flat
 }
 
-// Fixed-width partial sums let LLVM vectorize on both arm64 and x86_64,
-// without reassociating an unbounded float reduction.
+// Preserve the same eight partial sums and final order on both architectures.
 const LANES: usize = 8;
 type Lanes = [f32; LANES];
 
@@ -155,6 +154,7 @@ impl Window {
     }
 }
 
+#[cfg(not(target_arch = "aarch64"))]
 #[inline(always)]
 fn dot(ar: &[Lanes], ai: &[Lanes], br: &[Lanes], bi: &[Lanes]) -> C {
     let mut re = [0.; LANES];
@@ -166,6 +166,24 @@ fn dot(ar: &[Lanes], ai: &[Lanes], br: &[Lanes], bi: &[Lanes]) -> C {
         }
     }
     C::new(re.iter().sum(), im.iter().sum())
+}
+
+// With scalar arrays LLVM packs the real and imaginary parts of each
+// sample into two lanes on arm64. Use all four lanes of each NEON vector
+// for independent samples, without changing the order of the sums.
+#[cfg(target_arch = "aarch64")]
+#[inline(always)]
+fn dot(ar: &[Lanes], ai: &[Lanes], br: &[Lanes], bi: &[Lanes]) -> C {
+    use wide::f32x8;
+
+    let mut re = f32x8::ZERO;
+    let mut im = f32x8::ZERO;
+    for ((a, b), (c, d)) in ar.iter().zip(ai).zip(br.iter().zip(bi)) {
+        let [a, b, c, d] = [*a, *b, *c, *d].map(f32x8::from);
+        re += a * c + b * d;
+        im += b * c - a * d;
+    }
+    C::new(re.to_array().iter().sum(), im.to_array().iter().sum())
 }
 
 pub(crate) fn finish(c: &mut [C], solver: &mut Solver, opt: Options, dst: &mut [f32]) {
@@ -205,7 +223,7 @@ pub(crate) fn finish(c: &mut [C], solver: &mut Solver, opt: Options, dst: &mut [
     dst[3 * n + 1] = value;
     dst[3 * n + 2] = f32::from(emi);
     if opt.lag.unwrap_or(n) >= 3 {
-        dst[3 * n + 3] = closure_coherence(c, mag, n);
+        dst[3 * n + 3] = closure_coherence(c, mag, &mut solver.triangle_sums);
         for i in 0..n - 2 {
             let a = i * (n + 1) + 1;
             let z = c[a] * c[a + n + 1] * c[a + 1].conj();
@@ -222,26 +240,94 @@ pub(crate) fn finish(c: &mut [C], solver: &mut Solver, opt: Options, dst: &mut [
 }
 
 // Sum each unordered triangle once. An absent date has no weighted edges.
-fn closure_coherence(c: &[C], mag: &[f32], n: usize) -> f32 {
+fn closure_coherence(c: &[C], mag: &[f32], sums: &mut [[f32; 2]]) -> f32 {
+    let n = sums.len();
     let mut num = 0.0f64;
     let mut den = 0.0f64;
     for i in 0..n {
-        for j in i + 1..n {
-            let z = c[i * n + j];
-            let mut sum = 0.;
-            let mut weight = 0.;
-            for k in j + 1..n {
-                let product = c[j * n + k] * c[i * n + k].conj();
-                sum += z.re * product.re - z.im * product.im;
-                weight += mag[j * n + k] * mag[i * n + k];
+        let row = &c[i * n..(i + 1) * n];
+        let weights = &mag[i * n..(i + 1) * n];
+        sums[i + 1..].fill([0.; 2]);
+        // C is Hermitian. Read row k contiguously and vectorize across
+        // independent j, retaining increasing k order within each triangle sum.
+        for k in i + 2..n {
+            let other = &c[k * n..(k + 1) * n];
+            let other_weights = &mag[k * n..(k + 1) * n];
+            let z = row[k].conj();
+            for j in i + 1..k {
+                let product = other[j].conj() * z;
+                sums[j][0] += row[j].re * product.re - row[j].im * product.im;
+                sums[j][1] += other_weights[j] * weights[k];
             }
-            num += sum as f64;
-            den += (mag[i * n + j] * weight) as f64;
+        }
+        for j in i + 1..n {
+            num += sums[j][0] as f64;
+            den += (weights[j] * sums[j][1]) as f64;
         }
     }
     if den > 0. {
         (num / den).clamp(0., 1.) as f32
     } else {
         0.
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn covariance_preserves_lane_order() {
+        let samples = |offset: f32| -> Vec<Lanes> {
+            (0..32)
+                .map(|k| std::array::from_fn(|i| (offset + (k * LANES + i) as f32).sin()))
+                .collect()
+        };
+        let [a, b, c, d] = [0.0, 1.4, 2.1, 0.1].map(samples);
+        let expected: C = (0..LANES)
+            .map(|i| {
+                (0..a.len())
+                    .map(|k| C::new(a[k][i], b[k][i]) * C::new(c[k][i], -d[k][i]))
+                    .sum::<C>()
+            })
+            .sum();
+        assert_eq!(dot(&a, &b, &c, &d), expected);
+    }
+
+    #[test]
+    fn closure_matches_ordered_triangles() {
+        for n in [2, 3, 7, 25, 45, 78] {
+            let mut c = vec![C::ZERO; n * n];
+            for i in 1..n {
+                c[i * n + i] = C::ONE;
+                for j in i + 1..n {
+                    let t = (i * n + j) as f32;
+                    let z = C::from_polar(0.6 + 0.3 * t.sin(), 0.5 * t.cos());
+                    c[i * n + j] = z;
+                    c[j * n + i] = z.conj();
+                }
+            }
+            let mag: Vec<_> = c.iter().copied().map(magnitude).collect();
+            // Fewer than three supported dates leave the triangle sum empty.
+            let (mut num, mut den) = (0.0_f64, 0.0_f64);
+            for i in 0..n {
+                for j in i + 1..n {
+                    let mut top = 0.;
+                    let mut bottom = 0.;
+                    for k in j + 1..n {
+                        let pair = c[j * n + k] * c[i * n + k].conj();
+                        top += (c[i * n + j] * pair).re;
+                        bottom += mag[j * n + k] * mag[i * n + k];
+                    }
+                    num += f64::from(top);
+                    den += f64::from(mag[i * n + j] * bottom);
+                }
+            }
+            let mut scratch = vec![[f32::NAN; 2]; n];
+            assert_eq!(
+                closure_coherence(&c, &mag, &mut scratch),
+                if den > 0. { (num / den) as f32 } else { 0. }
+            );
+        }
     }
 }

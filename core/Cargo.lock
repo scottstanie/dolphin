@@ -716,6 +716,7 @@ dependencies = [
  "pyo3",
  "rayon",
  "thiserror",
+ "wide",
 ]
 
 [[package]]

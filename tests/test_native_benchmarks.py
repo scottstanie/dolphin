@@ -5,6 +5,44 @@ from pathlib import Path
 import pytest
 
 
+def test_phase_link_process_time_and_exact_comparison(monkeypatch, capsys):
+    """Exclude the first run from both medians and compare nodata bits too."""
+    import json
+    import sys
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import phase_link_core as bench
+
+    data = {"temp_coh": np.array([np.nan, 0.0]), "estimator": np.array([0, 1])}
+    expected = {"temp_coh": np.array([np.nan, -0.0]), "estimator": data["estimator"]}
+    comparison = bench.compare(data, expected)
+    assert comparison["estimator"]["bitwise_equal"]
+    assert not comparison["temp_coh"]["bitwise_equal"]
+    assert comparison["temp_coh"]["mask_changes"] == 0
+    assert comparison["temp_coh"]["above_1e-3"] == 0
+
+    result = SimpleNamespace(_asdict=lambda: data, uncertainty=None)
+    monkeypatch.setattr(bench, "run_phase_linking", lambda *a, **kw: result)
+    monkeypatch.setitem(sys.modules, "dolphin_core", SimpleNamespace(__version__="0"))
+    monkeypatch.setattr(sys, "argv", ["bench", "rust", "--repeats", "2"])
+    monkeypatch.setattr(
+        bench,
+        "time",
+        SimpleNamespace(
+            perf_counter=iter([0, 20, 20, 22, 22, 26]).__next__,
+            process_time=iter([0, 90, 90, 96, 96, 104]).__next__,
+        ),
+    )
+    bench.main()
+    timing = json.loads(capsys.readouterr().out)
+    assert timing["first_s"] == 20 and timing["first_cpu_s"] == 90
+    assert timing["warm_s"] == [2, 4] and timing["warm_cpu_s"] == [6, 8]
+    assert timing["median_s"] == 3 and timing["median_cpu_s"] == 7
+
+
 def test_replay_phase_outliers(monkeypatch):
     """Separate the iteration error from perturbations of the linked phase."""
     import numpy as np
@@ -176,6 +214,68 @@ def test_compare_complex_pixels(tmp_path, monkeypatch):
     assert result["above_1e-2"] == 1
     assert result["percentile_samples"] == 7
     np.testing.assert_allclose(result["median_p99_max"], [0, 0, np.pi / 2])
+
+
+def test_verify_products_reports_unreadable_tile(tmp_path, monkeypatch, capsys):
+    """Read past a damaged tile in band two and report the exact block."""
+    import json
+    import sys
+
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.verify_products import main, verify_products
+
+    with pytest.raises(ValueError, match="No TIFF products"):
+        verify_products(tmp_path)
+
+    product = tmp_path / "linked_phase" / "compressed.tif"
+    product.parent.mkdir()
+    data = np.arange(2 * 16 * 47, dtype="int32").reshape(2, 16, 47)
+    with rasterio.open(
+        product,
+        "w",
+        driver="GTiff",
+        width=47,
+        height=16,
+        count=2,
+        dtype="int32",
+        transform=from_origin(0, 42, 1, 1),
+        interleave="band",
+        tiled=True,
+        blockxsize=16,
+        blockysize=16,
+        nodata=0,
+        compress="deflate",
+    ) as dst:
+        dst.write(data)
+    assert verify_products(tmp_path) == {
+        "files": 1,
+        "bands": 2,
+        "blocks": 6,
+        "samples": data.size,
+        "failures": [],
+    }
+    with rasterio.open(product) as src:
+        offset = int(src.get_tag_item("BLOCK_OFFSET_1_0", "TIFF", bidx=2))
+    with product.open("r+b") as stream:
+        stream.seek(offset)
+        stream.write(bytes(32))
+    (tmp_path / "truncated.tif").write_bytes(b"")
+    monkeypatch.setattr(sys, "argv", ["verify", str(tmp_path)])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["files"] == 2
+    assert result["blocks"] == 5
+    assert result["samples"] == data.size - 16**2
+    tile, unopened = result["failures"]
+    assert tile["path"] == "linked_phase/compressed.tif"
+    assert (tile["band"], tile["block_row"], tile["block_col"]) == (2, 0, 1)
+    assert unopened["path"] == "truncated.tif"
 
 
 def test_lossless_includes_second_band_and_invalid_samples(tmp_path, monkeypatch):

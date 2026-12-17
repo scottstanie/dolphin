@@ -20,6 +20,7 @@ pub(crate) fn unit(z: C) -> C {
 pub(crate) struct Solver {
     pub vector: Vec<C>,
     pub mag: Vec<f32>,
+    pub triangle_sums: Vec<[f32; 2]>,
     matrix: Vec<C>,
     next: Vec<C>,
     gamma: Vec<f64>,
@@ -35,6 +36,7 @@ impl Solver {
         Self {
             vector: vec![C::ZERO; n],
             mag: vec![0.; n * n],
+            triangle_sums: vec![[0.; 2]; n],
             matrix: vec![C::ZERO; n * n],
             next: vec![C::ZERO; n],
             gamma: vec![0.; n * n],

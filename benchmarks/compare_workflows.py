@@ -9,6 +9,10 @@ Read every band of phase factors. For a compressed SLC, compare the phase
 of the first band only. For large archives, --percentile-step k uses every
 k-th common sample per file to estimate median and p99. Counts and maxima
 always use every sample.
+
+For codec and scheduling checks use --lossless to stop at the first
+mismatch or --audit-bits to report all affected bands before failing.
+Both include invalid pixels and preserve the sign bit of zero.
 """
 
 from __future__ import annotations
@@ -29,6 +33,13 @@ def check_lossless(left: Path, right: Path) -> dict[str, int]:
     Check every band and stored mask in bounded windows. Allow different
     tiling, compression and file metadata such as creation time.
     """
+    return _compare_bits(left, right, differences=None)
+
+
+def _compare_bits(
+    left: Path, right: Path, differences: list[dict] | None
+) -> dict[str, int]:
+    """Stop at the first difference unless collecting a full diagnostic."""
     paths = sorted(p.relative_to(left) for p in left.rglob("*.tif"))
     if not paths or paths != sorted(p.relative_to(right) for p in right.rglob("*.tif")):
         raise ValueError("Expected matching, nonempty TIFF inventories")
@@ -61,22 +72,55 @@ def check_lossless(left: Path, right: Path) -> dict[str, int]:
             )
             bands += a.count
             for band in a.indexes:
+                bit_changes = mask_changes = 0
+                max_abs = 0.0
+                first = None
                 for row in range(0, a.height, 256):
                     window = Window(0, row, a.width, min(256, a.height - row))
                     x, y = a.read(band, window=window), b.read(band, window=window)
-                    if not np.array_equal(x.view("u1"), y.view("u1")):
+                    same = np.array_equal(x.view("u1"), y.view("u1"))
+                    if not same and differences is None:
                         raise ValueError(
                             f"Different samples in {path}, band {band}, {window}"
                         )
-                    if explicit and not np.array_equal(
-                        a.read_masks(band, window=window),
-                        b.read_masks(band, window=window),
-                    ):
+                    samples += x.size
+                    nbytes += x.nbytes
+                    if same and not explicit:
+                        continue
+                    mask_diff = a.read_masks(band, window=window) != b.read_masks(
+                        band, window=window
+                    )
+                    if same and not mask_diff.any():
+                        continue
+                    if differences is None:
                         raise ValueError(
                             f"Different mask in {path}, band {band}, {window}"
                         )
-                    samples += x.size
-                    nbytes += x.nbytes
+                    # Count pixels, including changed NaN payloads, without
+                    # counting a different real and imaginary part twice.
+                    scalar = np.dtype(f"V{x.itemsize}")
+                    diff = x.view(scalar) != y.view(scalar)
+                    bit_changes += int(diff.sum())
+                    mask_changes += int(mask_diff.sum())
+                    finite = diff & np.isfinite(x) & np.isfinite(y)
+                    if finite.any():
+                        err = np.abs(x[finite].astype(np.complex128) - y[finite])
+                        max_abs = max(max_abs, float(err.max()))
+                    if first is None:
+                        index = int(np.argmax(diff | mask_diff))
+                        first = (row + index // a.width, index % a.width)
+                if differences is not None and first is not None:
+                    differences.append(
+                        {
+                            "path": str(path),
+                            "band": band,
+                            "first_row_col": first,
+                            "samples": a.width * a.height,
+                            "different_samples": bit_changes,
+                            "different_masks": mask_changes,
+                            "max_finite_abs": max_abs,
+                        }
+                    )
     return {"files": len(paths), "bands": bands, "samples": samples, "bytes": nbytes}
 
 
@@ -219,10 +263,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--lossless",
         action="store_true",
         help="Require byte-for-byte equality after decoding every TIFF band.",
+    )
+    mode.add_argument(
+        "--audit-bits",
+        action="store_true",
+        help="Finish the decoded comparison and report every mismatched band.",
     )
     parser.add_argument("--percentile-step", type=int, default=1)
     args = parser.parse_args()
@@ -230,6 +280,13 @@ def main() -> None:
         parser.error("The percentile sampling step must be positive")
     if args.lossless:
         print(json.dumps(check_lossless(args.reference, args.candidate)))
+        return
+    if args.audit_bits:
+        differences: list[dict] = []
+        counts = _compare_bits(args.reference, args.candidate, differences)
+        print(json.dumps({**counts, "differences": differences}, allow_nan=False))
+        if differences:
+            raise SystemExit(1)
         return
     groups = inventory(args.reference)
     if groups != inventory(args.candidate):

@@ -183,6 +183,58 @@ def test_lossless_includes_second_band_and_invalid_samples(tmp_path, monkeypatch
         check_lossless(a, b)
 
 
+def test_bit_audit_reports_every_band(tmp_path, monkeypatch, capsys):
+    """Diagnose complex changes, invalid pixels and masks across windows."""
+    import json
+    import sys
+
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.compare_workflows import main
+
+    a, b = tmp_path / "ref", tmp_path / "new"
+    for folder in a, b:
+        folder.mkdir()
+        data = np.zeros((2, 257, 5), dtype="complex64")
+        mask = np.full((257, 5), 255, dtype="u1")
+        if folder == b:
+            data[0, 20, 4] = 3 + 4j
+            data[0, 256, 2] = complex(-0.0, 0.0)
+            mask[256, 3] = 0
+        with rasterio.open(
+            folder / "sample.tif",
+            "w",
+            driver="GTiff",
+            width=5,
+            height=257,
+            dtype=data.dtype,
+            count=2,
+            transform=from_origin(6, 20, 1, 1),
+        ) as dst:
+            dst.write(data)
+            dst.write_mask(mask)
+
+    monkeypatch.setattr(sys, "argv", ["compare", str(a), str(b), "--audit-bits"])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1
+    record = json.loads(capsys.readouterr().out)
+    assert record["samples"] == data.size
+    first, second = record["differences"]
+    assert first["first_row_col"] == [20, 4]
+    assert first["different_samples"] == 2
+    assert first["max_finite_abs"] == 5
+    assert second["different_samples"] == 0
+    assert second["first_row_col"] == [256, 3]
+    assert first["different_masks"] == second["different_masks"] == 1
+    monkeypatch.setattr(sys, "argv", ["compare", str(a), str(a), "--audit-bits"])
+    main()
+    assert json.loads(capsys.readouterr().out)["differences"] == []
+
+
 def test_inventory_uncertainty(tmp_path, monkeypatch):
     """Distinguish rates, displacements, segment joins and jackknife products."""
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))

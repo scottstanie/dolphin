@@ -55,6 +55,17 @@ class Bbox(NamedTuple):
     top: float
 
 
+class ShpMethod(str, Enum):
+    """Method for finding SHPs during phase linking."""
+
+    GLRT = "glrt"
+    KS = "ks"
+    RECT = "rect"
+    GAUSSIAN = "gaussian"
+    # Alias for no SHP search
+    NONE = "rect"
+
+
 PhaseLinkBackend = Literal["jax", "rust", "cubecl"]
 ShpBackend = Literal["jax", "rust"]
 

@@ -15,13 +15,11 @@ from typing import Any, Iterable, Literal, Optional, Sequence, Union
 
 import numpy as np
 from numpy.typing import ArrayLike, DTypeLike
-from osgeo import gdal, gdal_array, gdalconst
 
 from dolphin._types import Filename, P, Strides, T
 
 DateOrDatetime = Union[datetime.date, datetime.datetime]
 
-gdal.UseExceptions()
 logger = logging.getLogger("dolphin")
 
 
@@ -45,6 +43,8 @@ def numpy_to_gdal_type(np_dtype: DTypeLike) -> int:
         supported by GDAL (for example, `np.dtype('>i4')`)
 
     """
+    from osgeo import gdal_array, gdalconst
+
     np_dtype = np.dtype(np_dtype)
 
     if np.issubdtype(bool, np_dtype):
@@ -58,6 +58,8 @@ def numpy_to_gdal_type(np_dtype: DTypeLike) -> int:
 
 def gdal_to_numpy_type(gdal_type: Union[str, int]) -> np.dtype:
     """Convert gdal type to numpy type."""
+    from osgeo import gdal, gdal_array
+
     if isinstance(gdal_type, str):
         gdal_type = gdal.GetDataTypeByName(gdal_type)
     return np.dtype(gdal_array.GDALTypeCodeToNumericTypeCode(gdal_type))

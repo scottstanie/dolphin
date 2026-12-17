@@ -1,5 +1,7 @@
 from enum import Enum
 
+from dolphin._types import ShpMethod
+
 __all__ = [
     "PsMethod",
     "ShpMethod",
@@ -12,17 +14,6 @@ class PsMethod(str, Enum):
 
     AMPLITUDE_DISPERSION = "amplitude_dispersion"
     SCR = "scr"
-
-
-class ShpMethod(str, Enum):
-    """Method for finding SHPs during phase linking."""
-
-    GLRT = "glrt"
-    KS = "ks"
-    RECT = "rect"
-    GAUSSIAN = "gaussian"
-    # Alias for no SHP search
-    NONE = "rect"
 
 
 class UnwrapMethod(str, Enum):

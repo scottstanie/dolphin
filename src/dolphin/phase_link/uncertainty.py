@@ -13,7 +13,7 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._eigenvalues import EMI_SHIFT, GAMMA_JITTER
+from ._constants import EMI_SHIFT, GAMMA_JITTER
 
 # Numerical resolution of the complex64 solver. These checks only detect
 # singularities. They do not certify the adequacy of a linear approximation.

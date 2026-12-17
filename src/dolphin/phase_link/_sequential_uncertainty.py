@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._eigenvalues import GAMMA_JITTER
+from ._constants import GAMMA_JITTER
 from .uncertainty import PhaseUncertainty, _block_labels, _differentiate
 
 

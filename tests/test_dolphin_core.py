@@ -414,3 +414,43 @@ def test_correlation_validation():
         core.phase_correlation(np.ones((4, 5), dtype="c8"), (0, 3))
     with pytest.raises(ValueError, match="nonempty"):
         core.phase_correlation(np.ones((0, 5), dtype="c8"))
+
+
+def test_native_block_does_not_load_workflow_dependencies():
+    """Exercise the public block API with only the native wheel and NumPy."""
+    import subprocess
+    import sys
+
+    code = """
+import sys
+
+for name in ("jax","numba","scipy","osgeo"):
+    sys.modules[name] = None
+
+import numpy as np
+from dolphin import HalfWindow, Strides, shp
+from dolphin.phase_link import run_phase_linking
+
+rng = np.random.default_rng(411)
+samples = rng.standard_normal((8,16,21,2),dtype="f4").view("c8")[...,0]
+samples += samples[:1]
+amplitude = np.abs(samples)
+mask = np.zeros((16,21), bool)
+mask[5,8] = True
+half = HalfWindow(3,4)
+step = Strides(2,3)
+for method in ("glrt","ks","gaussian","rect"):
+    neighbors = shp.estimate_neighbors(
+        halfwin_rowcol=tuple(half), strides=step, alpha=.001, nslc=8,
+        amp_stack=amplitude, method=method, backend="rust",
+    )
+    out = run_phase_linking(
+        samples, half, step, neighbor_arrays=neighbors, ps_mask=mask,
+        avg_mag=amplitude.mean(axis=0), backend="rust", flatten=False,
+        uncertainty_block_grid=(2,3),
+    )
+    assert np.isfinite(out.cpx_phase).any()
+    assert np.isfinite(out.uncertainty.factor).any()
+    assert out.uncertainty.factor.shape == (8,7,8,6)
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)

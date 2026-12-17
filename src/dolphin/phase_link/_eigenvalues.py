@@ -18,9 +18,16 @@ from jax import Array, jit, vmap
 from jax.lax import while_loop
 from jax.typing import ArrayLike
 
-# Shared with the closed-form perturbation of the converged eigenpair.
-EMI_SHIFT = 0.99
-GAMMA_JITTER = 1e-6
+from ._constants import EMI_SHIFT, GAMMA_JITTER
+
+__all__ = [
+    "EMI_SHIFT",
+    "GAMMA_JITTER",
+    "eigh_largest_stack",
+    "eigh_smallest_stack",
+    "inverse_iteration",
+    "power_iteration",
+]
 
 # For both largest and smallest eig, we map over the first two dimensions
 # so now instead of one scalar eigenvalue, we have (rows, cols) eigenvalues

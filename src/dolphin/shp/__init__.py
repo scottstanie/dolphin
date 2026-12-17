@@ -8,10 +8,9 @@ from numpy.typing import ArrayLike
 
 from dolphin import Strides
 from dolphin._native import dolphin_core
-from dolphin._types import PhaseLinkBackend
-from dolphin.workflows import ShpMethod
+from dolphin._types import PhaseLinkBackend, ShpMethod
 
-from . import _gaussian, _glrt, _ks
+from ._thresholds import critical_distance
 
 logger = logging.getLogger("dolphin")
 
@@ -105,12 +104,17 @@ def estimate_neighbors(
         if var is None:
             var = np.var(amp_stack, axis=0)
         if backend != "jax":
-            from scipy.stats import chi2
+            from statistics import NormalDist
 
+            # A chi-squared variate with one degree of freedom is a squared
+            # standard normal. Use the lower tail to avoid cancellation.
+            cutoff = NormalDist().inv_cdf(alpha / 2) ** 2
             scale = (np.asarray(var) + np.asarray(mean) ** 2) / 2
             return dolphin_core().glrt_neighbors(
-                scale, halfwin_rowcol, tuple(strides), chi2.ppf(1 - alpha, df=1) / nslc
+                scale, halfwin_rowcol, tuple(strides), cutoff / nslc
             )
+        from . import _glrt
+
         neighbor_arrays = _glrt.estimate_neighbors(
             mean=mean,
             var=var,
@@ -129,9 +133,11 @@ def estimate_neighbors(
                 amp_stack,
                 halfwin_rowcol,
                 tuple(strides),
-                _ks.critical_distance(len(amp_stack), alpha),
+                critical_distance(len(amp_stack), alpha),
                 is_sorted,
             )
+        from . import _ks
+
         neighbor_arrays = _ks.estimate_neighbors(
             amp_stack=amp_stack,
             halfwin_rowcol=halfwin_rowcol,
@@ -163,6 +169,8 @@ def estimate_neighbors(
                 kernel.astype(np.float32),
                 (rows // strides[0], cols // strides[1], *kernel.shape),
             )
+        from . import _gaussian
+
         neighbor_arrays = _gaussian.estimate_neighbors(
             halfwin_rowcol=halfwin_rowcol,
             input_shape=input_shape,

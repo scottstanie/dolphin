@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import warnings
 
 import numpy as np
@@ -10,7 +9,7 @@ from dolphin._native import dolphin_core
 from dolphin._types import PhaseLinkBackend, Strides
 from dolphin.utils import take_looks
 
-logger = logging.getLogger("dolphin")
+_PS_BATCH_SAMPLES = 512 * 1024
 
 
 def fill_ps_pixels(
@@ -60,75 +59,94 @@ def fill_ps_pixels(
     """
     slc_stack = np.asarray(slc_stack)
     ps_mask = np.asarray(ps_mask, dtype=bool)
-    if avg_mag is None:
-        # Get the average magnitude of the SLC stack
-        # nanmean will ignore single NaNs, but not all NaNs, per pixel
-        with warnings.catch_warnings():
-            # ignore the warning about nansum/nanmean of empty slice
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            avg_mag = np.nanmean(np.abs(slc_stack), axis=0)
-    mag = np.array(avg_mag, copy=True)
-
-    # null out all the non-PS pixels when finding the brightest PS pixels
-    mag[~ps_mask] = np.nan
-    # For ps_mask, we set to True if any pixels within the window were PS
-    ps_mask_looked = take_looks(ps_mask, *strides, func_type="any", edge_strategy="pad")
-    # make sure it's the same size as the MLE result/temp_coh after padding
-    ps_mask_looked = ps_mask_looked[: cpx_phase.shape[1], : cpx_phase.shape[2]]
-
     if use_max_ps:
-        logger.debug("Using max PS pixel to fill in MLE estimate")
-        # Get the indices of the brightest pixels within each look window
+        if avg_mag is None:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", category=RuntimeWarning)
+                avg_mag = np.nanmean(np.abs(slc_stack), axis=0)
+        mag = np.array(avg_mag, copy=True)
+        mag[~ps_mask] = np.nan
         brightest = get_max_idxs if backend == "jax" else dolphin_core().brightest
-        slc_r_idxs, slc_c_idxs = brightest(mag, *strides)
+        rows, cols = brightest(mag, *strides)
+        _fill_brightest(
+            cpx_phase,
+            temp_coh,
+            slc_stack,
+            rows,
+            cols,
+            strides,
+            reference_idx,
+            crlb_std_dev,
+        )
+        return
 
-        # we're only filling where there are PS pixels
-        ref = np.exp(-1j * np.angle(slc_stack[reference_idx][slc_r_idxs, slc_c_idxs]))
-        for i in range(len(slc_stack)):
-            slc_phase = np.angle(slc_stack[i][slc_r_idxs, slc_c_idxs])
-            cur_amp = _amp_or_one(cpx_phase[i][ps_mask_looked])
-            new_value = np.exp(1j * slc_phase) * ref
-            cpx_phase[i][ps_mask_looked] = cur_amp * new_value
-
-    else:
-        # Get the average of all PS pixels within each look window
-        avg_ps = _get_avg_ps(slc_stack, ps_mask, strides, reference_idx)[
-            :, : cpx_phase.shape[1], : cpx_phase.shape[2]
-        ]
-        ps_phases = np.angle(avg_ps[:, ps_mask_looked])
-
-        # Set the angle only, don't change magnitude
-        cpx_phase[:, ps_mask_looked] = _amp_or_one(
-            cpx_phase[:, ps_mask_looked]
-        ) * np.exp(1j * ps_phases)
-
-    # Force PS pixels to have high temporal coherence
-    temp_coh[ps_mask_looked] = 1
-
+    # The mean uses all PS samples in each complete output cell.
+    looked = take_looks(ps_mask, *strides, func_type="any", edge_strategy="pad")
+    height, width = cpx_phase.shape[1:]
+    mask = looked[:height, :width]
+    avg_ps = _get_avg_ps(slc_stack, ps_mask, strides, reference_idx)
+    phase = np.angle(avg_ps[:, :height, :width][:, mask])
+    cpx_phase[:, mask] = _amp_or_one(cpx_phase[:, mask]) * np.exp(1j * phase)
+    temp_coh[mask] = 1
     if crlb_std_dev is not None:
-        # Use amplitude dispersion as a proxy for the phase standard deviation
-        # at PS locations. For high-SNR scatterers, sigma_phi ~ D_A.
-        amp_mag = np.abs(slc_stack)
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", category=RuntimeWarning)
-            amp_disp = np.nanstd(amp_mag, axis=0) / np.nanmean(amp_mag, axis=0)
-        # Only look within PS pixels (null out non-PS before taking looks)
-        amp_disp[~ps_mask] = np.nan
-        amp_disp_looked = take_looks(
-            amp_disp, *strides, func_type="nanmin", edge_strategy="pad"
+        dispersion = _amplitude_dispersion(slc_stack)
+        dispersion[~ps_mask] = np.nan
+        proxy = take_looks(
+            dispersion, *strides, func_type="nanmin", edge_strategy="pad"
         )
-        amp_disp_looked = amp_disp_looked[
-            : crlb_std_dev.shape[1], : crlb_std_dev.shape[2]
-        ]
-        # Match the selected PS when using the brightest one. Dispersion
-        # remains a proxy, but the reference phase difference is exactly zero.
-        proxy = (
-            amp_disp[slc_r_idxs, slc_c_idxs]
-            if use_max_ps
-            else amp_disp_looked[ps_mask_looked]
-        )
-        crlb_std_dev[:, ps_mask_looked] = proxy
-        crlb_std_dev[reference_idx, ps_mask_looked] = 0
+        crlb_std_dev[:, mask] = proxy[:height, :width][mask]
+        crlb_std_dev[reference_idx, mask] = 0
+
+
+def _amplitude_dispersion(samples: np.ndarray) -> np.ndarray:
+    """Estimate high-SNR phase standard deviation at persistent scatterers."""
+    amplitude = np.abs(samples)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", category=RuntimeWarning)
+        return np.nanstd(amplitude, axis=0) / np.nanmean(amplitude, axis=0)
+
+
+def _fill_brightest(
+    cpx_phase: np.ndarray,
+    temp_coh: np.ndarray,
+    slc_stack: np.ndarray,
+    rows: np.ndarray,
+    cols: np.ndarray,
+    strides: Strides,
+    reference_idx: int,
+    crlb_std_dev: np.ndarray | None,
+) -> None:
+    """Use each winning sample for both its phase and uncertainty proxy."""
+    if not len(rows):
+        return
+    # Nonstandard input strides can change NumPy's temporal reduction order.
+    full_proxy = None
+    if crlb_std_dev is not None and not slc_stack.flags.c_contiguous:
+        full_proxy = _amplitude_dispersion(slc_stack)
+
+    # Bound the temporary date-by-sample arrays even with unit strides.
+    batch = max(1, _PS_BATCH_SAMPLES // len(slc_stack))
+    for start in range(0, len(rows), batch):
+        r = rows[start : start + batch]
+        c = cols[start : start + batch]
+        y, x = r // strides[0], c // strides[1]
+        samples = np.ascontiguousarray(slc_stack[:, r, c])
+        phase = np.angle(samples)
+        ref = np.exp(-1j * phase[reference_idx])
+        phasor = np.exp(1j * phase) * ref
+        cpx_phase[:, y, x] = _amp_or_one(cpx_phase[:, y, x]) * phasor
+        temp_coh[y, x] = 1
+        if crlb_std_dev is not None:
+            if full_proxy is not None:
+                proxy = full_proxy[r, c]
+            else:
+                # A single column would make the date axis contiguous and
+                # switch NumPy from linear to pairwise summation.
+                if len(r) == 1 and slc_stack.shape[1:] != (1, 1):
+                    samples = np.repeat(samples, 2, axis=1)
+                proxy = _amplitude_dispersion(samples)[: len(r)]
+            crlb_std_dev[:, y, x] = proxy
+            crlb_std_dev[reference_idx, y, x] = 0
 
 
 def _amp_or_one(cpx: np.ndarray) -> np.ndarray:

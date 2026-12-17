@@ -144,3 +144,113 @@ def test_failing_ps_size():
         ps_mask=ps_mask,
         reference_idx=reference_idx,
     )
+
+
+@pytest.mark.parametrize("backend", ["jax", "rust"])
+def test_missing_ps_magnitude_does_not_copy_another_cell(backend):
+    """Limit the replacement to cells with a valid winning scatterer."""
+    if backend == "rust":
+        pytest.importorskip("dolphin_core")
+    data = np.ones((3, 2, 5), dtype="c8")
+    data[:, 0, 2] = [1j, -1, -1j]
+    mask = np.zeros((2, 5), dtype=bool)
+    mask[0, [0, 2, 4]] = True
+    mag = np.full((2, 5), np.nan, dtype="f4")
+    mag[0, 2:] = 1
+    phase = np.ones((3, 1, 2), dtype="c8")
+    coh = np.zeros((1, 2), dtype="f4")
+    bound = np.full(phase.shape, 0.5, dtype="f4")
+    fill_ps_pixels(
+        phase,
+        coh,
+        data,
+        mask,
+        Strides(2, 2),
+        mag,
+        reference_idx=1,
+        crlb_std_dev=bound,
+        backend=backend,
+    )
+    npt.assert_array_equal(coh, [[0, 1]])
+    npt.assert_array_equal(phase[:, 0, 0], 1)
+    npt.assert_allclose(phase[:, 0, 1], [-1j, 1, 1j], atol=2e-7)
+    npt.assert_array_equal(bound[:, 0, 0], 0.5)
+    npt.assert_array_equal(bound[:, 0, 1], 0)
+
+
+@pytest.mark.parametrize("backend", ["jax", "rust"])
+@pytest.mark.parametrize("batch_size", [1, 2, 10])
+def test_brightest_phase_and_proxy_share_the_same_winners(
+    monkeypatch, backend, batch_size
+):
+    """Preserve the full-grid reduction and the winning phase across batches."""
+    if backend == "rust":
+        pytest.importorskip("dolphin_core")
+    from dolphin.phase_link import _ps_filling
+
+    rng = np.random.default_rng(81)
+    n = 33
+    monkeypatch.setattr(_ps_filling, "_PS_BATCH_SAMPLES", batch_size * n)
+    data = rng.standard_normal((n, 5, 14), dtype="f4").view("c8")
+    mask = np.zeros((5, 7), dtype=bool)
+    mask[[0, 1, 2, 3, 4], [0, 1, 0, 5, 6]] = True
+    # A pair in the first cell, a single in each bottom cell and a fringe PS.
+    mag = np.zeros(mask.shape, dtype="f4")
+    mag[mask] = [1, 3, 1, 2, 8]
+    data[3, 2, 0] = np.nan
+    phase = np.full((n, 2, 2), 2j, dtype="c8")
+    phase[4, 0, 0] = np.nan
+    bound = np.full(phase.shape, 0.7, dtype="f4")
+    coh = np.zeros((2, 2), dtype="f4")
+    ref = 6
+    fill_ps_pixels(
+        phase,
+        coh,
+        data,
+        mask,
+        Strides(2, 3),
+        mag,
+        reference_idx=ref,
+        crlb_std_dev=bound,
+        backend=backend,
+    )
+    npt.assert_array_equal(coh, [[1, 0], [1, 1]])
+    npt.assert_array_equal(phase[:, 0, 1], 2j)
+    npt.assert_array_equal(bound[:, 0, 1], np.float32(0.7))
+    amp = np.abs(data)
+    proxy = np.nanstd(amp, axis=0) / np.nanmean(amp, axis=0)
+    for row, col in [(1, 1), (2, 0), (3, 5)]:
+        r, c = row // 2, col // 3
+        angles = np.angle(data[:, row, col])
+        expected = np.exp(1j * angles) * np.exp(-1j * angles[ref])
+        expected *= 2
+        if r == 0:
+            expected[4] /= 2
+        npt.assert_allclose(phase[:, r, c], expected, atol=3e-7)
+        std = np.full(n, proxy[row, col])
+        std[ref] = 0
+        npt.assert_array_equal(bound[:, r, c], std)
+
+
+@pytest.mark.parametrize("order", ["C", "F"])
+def test_winning_dispersion_preserves_input_order(order):
+    """Retain NumPy's reduction order even with a contiguous date axis."""
+    rng = np.random.default_rng(282)
+    data = rng.normal(size=(52, 43, 2)).astype("f4").view("c8").transpose(1, 0, 2)
+    data = data.copy(order=order)
+    amp = np.abs(data)
+    proxy = np.nanstd(amp, axis=0) / np.nanmean(amp, axis=0)
+    phase = np.ones_like(data)
+    coh = np.zeros(data.shape[1:], dtype="f4")
+    bound = np.full(data.shape, np.nan, dtype="f4")
+    fill_ps_pixels(
+        phase,
+        coh,
+        data,
+        np.ones_like(coh, dtype=bool),
+        Strides(1, 1),
+        np.nanmean(amp, axis=0),
+        crlb_std_dev=bound,
+    )
+    npt.assert_array_equal(bound[0], 0)
+    npt.assert_array_equal(bound[1:], np.broadcast_to(proxy, bound[1:].shape))

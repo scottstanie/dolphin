@@ -749,6 +749,17 @@ def test_cross_check_unwrap_cycles(tmp_path, monkeypatch):
     assert local["cycles"] == 1
     assert change["add_with_right_corr"] == 1
     assert change["remove_with_left_corr"] == 0
+    # Both endpoints cross the branch cut. The two changes cancel when
+    # referenced, while a swap of only one endpoint still costs a cycle.
+    both = unwrap_cycles.trace_pixel(
+        *files, (0, 0), (0, 1), 25, 0.3, max_swaps=1, swap_at_query=True
+    )
+    assert both["reference_delta_rad"] == pytest.approx(-0.01999933, abs=1e-7)
+    assert both["cycles"] == 0
+    assert both["swaps"][0]["add_with_left_corr"] == 1
+    assert both["swaps"][0]["remove_with_right_corr"] == -1
+    with pytest.raises(ValueError, match="distinct"):
+        unwrap_cycles.trace_pixel(*files, (0, 0), (0, 0), 25, 0.3, swap_at_query=True)
     with pytest.raises(ValueError, match="changed phasor at the query"):
         unwrap_cycles.trace_pixel(*files, (1, 1), (1, 0), 25, 0.3, swap_at_query=True)
 

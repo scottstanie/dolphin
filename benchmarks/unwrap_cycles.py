@@ -13,7 +13,7 @@ imaginary phasors and locate downstream changes at the same pixels.
 For --trace-pixel pass two individual unwrapped TIFFs from one pair. This
 mode is for small changes to an unmasked, single-tile Whirlwind input.
 Use --swap-at-query to test just the queried phasor in a larger set of
-changes. The reference phasor must remain unchanged.
+changes. Subtract the wrapped changes at both the reference and the query.
 """
 
 from __future__ import annotations
@@ -311,8 +311,8 @@ def trace_pixel(
     By default the reference and query phasors must agree between runs. An
     integer change at the query then measures nonlocal unwrapping effects.
     With `swap_at_query` measure the effect of the query phasor alone,
-    subtracting its wrapped change before counting cycles. Each swap costs
-    four complete unwraps.
+    subtracting the wrapped changes at both points before counting cycles.
+    Each swap costs four complete unwraps.
     """
     if left.name != right.name or not left.name.endswith(".unw.tif"):
         raise ValueError("Expected matching unwrapped pair filenames")
@@ -335,8 +335,10 @@ def trace_pixel(
             raise ValueError(
                 "Expected valid phasors and unwrapped phases at both points"
             )
-        if (point == reference or not swap_at_query) and x[point] != y[point]:
+        if not swap_at_query and x[point] != y[point]:
             raise ValueError(f"Expected unchanged valid phasors at {point}")
+    if reference == pixel:
+        raise ValueError("Reference and query pixels must be distinct")
     changed = (x != y) & ~(np.isnan(x) & np.isnan(y))
     if swap_at_query and not changed[pixel]:
         raise ValueError("Expected a changed phasor at the query pixel")
@@ -352,13 +354,16 @@ def trace_pixel(
         replay = _unwrap(image, corr, looks, cutoff)
         valid = np.isfinite(truth)
         np.testing.assert_allclose(replay[valid], truth[valid], atol=1e-5, rtol=0)
-    phase = float(first[pixel] - first[reference])
+    phase = float(first[pixel]) - float(first[reference])
+
+    def wrapped_change(image: np.ndarray, point: tuple[int, int]) -> float:
+        return float(np.angle(np.complex128(image[point]) * x[point].conj()))
 
     def cycles(image: np.ndarray, corr: np.ndarray) -> int:
         result = _unwrap(image, corr, looks, cutoff)
-        delta = float(result[pixel] - result[reference]) - phase
+        delta = float(result[pixel]) - float(result[reference]) - phase
         if swap_at_query:
-            delta -= np.angle(np.complex128(image[pixel]) * x[pixel].conj())
+            delta -= wrapped_change(image, pixel) - wrapped_change(image, reference)
         return int(np.rint(delta / (2 * np.pi)))
 
     swaps = []
@@ -371,7 +376,7 @@ def trace_pixel(
             {
                 "row": row,
                 "col": col,
-                "phase_delta_rad": float(np.angle(np.complex128(y[p]) * x[p].conj())),
+                "phase_delta_rad": wrapped_change(y, p),
                 "add_with_left_corr": cycles(forward, cx),
                 "add_with_right_corr": cycles(forward, cy),
                 "remove_with_left_corr": cycles(reverse, cx),
@@ -382,6 +387,7 @@ def trace_pixel(
         "pair": left.name,
         "pixel": pixel,
         "reference": reference,
+        "reference_delta_rad": wrapped_change(y, reference),
         "changed_correlations": int(
             ((cx != cy) & ~(np.isnan(cx) & np.isnan(cy))).sum()
         ),
@@ -411,7 +417,7 @@ def main() -> None:
     parser.add_argument(
         "--swap-at-query",
         action="store_true",
-        help="Swap only the phasor at --trace-pixel, keeping the reference fixed.",
+        help="Swap only the query phasor and account for changes at the reference.",
     )
     parser.add_argument(
         "--spatial",

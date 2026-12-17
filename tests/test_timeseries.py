@@ -178,6 +178,26 @@ class TestInvert:
         npt.assert_allclose(phi2, sar_phases[1:], atol=1e-5)
         npt.assert_allclose(residuals2, residuals, atol=1e-5)
 
+    @pytest.mark.parametrize("weighted", [False, True])
+    def test_conncomp_removes_outlier_without_explicit_weights(self, weighted):
+        """Ignore excluded edges even when there is no correlation stack."""
+        # The first and third observations fix both dates. Exclude the
+        # inconsistent connecting edge at the first pixel only.
+        a = np.array([[1, 0], [-1, 1], [0, 1]], dtype="f4")
+        b = np.array([[1, 1], [10, 4], [2, 2]], dtype="f4")[:, None, :]
+        valid = np.ones(b.shape, dtype=bool)
+        valid[1, 0, 0] = False
+        weights = np.ones_like(b) if weighted else None
+        result, cost = timeseries.invert_stack(a, b, weights, valid)
+        npt.assert_allclose(result[:, 0, 0], [1, 2], atol=1e-6)
+        npt.assert_allclose(result[:, 0, 1], [0, 3], atol=1e-6)
+        npt.assert_allclose(cost, [[0, 3]], atol=1e-5)
+        # One pixel also needs a stable leading axis inside jax.jit.
+        w = None if weights is None else weights[:, :, :1]
+        x, residual = timeseries.invert_stack(a, b[:, :, :1], w, valid[:, :, :1])
+        npt.assert_allclose(x[:, 0, 0], [1, 2], atol=1e-6)
+        npt.assert_allclose(residual, [[0]], atol=1e-5)
+
     def test_remove_row_vs_weighted(self, data, A):
         """Check that removing a row/data point is equivalent to zero-weighting it."""
         _sar_dates, _sar_phases, _ifg_date_pairs, ifgs = data

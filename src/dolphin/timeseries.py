@@ -469,7 +469,7 @@ def _jit_on_demand(func: Callable[P, T]) -> Callable[P, T]:
 
 @_jit_on_demand
 def censored_lstsq(A, B, M):
-    """Solves least squares problem subject to missing data in the right hand side.
+    """Solve least squares with a separate validity mask for each column.
 
     Parameters
     ----------
@@ -478,14 +478,14 @@ def censored_lstsq(A, B, M):
     B : ndarray
         m x k matrix representing the k right hand side data vectors of size m.
     M : ndarray
-        m x k boolean matrix of missing data (`False` indicate missing values)
+        m x k validity flags or weights, with zero for missing values.
 
     Returns
     -------
     X : ndarray
-        n x k matrix that minimizes norm(M*(AX - B))
+        n x k matrix that minimizes the sum of weighted squared residuals.
     residuals : np.array 1D
-        Sums of (k,) squared residuals: squared Euclidean 2-norm for `b - A @ x`
+        Sum of weighted squared residuals in each of the k columns.
 
     Reference
     ---------
@@ -493,17 +493,20 @@ def censored_lstsq(A, B, M):
 
     """
     import jax.numpy as jnp
+    from jax import lax
 
-    # if B is a vector, simply drop out corresponding rows in A
-    if B.ndim == 1 or B.shape[1] == 1:
-        return jnp.linalg.lstsq(A[M], B[M])[0]
+    def fit(pair):
+        b, w = pair
+        x, cost = weighted_lstsq_single(A, jnp.where(w > 0, b, 0), w)
+        return x, cost[0]
 
-    # else solve via tensor representation
-    rhs = jnp.dot(A.T, M * B).T[:, :, None]  # k x n x 1 tensor
-    T = jnp.matmul(A.T[None, :, :], M.T[:, :, None] * A[None, :, :])  # k x n x n tensor
-    x = jnp.squeeze(jnp.linalg.solve(T, rhs)).T  # transpose to get n x k
-    residuals = jnp.linalg.norm(A @ x - (B * M.astype(int)), axis=0)
-    return x, residuals
+    # A per-pixel SVD handles disconnected subsets. Bound the number of
+    # design matrices live at once, including for long time series.
+    b = B.reshape(A.shape[0], -1)
+    w = jnp.asarray(M, dtype=jnp.result_type(B, jnp.float32)).reshape(b.shape)
+    batch = min(b.shape[1], max(1, 2**20 // A.size))
+    x, cost = lax.map(fit, (b.T, w.T), batch_size=batch)
+    return x.T, cost
 
 
 @_jit_on_demand
@@ -578,10 +581,9 @@ def invert_stack(
         Same shape as `dphi`.
         If not provided, all weights are set to 1 (ordinary least squares).
     missing_data_flags : ArrayLike, optional
-        Boolean matrix, same shape as `dphi`, indicating a missing value in `dphi`.
-        If provided, the least squares result will ignore these entries.
-        Example may come from having connected component masks indicate unreliable
-        values in `dphi` for certain interferograms.
+        Boolean validity mask, the same shape as `dphi`. A `False` entry
+        excludes that observation, matching a zero connected-component label.
+        The mask also applies when no other weights are supplied.
 
     Returns
     -------
@@ -604,18 +606,18 @@ def invert_stack(
 
     n_ifgs, n_rows, n_cols = dphi.shape
 
-    if weights is None:
+    if missing_data_flags is not None:
+        b = dphi.reshape(n_ifgs, -1)
+        w = jnp.where(missing_data_flags, 1 if weights is None else weights, 0)
+        phase_cols, residuals_cols = censored_lstsq(A, b, w.reshape(b.shape))
+        phase = phase_cols.reshape(-1, n_rows, n_cols)
+        residuals = residuals_cols.reshape(n_rows, n_cols)
+    elif weights is None:
         # Can use ordinary least squares with no weights
         # Reshape to be size (M, K) instead of 3D
         b = dphi.reshape(n_ifgs, -1)
         phase_cols, residuals_cols, _, _ = jnp.linalg.lstsq(A, b)
         # Reshape the phase and residuals to be 3D
-        phase = phase_cols.reshape(-1, n_rows, n_cols)
-        residuals = residuals_cols.reshape(n_rows, n_cols)
-    elif missing_data_flags is not None:
-        b = dphi.reshape(n_ifgs, -1)
-        missing_data = missing_data_flags.reshape(n_ifgs, -1)
-        phase_cols, residuals_cols = censored_lstsq(A, b, missing_data)
         phase = phase_cols.reshape(-1, n_rows, n_cols)
         residuals = residuals_cols.reshape(n_rows, n_cols)
     else:
@@ -1221,7 +1223,9 @@ def invert_unw_network(
         if len(readers) == 2 and method == "L2":
             if conncomp_file_list is not None:
                 # Use censored least squares based on the conncomp labels
-                missing_data_flags = readers[1][:, rows, cols].filled(0) != 0
+                valid = (readers[1][:, rows, cols].filled(0) != 0) & ~stack.mask
+                masked_pixels |= valid.sum(axis=0) < n_unknowns
+                missing_data_flags = None if valid.all() else valid
                 weights = None
             else:
                 # Weight the inversion by correlation-derived variance

@@ -194,6 +194,40 @@ pub struct Pixel<'a> {
 }
 
 impl Output {
+    /// Compute clustered sampling factors for this solution.
+    ///
+    /// Pass the same SLCs and weights used by [`link`]. Set `excluded` for
+    /// masked or substituted pixels on the output grid. Use [`sandwich`]
+    /// directly for phase observations supplied outside the Rust solver.
+    pub fn sampling_factors(
+        &self,
+        slcs: &[Complex32],
+        weights: Option<&[f32]>,
+        excluded: &[bool],
+        blocks: [usize; 2],
+    ) -> Result<SamplingFactors, Error> {
+        let g = self.grid;
+        let mut angle = Vec::with_capacity(g.pixels() * g.n);
+        let mut branch = Vec::with_capacity(g.pixels());
+        for pixel in self.pixels() {
+            angle.extend(pixel.phase.iter().map(|[re, im]| im.atan2(*re)));
+            branch.push(u8::from(pixel.used_emi));
+        }
+        let observed = Observations {
+            phase: &angle,
+            estimator: &branch,
+            excluded,
+        };
+        sandwich(
+            slcs,
+            [g.n, g.rows, g.cols],
+            weights,
+            g.opt,
+            observed,
+            blocks,
+        )
+    }
+
     /// Iterate over the results in row-major order.
     pub fn pixels(&self) -> impl Iterator<Item = Pixel<'_>> {
         let n = self.grid.n;

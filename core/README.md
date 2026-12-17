@@ -5,8 +5,8 @@ with CubeCL on Metal and CUDA. This experimental library has a Rust API and
 an optional Python wheel whose only Python dependency is NumPy. The parent
 Dolphin project supplies the tiled raster workflow, masking, PS substitution,
 temporal segmentation, unwrapping and inversion orchestration. The crate
-also exposes compressed chunk decoding, amplitude statistics, spatial searches, compression,
-interferogram correlation, L1 network inversion and velocity fitting.
+also exposes compressed chunk decoding, amplitude statistics, spatial searches,
+compression, interferogram correlation, L1 network inversion and velocity fitting.
 
 ## Try the Rust library
 
@@ -32,8 +32,30 @@ the edges. Add halos before processing adjacent tiles.
 temporal coherence, a Rayleigh quotient, estimator choice, optional Fisher
 standard deviations, closure diagnostics and requested coherence diagonals.
 The library also exposes `spatial` for GLRT and KS neighbor selection,
-PS searches and similarity, `compress` for projections, and `sandwich` for
-clustered phase-error factors.
+PS searches and similarity, `compress` for projections, and
+`Output::sampling_factors` for clustered phase-error factors. Supply the
+original samples and weights to this method. Use `sandwich` for observations
+from another solver.
+
+### Try a real chip
+
+The `observed` example accepts a small, dense stack as little-endian
+complex64 in date, row, column order without a header. For an existing
+NumPy stack use `np.asarray(slcs, dtype="<c8", order="C").tofile("chip.c8")`.
+Pass the three dimensions to the Rust binary. For example, for 25 dates
+with 144 rows and 180 columns per date, run
+
+```sh
+cargo run --release --locked --example observed -- chip.c8 25 144 180
+cargo run --release --locked --example observed -- chip.c8 25 144 180 --gpu
+```
+
+This example computes amplitude statistics, selects GLRT neighbors in
+11 by 23 windows with strides 3 by 6, links with weighted EVD and computes
+3 by 3 sampling factors. It prints the number of supported cells and the
+median last-date standard deviation. The single timed call includes solver
+startup. File loading, support selection and uncertainty run outside the
+timer. Use the raster workflow for georeferencing, masks and PS substitution.
 
 ## Try the Python wheel
 

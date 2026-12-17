@@ -133,6 +133,17 @@ fn clustered_two_date_influence() {
     };
     let out = sandwich(&slcs, [2, 1, 3], None, options, observed, [1, 3]).unwrap();
     assert_eq!(out.count, [3]);
+    let linked = link(&slcs, [2, 1, 3], None, options, Backend::Cpu).unwrap();
+    let from_link = linked
+        .sampling_factors(&slcs, None, &[false], [1, 3])
+        .unwrap();
+    assert_eq!(from_link.count, out.count);
+    assert_eq!(from_link.factor, out.factor);
+    let masked = linked
+        .sampling_factors(&slcs, None, &[true], [1, 3])
+        .unwrap();
+    assert!(masked.factor.iter().all(|v| v.is_nan()));
+    assert!(linked.sampling_factors(&slcs, None, &[], [1, 3]).is_err());
     let s = 1.5f32.sqrt();
     for (value, expected) in out.factor.iter().zip([0., 0., 0., s, 0., -s]) {
         assert!((value - expected).abs() < 1e-6);

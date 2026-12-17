@@ -1,0 +1,218 @@
+"""Time the public phase linking API, including materialization of all outputs.
+
+Use one process per backend. SLC reads, neighbor selection, and comparisons are
+outside the timer. The optional reference file holds arrays locally, so two
+backends need not share GPU memory or a Python process.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import time
+from pathlib import Path
+
+import numpy as np
+
+from dolphin import HalfWindow, Strides
+from dolphin.phase_link import run_phase_linking
+
+
+def inputs(args: argparse.Namespace) -> tuple[np.ndarray, dict]:
+    """Load the requested chip or generate a repeatable correlated stack."""
+    if args.slcs:
+        import rasterio
+        from rasterio.windows import Window
+
+        paths = sorted(args.slcs.glob("*.tif"))[args.start :][: args.dates]
+        if not paths or (args.dates and len(paths) != args.dates):
+            raise ValueError("SLC selection does not match --dates")
+        with rasterio.open(paths[0]) as src:
+            h, w = args.shape or src.shape
+            if h > src.height or w > src.width:
+                raise ValueError("Requested chip exceeds SLC dimensions")
+            window = Window((src.width - w) // 2, (src.height - h) // 2, w, h)
+        stack = np.empty((len(paths), h, w), np.complex64)
+        for target, path in zip(stack, paths, strict=False):
+            with rasterio.open(path) as src:
+                src.read(1, window=window, out=target)
+    else:
+        rng = np.random.default_rng(82)
+        shape = (args.dates or 20, *(args.shape or (96, 96)))
+        z = rng.standard_normal((*shape, 2), dtype=np.float32).view("complex64")[..., 0]
+        stack = (z + z[:1]) * np.exp(
+            1j * np.linspace(0, 2, len(z), dtype="f4")[:, None, None]
+        )
+
+    half = HalfWindow(*args.half)
+    strides = Strides(*args.strides)
+    kwargs = {
+        "half_window": half,
+        "strides": strides,
+        "use_evd": not args.emi,
+        "compute_crlb": args.crlb,
+        "flatten": args.flatten,
+        "nearest_n_coherence": args.nearest,
+        "beta": args.beta,
+        "reference_idx": args.reference_idx,
+        "uncertainty_block_grid": tuple(args.grid) if args.grid else None,
+    }
+    if args.glrt or args.ps:
+        amp = np.abs(stack)
+        mean = amp.mean(axis=0)
+        var = amp.var(axis=0)
+        if args.glrt:
+            import jax
+
+            from dolphin.shp import estimate_neighbors
+            from dolphin.workflows import ShpMethod
+
+            # Fix the selected support for the phase-only timing.
+            with jax.default_device(jax.devices("cpu")[0]):
+                kwargs["neighbor_arrays"] = np.asarray(
+                    estimate_neighbors(
+                        mean=mean,
+                        var=var,
+                        strides=strides,
+                        halfwin_rowcol=(half.y, half.x),
+                        nslc=len(stack),
+                        alpha=0.001,
+                        method=ShpMethod.GLRT,
+                    )
+                )
+        if args.ps:
+            kwargs["avg_mag"] = mean
+            kwargs["ps_mask"] = np.sqrt(var) < args.ps * mean
+    return stack, kwargs
+
+
+def compare(actual: dict, expected: dict) -> dict:
+    """Report wrapped errors, finite-mask changes and solver branch changes."""
+    if actual.keys() != expected.keys():
+        raise ValueError("Output fields differ")
+    report = {}
+    for name, x in actual.items():
+        y = expected[name]
+        if x.shape != y.shape:
+            raise ValueError(f"Inconsistent shape for {name}")
+        good = np.isfinite(x) & np.isfinite(y)
+        a, b = x[good], y[good]
+        if name == "cpx_phase":
+            err = np.abs(np.angle(np.multiply(a, b.conj(), dtype=np.complex128)))
+        elif name == "closure_phases":
+            err = np.abs(np.angle(np.exp(1j * (a - b))))
+        else:
+            err = np.abs(a.astype(float) - b.astype(float))
+        report[name] = {
+            "valid": int(good.sum()),
+            "mask_changes": int(np.sum(np.isfinite(x) != np.isfinite(y))),
+            "median_p99_max": (
+                np.percentile(err, [50, 99, 100]).tolist() if err.size else None
+            ),
+            "above_1e-3": int(np.sum(err > 1e-3)),
+        }
+    return report
+
+
+def main() -> None:
+    """Benchmark a single backend on a fixed set of inputs."""
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("backend", choices=["jax", "rust", "cubecl"])
+    p.add_argument("--slcs", type=Path)
+    p.add_argument("--start", type=int, default=0)
+    p.add_argument("--dates", type=int)
+    p.add_argument("--shape", type=int, nargs=2)
+    p.add_argument("--half", type=int, nargs=2, default=(7, 7))
+    p.add_argument("--strides", type=int, nargs=2, default=(2, 2))
+    p.add_argument("--grid", type=int, nargs=2)
+    p.add_argument("--ps", type=float)
+    p.add_argument("--glrt", action="store_true")
+    p.add_argument("--emi", action="store_true")
+    p.add_argument("--crlb", action="store_true")
+    p.add_argument("--flatten", action="store_true")
+    p.add_argument("--nearest", type=int, default=0)
+    p.add_argument("--reference-idx", type=int, default=0)
+    p.add_argument("--beta", type=float, default=0.0)
+    p.add_argument("--repeats", type=int, default=5)
+    p.add_argument("--save", type=Path)
+    p.add_argument("--compare", type=Path)
+    args = p.parse_args()
+    if args.repeats < 1:
+        p.error("--repeats must be positive")
+    stack, kwargs = inputs(args)
+    digest = hashlib.sha256(stack)
+    for v in kwargs.values():
+        digest.update(v if isinstance(v, np.ndarray) else repr(v).encode())
+    if args.backend == "jax":
+        import jax
+
+        device = jax.devices()[0].device_kind
+        version = jax.__version__
+    else:
+        import dolphin_core
+
+        device = "cpu" if args.backend == "rust" else dolphin_core.gpu_backend()
+        version = dolphin_core.__version__
+        kwargs["backend"] = args.backend
+
+    def run() -> dict:
+        out = run_phase_linking(stack, **kwargs)
+        data = {
+            k: np.asarray(v) for k, v in out._asdict().items() if k != "uncertainty"
+        }
+        if out.uncertainty is not None:
+            data.update(
+                factor=out.uncertainty.factor, block_count=out.uncertainty.block_count
+            )
+        return data
+
+    start = time.perf_counter()
+    result = run()
+    first = time.perf_counter() - start
+    times = []
+    for _ in range(args.repeats):
+        start = time.perf_counter()
+        result = run()
+        times.append(time.perf_counter() - start)
+    report = {
+        "backend": args.backend,
+        "device": device,
+        "version": version,
+        "machine": platform.machine(),
+        "cpu_count": (
+            len(os.sched_getaffinity(0))
+            if hasattr(os, "sched_getaffinity")
+            else os.cpu_count()
+        ),
+        "rayon_threads": os.environ.get("RAYON_NUM_THREADS"),
+        "shape": stack.shape,
+        "settings": {
+            k: v
+            for k, v in vars(args).items()
+            if k not in {"save", "compare", "slcs", "shape", "backend"}
+        },
+        "sha256": digest.hexdigest(),
+        "first_s": first,
+        "warm_s": times,
+        "median_s": float(np.median(times)),
+        "pixels": result["temp_coh"].size,
+        "valid_pixels": int(np.isfinite(result["temp_coh"]).sum()),
+        "emi_pixels": int(result["estimator"].sum()),
+    }
+    if args.save:
+        np.savez(args.save, sha256=digest.hexdigest(), **result)
+    if args.compare:
+        with np.load(args.compare) as ref:
+            if ref["sha256"].item() != digest.hexdigest():
+                raise ValueError("Input stack, support or settings differ")
+            report["errors"] = compare(
+                result, {k: ref[k] for k in ref if k != "sha256"}
+            )
+    print(json.dumps(report, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

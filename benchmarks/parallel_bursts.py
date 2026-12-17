@@ -1,0 +1,263 @@
+"""Measure one batch of Sentinel-1 wrapped-phase jobs under a shared CPU budget.
+
+Each input folder is one real burst with dated `<burst>_YYYYMMDD.tif` files or
+`YYYYMMDD/<burst>_YYYYMMDD.h5` files. With `--archive`, pass burst IDs to
+select full original OPERA products. By default each burst runs in a fresh
+process through Dolphin's wrapped-phase workflow, with no cross-track mosaic.
+`--stitch` runs Dolphin's own multiprocessing and mosaicking on common dates
+on a single track. Neither mode runs unwrapping or inversion.
+
+Requires psutil. Use `taskset` on Linux for a fixed CPU budget. The measured
+time includes imports, PS, SHP, compression, similarity, IFGs and file I/O.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import resource
+import subprocess
+import sys
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+import yaml
+
+
+def select(
+    roots: list[Path], count: int, start: int, stitch: bool, archive: Path | None = None
+) -> dict[str, list[str]]:
+    """Select equal date counts, with common dates within each track."""
+    paths = {}
+    by_track: dict[str, set[str]] = {}
+    for root in roots:
+        burst = root.name.lower().replace("-", "_")
+        track = burst.split("_")[0]
+        if burst in paths:
+            raise ValueError(f"Duplicate burst {burst}")
+        if archive is None:
+            files = sorted(root.glob(f"{burst}_????????.tif")) or sorted(
+                root.glob(f"????????/{burst}_????????.h5")
+            )
+            dates = {f.stem[-8:]: str(f.resolve()) for f in files}
+        else:
+            key = burst.upper().replace("_", "-")
+            files = sorted(archive.glob(f"OPERA_L2_CSLC-S1_{key}_*_VV_*.h5"))
+            dates = {f.name.split("_")[4][:8]: str(f.resolve()) for f in files}
+        if len(dates) != len(files):
+            raise ValueError(f"Duplicate dates for {burst}")
+        paths[burst] = dates
+        by_track.setdefault(track, set(dates)).intersection_update(dates)
+    if stitch and len(by_track) != 1:
+        raise ValueError("Only stitch neighboring bursts on one track")
+    selected = {}
+    for burst, dates in paths.items():
+        available = sorted(by_track[burst.split("_")[0]])
+        chosen = available[start : start + count]
+        if len(chosen) != count:
+            raise ValueError(f"Too few common dates for {burst}")
+        selected[burst] = [dates[k] for k in chosen]
+    return selected
+
+
+def run_burst(path: Path) -> None:
+    """Run a single wrapped-phase workflow in a child process."""
+    from dolphin import utils
+    from dolphin.workflows import wrapped_phase
+    from dolphin.workflows.config import DisplacementWorkflow
+
+    cfg = DisplacementWorkflow(**yaml.safe_load(path.read_text()))
+    if getattr(cfg.phase_linking, "backend", "jax") == "jax":
+        utils.set_num_threads(cfg.worker_settings.threads_per_worker)
+    else:
+        utils.set_num_threads(cfg.worker_settings.threads_per_worker, limit_numba=False)
+    cfg.create_dir_tree()
+    wrapped_phase.run(cfg)
+
+
+def config(
+    args: argparse.Namespace, files: list[str], work: Path, backend: str
+) -> dict:
+    """Apply a common EVD configuration, with the appropriate raster dataset."""
+    return {
+        "cslc_file_list": files,
+        "work_directory": str(work),
+        "input_options": {
+            "wavelength": 0.05546576,
+            "subdataset": "/data/VV" if files[0].endswith(".h5") else None,
+        },
+        "output_options": {
+            "strides": dict(zip(("y", "x"), args.strides, strict=True)),
+            "add_overviews": False,
+        },
+        "worker_settings": {
+            **({"h5_chunk_reader": True} if args.h5_chunks else {}),
+            "n_parallel_bursts": args.workers if args.stitch else 1,
+            "block_shape": args.block,
+            "threads_per_worker": args.threads,
+            "gpu_enabled": args.backend in ("cubecl", "jaxgpu"),
+        },
+        "phase_linking": {
+            **({"backend": backend} if backend != "jax" else {}),
+            "half_window": dict(zip(("y", "x"), args.half, strict=True)),
+            "ministack_size": args.dates,
+            "use_evd": True,
+            "write_crlb": False,
+            "shp_method": "glrt",
+        },
+        "ps_options": {"amp_dispersion_threshold": 0.25},
+        "interferogram_network": {"max_bandwidth": 3},
+        "unwrap_options": {"run_unwrap": False},
+    }
+
+
+def benchmark(args: argparse.Namespace) -> None:
+    """Measure wall, child CPU time and sampled process-tree resident memory."""
+    import psutil
+
+    inputs = select(args.bursts, args.dates, args.start, args.stitch, args.archive)
+    out = args.output.resolve()
+    out.mkdir(parents=True, exist_ok=False)
+    env = dict(os.environ)
+    env["JAX_PLATFORMS"] = "cuda,cpu" if args.backend == "jaxgpu" else "cpu"
+    if args.backend in ("jaxcpu", "rust"):
+        env["CUDA_VISIBLE_DEVICES"] = ""
+    env["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
+    env["RAYON_NUM_THREADS"] = str(args.threads)
+    env["NUMBA_NUM_THREADS"] = str(args.threads)
+    backend = "jax" if args.backend.startswith("jax") else args.backend
+    jobs = []
+    if args.stitch:
+        groups = {"stitched": [path for files in inputs.values() for path in files]}
+        command = [sys.executable, "-m", "dolphin", "run"]
+        if args.profile:
+            command = [
+                sys.executable,
+                str(Path(__file__).resolve().with_name("profile_workflow.py")),
+            ]
+    else:
+        groups = inputs
+        command = [sys.executable, str(Path(__file__).resolve()), "--child"]
+    for name, files in groups.items():
+        path = out / f"{name}.yaml"
+        work = out / "products"
+        cfg = config(args, files, work if args.stitch else work / name, backend)
+        path.write_text(yaml.safe_dump(cfg))
+        jobs.append(path)
+
+    observer = psutil.Process()
+    peak_rss = 0
+    sampled_cpu: dict[tuple[int, float], float] = {}
+    running: dict[subprocess.Popen, Path] = {}
+    errors = []
+    before = resource.getrusage(resource.RUSAGE_CHILDREN)
+    start = time.perf_counter()
+    with ExitStack() as stack:
+        while running or jobs:
+            while jobs and len(running) < args.workers:
+                path = jobs.pop(0)
+                log = stack.enter_context(path.with_suffix(".log").open("w"))
+                proc = stack.enter_context(
+                    subprocess.Popen(
+                        [*command, str(path)],
+                        cwd=out,
+                        env=env,
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                    )
+                )
+                running[proc] = path
+            resident = 0
+            for child in observer.children(recursive=True):
+                try:
+                    resident += child.memory_info().rss
+                    # Fork servers can exit after their parent. Keep a second,
+                    # sampled accounting that includes every observed descendant.
+                    times = child.cpu_times()
+                    sampled_cpu[child.pid, child.create_time()] = (
+                        times.user + times.system
+                    )
+                except psutil.NoSuchProcess:
+                    continue
+            peak_rss = max(peak_rss, resident)
+            for proc, path in list(running.items()):
+                status = proc.poll()
+                if status is None:
+                    continue
+                del running[proc]
+                if status:
+                    errors.append(path.with_suffix(".log"))
+                    jobs.clear()
+            if running:
+                time.sleep(0.1)
+    elapsed = time.perf_counter() - start
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    if errors:
+        raise RuntimeError(f"Failed jobs, see {errors}")
+    cpu = usage.ru_utime + usage.ru_stime - before.ru_utime - before.ru_stime
+    num_phases = len(list((out / "products").glob("*/linked_phase/[0-9]*.slc.tif")))
+    if num_phases != len(inputs) * args.dates:
+        raise ValueError(f"Unexpected number of output phase rasters {num_phases}")
+    report = {
+        "backend": args.backend,
+        "stitch": args.stitch,
+        "opera_archive": args.archive is not None,
+        "h5_chunk_reader": args.h5_chunks,
+        "workers": args.workers,
+        "threads": args.threads,
+        "cpus": (
+            len(os.sched_getaffinity(0))
+            if hasattr(os, "sched_getaffinity")
+            else os.cpu_count()
+        ),
+        "bursts": list(inputs),
+        "dates": args.dates,
+        "start": args.start,
+        "half_window": args.half,
+        "strides": args.strides,
+        "block": args.block,
+        "elapsed_s": elapsed,
+        "cpu_s": cpu,
+        "sampled_tree_cpu_s": sum(sampled_cpu.values()),
+        "mean_cores": cpu / elapsed,
+        "peak_sum_rss_gib": peak_rss / 2**30,
+        "phase_files": num_phases,
+    }
+    (out / "timing.json").write_text(json.dumps(report) + "\n")
+    print(json.dumps(report))
+
+
+def main() -> None:
+    """Benchmark wrapped phases for real spatial bursts."""
+    if len(sys.argv) == 3 and sys.argv[1] == "--child":
+        run_burst(Path(sys.argv[2]))
+        return
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("backend", choices=["jaxcpu", "jaxgpu", "rust", "cubecl"])
+    parser.add_argument("output", type=Path)
+    parser.add_argument("bursts", type=Path, nargs="+")
+    parser.add_argument("--archive", type=Path, help="Directory of OPERA VV CSLCs")
+    parser.add_argument("--dates", default=25, type=int)
+    parser.add_argument("--start", default=0, type=int)
+    parser.add_argument("--threads", default=2, type=int)
+    parser.add_argument("--workers", type=int)
+    parser.add_argument("--profile", action="store_true")
+    parser.add_argument("--h5-chunks", action="store_true")
+    parser.add_argument("--stitch", action="store_true")
+    parser.add_argument("--block", type=int, nargs=2, default=(512, 576))
+    parser.add_argument("--half", type=int, nargs=2, default=(5, 11))
+    parser.add_argument("--strides", type=int, nargs=2, default=(3, 6))
+    args = parser.parse_args()
+    if args.profile and not args.stitch:
+        parser.error("--profile requires --stitch")
+    if args.workers is None:
+        args.workers = len(args.bursts)
+    if min(args.threads, args.workers, args.dates) < 1 or args.start < 0:
+        parser.error("Provide positive counts and a nonnegative start")
+    benchmark(args)
+
+
+if __name__ == "__main__":
+    main()

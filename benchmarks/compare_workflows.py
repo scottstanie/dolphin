@@ -1,0 +1,163 @@
+"""Compare matching observed products from two fresh Dolphin runs.
+
+Pass the two work directories (the `products` folders created by
+`observed_workflow.py`). This also handles parallel displacement's observed
+segments, merged time series and ensemble summaries. All errors are absolute
+on the common valid footprint. Phase differences are in radians. Other products retain
+their file units. Zero-magnitude linked phasors are excluded as nodata.
+Read every band of phase factors. For a compressed SLC, compare the phase
+of the first band only. For large archives, --percentile-step k uses every
+k-th common sample per file to estimate median and p99. Counts and maxima
+always use every sample.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+import rasterio
+
+
+def inventory(root: Path) -> dict[str, list[Path]]:
+    """Collect native-grid phase files, stitched quality and final products."""
+    observed = root / "observed"
+    segmented = observed.is_dir()
+    parts = sorted(observed.glob("segment_*")) if segmented else [root]
+    groups: dict[str, list[Path]] = {}
+
+    def collect(name: str, folder: Path, pattern: str) -> None:
+        groups.setdefault(name, []).extend(
+            path.relative_to(root) for path in sorted(folder.glob(pattern))
+        )
+
+    for part in parts:
+        collect("phase", part, "*/linked_phase/[0-9]*.slc.tif")
+        collect("compressed", part, "*/linked_phase/compressed_*.tif")
+        collect("ps", part, "*/PS/ps_pixels.tif")
+        for k in ("estimator", "eigenvalues"):
+            collect(k, part, f"*/linked_phase/*/{k}_*.tif")
+        for k in ("phase_factor", "phase_std", "block_count", "phase_rate_std"):
+            collect(k, part, f"*/linked_phase/*/phase_uncertainty/{k}_*.tif")
+        collect("interferogram", part / "interferograms", "*.int.tif")
+        collect("correlation", part / "interferograms", "*.int.cor.tif")
+        for k in (
+            "crlb",
+            "temporal_coherence",
+            "multilooked_coherence",
+            "closure_phase_coh",
+            "similarity",
+            "shp_counts",
+        ):
+            collect(k, part / "interferograms", f"{k}_*.tif")
+        collect("closure_phase", part / "interferograms", "closure_phase_[0-9]*.tif")
+        collect("unwrapped", part / "unwrapped", "*.unw.tif")
+        collect("components", part / "unwrapped", "*.unw.conncomp.tif")
+
+    timeseries = observed / "merged_timeseries" if segmented else root / "timeseries"
+    collect("displacement", timeseries, "[0-9]*.tif")
+    collect("velocity", timeseries, "velocity.tif")
+    if segmented:
+        for kind in ("tie_count", "residual"):
+            collect(f"join_{kind}", timeseries / "joins", f"*_{kind}.tif")
+        for kind in ("count", "std"):
+            folder = root / "uncertainty"
+            collect(f"ensemble_{kind}", folder, f"[0-9]*_{kind}.tif")
+            collect(f"ensemble_velocity_{kind}", folder, f"velocity_{kind}.tif")
+            collect(
+                f"jackknife_velocity_{kind}", folder, f"velocity_jackknife_{kind}.tif"
+            )
+    if not groups.get("phase"):
+        raise ValueError(f"No linked SLCs under {root}")
+    return {key: paths for key, paths in groups.items() if paths}
+
+
+def compare(
+    left: Path,
+    right: Path,
+    paths: list[Path],
+    family: str,
+    percentile_step: int = 1,
+) -> dict:
+    """Compare one product family, including CRS, grid, masks and units."""
+    changes = total = changed = above_1e3 = above_1e2 = 0
+    maximum = 0.0
+    differences = []
+    for path in paths:
+        with rasterio.open(left / path) as a, rasterio.open(right / path) as b:
+            if (a.crs, a.transform, a.shape, a.units, a.count) != (
+                b.crs,
+                b.transform,
+                b.shape,
+                b.units,
+                b.count,
+            ):
+                raise ValueError(f"Grid or band metadata mismatch for {path}")
+            indexes = None if family == "phase_factor" else 1
+            x, y = a.read(indexes, masked=True), b.read(indexes, masked=True)
+            unit = a.units[0]
+        valid_x = ~np.ma.getmaskarray(x) & np.isfinite(x.data)
+        valid_y = ~np.ma.getmaskarray(y) & np.isfinite(y.data)
+        if np.iscomplexobj(x):
+            valid_x &= x.data != 0
+            valid_y &= y.data != 0
+        changes += int((valid_x != valid_y).sum())
+        good = valid_x & valid_y
+        u, v = x.data[good], y.data[good]
+        if np.iscomplexobj(x):
+            # Exact products of the f32 components avoid spurious nonzero
+            # angles from fused multiply-add for identical complex64 arrays.
+            err = np.angle(np.multiply(u, v.conj(), dtype=np.complex128))
+            unit = "radian"
+        else:
+            err = u.astype(np.float32) - v
+            if family == "closure_phase":
+                err = np.angle(np.exp(1j * err))
+        total += u.size
+        changed += int(np.count_nonzero(u != v))
+        np.abs(err, out=err)
+        maximum = max(maximum, float(err.max(initial=0)))
+        above_1e3 += int(np.count_nonzero(err > 1e-3))
+        above_1e2 += int(np.count_nonzero(err > 1e-2))
+        differences.append(err[::percentile_step].astype(np.float32, copy=True))
+    sample = np.concatenate(differences)
+    stats = None
+    if total:
+        stats = np.percentile(sample, [50, 99], overwrite_input=True).tolist()
+        stats.append(maximum)
+    return {
+        "files": len(paths),
+        "unit": unit,
+        "valid": total,
+        "changed_values": changed,
+        "mask_changes": changes,
+        "above_1e-3": above_1e3,
+        "above_1e-2": above_1e2,
+        "percentile_samples": int(sample.size),
+        "median_p99_max": stats,
+    }
+
+
+def main() -> None:
+    """Check both inventories and emit a JSON summary."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("reference", type=Path)
+    parser.add_argument("candidate", type=Path)
+    parser.add_argument("--percentile-step", type=int, default=1)
+    args = parser.parse_args()
+    if args.percentile_step < 1:
+        parser.error("The percentile sampling step must be positive")
+    groups = inventory(args.reference)
+    if groups != inventory(args.candidate):
+        raise ValueError("The two runs did not produce matching inventories")
+    report = {
+        name: compare(args.reference, args.candidate, files, name, args.percentile_step)
+        for name, files in groups.items()
+    }
+    print(json.dumps(report, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

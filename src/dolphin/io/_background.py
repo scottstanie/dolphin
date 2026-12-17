@@ -4,6 +4,8 @@ import abc
 import logging
 from queue import Empty, Full, Queue
 from threading import Event, Thread, main_thread
+from traceback import clear_frames
+from typing import NamedTuple
 
 logger = logging.getLogger("dolphin")
 
@@ -14,6 +16,10 @@ __all__ = [
     "BackgroundWorker",
     "BackgroundWriter",
 ]
+
+
+class _ReadFailure(NamedTuple):
+    error: BaseException
 
 
 class BackgroundWorker(abc.ABC):
@@ -59,12 +65,12 @@ class BackgroundWorker(abc.ABC):
         self.store_results = store_results
         self.timeout = timeout
         self._finished_event = Event()
+        self._drop_unfinished_results = drop_unfinished_results
         self._work_queue = Queue(num_work_queue)
         if self.store_results:
             self._results_queue = Queue(num_results_queue)
         self._thread = Thread(target=self._consume_work_queue, name=name)
         self._thread.start()
-        self._drop_unfinished_results = drop_unfinished_results
 
     def _consume_work_queue(self):
         while True:
@@ -87,24 +93,37 @@ class BackgroundWorker(abc.ABC):
                     )
             try:
                 args, kw = self._work_queue.get(timeout=self.timeout)
-                logger.debug(f"{self.name} processing")
-                result = self.process(*args, **kw)
-                self._work_queue.task_done()
-                # Notify the queue that processing is done
-                logger.debug(f"{self.name} got result")
             except Empty:
                 logger.debug(f"{self.name} timed out, checking if done")
                 continue
+            try:
+                result = self.process(*args, **kw)
+            except BaseException as exc:
+                if not self.store_results:
+                    raise
+                # GDAL datasets held by traceback locals can keep a corrupted
+                # HDF5 source open across a retry in the same process.
+                if exc.__traceback__ is not None:
+                    clear_frames(exc.__traceback__)
+                # Use the same queue so the caller receives every earlier
+                # block before the exception at the failed block's position.
+                result = _ReadFailure(exc)
+            finally:
+                self._work_queue.task_done()
 
             if self.store_results:
                 logger.debug(f"{self.name} saving result in queue")
-                while True:
+                while not (
+                    self._drop_unfinished_results and self._finished_event.is_set()
+                ):
                     try:
-                        self._results_queue.put(result, timeout=2)
+                        self._results_queue.put(result, timeout=self.timeout)
                         break
                     except Full:
                         logger.debug(f"{self.name} result queue full, waiting...")
                         continue
+                if isinstance(result, _ReadFailure):
+                    return
 
     @abc.abstractmethod
     def process(self, *args, **kw):
@@ -138,6 +157,9 @@ class BackgroundWorker(abc.ABC):
                     msg = "Attempted to get_result after notify_finished!"
                     raise RuntimeError(msg) from e
                 continue
+        if isinstance(result, _ReadFailure):
+            self._finished_event.set()
+            raise result.error
         return result
 
     def notify_finished(self, timeout=None):

@@ -137,3 +137,50 @@ def test_report_corrupt_input_chunk(tmp_path, monkeypatch):
         assert "row 32, column 60" in message
         assert hashlib.sha256(b"truncated").hexdigest() in message
         assert calls == 1
+
+
+@pytest.mark.parametrize("keep_open", [False, True])
+def test_gdal_ps_retry_after_failed_chunk(tmp_path, keep_open):
+    """Exercise a real GDAL block error and repeat the PS pass in place."""
+    from pathlib import Path
+    from shutil import copyfile
+
+    from dolphin import ps
+
+    stack, data = _stack(tmp_path, chunks=(16, 20), shuffle=True, compression="gzip")
+    if keep_open:
+        stack = io.VRTStack(
+            stack.file_list,
+            subdataset="/data/VV",
+            outfile=tmp_path / "held.vrt",
+            keep_open=True,
+        )
+    source = Path(stack.file_list[1])
+    original = tmp_path / "original.h5"
+    copyfile(source, original)
+    with h5py.File(source, "r+") as f:
+        f["data/VV"].id.write_direct_chunk((32, 60), b"damaged")
+    outputs = {
+        "output_file": tmp_path / "ps_pixels.tif",
+        "output_amp_dispersion_file": tmp_path / "dispersion.tif",
+        "output_amp_mean_file": tmp_path / "mean.tif",
+    }
+
+    def run():
+        ps.create_ps(
+            reader=stack,
+            like_filename=stack.outfile,
+            block_shape=(16, 20),
+            disable=True,
+            **outputs,
+        )
+
+    with pytest.raises(RuntimeError, match=r"IReadBlock|HDF|ReadAsArray"):
+        run()
+    assert not any(p.exists() for p in outputs.values())
+    original.replace(source)
+    run()
+    assert all(p.is_file() for p in outputs.values())
+    mean = io.load_gdal(outputs["output_amp_mean_file"])
+    truth = np.abs(data[:, 32:48, 60:80]).mean(axis=0)
+    np.testing.assert_allclose(mean[32:48, 60:80], truth, rtol=1e-3)

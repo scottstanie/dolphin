@@ -1,4 +1,5 @@
 from pathlib import Path
+from threading import Event, Timer
 
 import numpy as np
 import numpy.testing as npt
@@ -496,6 +497,52 @@ def test_parse_vrt(tmp_path, test_vrt):
 
 
 class TestEagerLoader:
+    def test_failed_read_reaches_caller(self):
+        """Return earlier blocks, then propagate a failed read without hanging."""
+        error = RuntimeError("IReadBlock failed at X offset 61, Y offset 20")
+
+        class FailingStack:
+            shape = (2, 4, 12)
+
+            def __getitem__(self, key):
+                if key[-1].start:
+                    raise error
+                return np.ones((2, 4, 4))
+
+        loader = EagerLoader(FailingStack(), (4, 4), timeout=0.01)
+        # A dead reader on the old implementation would leave get_data polling.
+        watchdog = Timer(3, loader.notify_finished, kwargs={"timeout": 0})
+        watchdog.start()
+        try:
+            blocks = loader.iter_blocks(disable=True)
+            assert next(blocks)[1] == (slice(0, 4), slice(0, 4))
+            with pytest.raises(RuntimeError, match="IReadBlock failed") as caught:
+                next(blocks)
+            assert caught.value is error
+            assert not loader._thread.is_alive()
+        finally:
+            watchdog.cancel()
+            loader.notify_finished(timeout=1)
+
+    def test_stop_with_full_queue(self):
+        """Stop a reader even when it has more results than the queue can hold."""
+        blocked = Event()
+
+        class Stack:
+            shape = (2, 3, 12)
+
+            def __getitem__(self, key):
+                if key[-1].start == 6:
+                    blocked.set()
+                return np.ones((2, 3, 3))
+
+        loader = EagerLoader(Stack(), (3, 3), queue_size=1, timeout=0.01)
+        blocks = loader.iter_blocks(disable=True)
+        next(blocks)
+        assert blocked.wait(timeout=3)
+        blocks.close()
+        assert not loader._thread.is_alive()
+
     def test_iter_blocks(self, tiled_raster_100_by_200):
         # Try the whole raster
         bs = (100, 200)

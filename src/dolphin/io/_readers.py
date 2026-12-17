@@ -1167,6 +1167,15 @@ class EagerLoader(BackgroundReader):
     def iter_blocks(
         self, **tqdm_kwargs
     ) -> Generator[tuple[np.ndarray, tuple[slice, slice]], None, None]:
+        """Yield blocks in read order and stop prefetching on exit or failure."""
+        try:
+            yield from self._iter_blocks(**tqdm_kwargs)
+        finally:
+            self.notify_finished()
+
+    def _iter_blocks(
+        self, **tqdm_kwargs
+    ) -> Generator[tuple[np.ndarray, tuple[slice, slice]], None, None]:
         # Queue up all slices to the work queue
         queued_slices = []
         for rows, cols in self.slices:
@@ -1198,5 +1207,3 @@ class EagerLoader(BackgroundReader):
                     )
                     continue
             yield cur_block, (rows, cols)
-
-        self.notify_finished()

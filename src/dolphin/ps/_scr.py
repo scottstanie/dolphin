@@ -261,27 +261,28 @@ def create_scr(
         nodata=SCR_NODATA,
     )
 
-    writer = io.BackgroundBlockWriter()
-    block_gen = EagerLoader(reader, block_shape=block_shape, nodata_mask=nodata_mask)
-    for cur_data, (rows, cols) in block_gen.iter_blocks(**tqdm_kwargs):
-        cur_rows, cur_cols = cur_data.shape[-2:]
+    with io.BackgroundBlockWriter() as writer:
+        block_gen = EagerLoader(
+            reader, block_shape=block_shape, nodata_mask=nodata_mask
+        )
+        for cur_data, (rows, cols) in block_gen.iter_blocks(**tqdm_kwargs):
+            cur_rows, cur_cols = cur_data.shape[-2:]
 
-        if cur_data.shape[0] < 2:
-            scr_block = np.full((cur_rows, cur_cols), SCR_NODATA, dtype=SCR_DTYPE)
-        elif not (np.all(cur_data == 0) or np.all(np.isnan(cur_data))):
-            scr_block = calc_scr_block(
-                cur_data,
-                window_size=window_size,
-                model=model,
-                reference_idx=reference_idx,
-            )
-        else:
-            scr_block = np.full((cur_rows, cur_cols), SCR_NODATA, dtype=SCR_DTYPE)
+            if cur_data.shape[0] < 2:
+                scr_block = np.full((cur_rows, cur_cols), SCR_NODATA, dtype=SCR_DTYPE)
+            elif not (np.all(cur_data == 0) or np.all(np.isnan(cur_data))):
+                scr_block = calc_scr_block(
+                    cur_data,
+                    window_size=window_size,
+                    model=model,
+                    reference_idx=reference_idx,
+                )
+            else:
+                scr_block = np.full((cur_rows, cur_cols), SCR_NODATA, dtype=SCR_DTYPE)
 
-        writer.queue_write(scr_block, output_file, rows.start, cols.start)
+            writer.queue_write(scr_block, output_file, rows.start, cols.start)
 
-    logger.info(f"Waiting to write {writer.num_queued} blocks of SCR data.")
-    writer.notify_finished()
+        logger.info(f"Waiting to write {writer.num_queued} blocks of SCR data.")
     repack_raster(Path(output_file), output_dir=None, **_SCR_REPACK_OPTIONS)
     logger.info("Finished writing SCR file")
 
@@ -418,62 +419,65 @@ def create_ps_scr(
 
     magnitude = np.zeros((n_slc, *block_shape), dtype=np.float32)
 
-    writer = io.BackgroundBlockWriter()
-    block_gen = EagerLoader(reader, block_shape=block_shape, nodata_mask=nodata_mask)
-    for cur_data, (rows, cols) in block_gen.iter_blocks(**tqdm_kwargs):
-        cur_rows, cur_cols = cur_data.shape[-2:]
+    with io.BackgroundBlockWriter() as writer:
+        block_gen = EagerLoader(
+            reader, block_shape=block_shape, nodata_mask=nodata_mask
+        )
+        for cur_data, (rows, cols) in block_gen.iter_blocks(**tqdm_kwargs):
+            cur_rows, cur_cols = cur_data.shape[-2:]
 
-        is_all_nodata = np.all(cur_data == 0) or np.all(np.isnan(cur_data))
-        if not is_all_nodata and cur_data.shape[0] >= 2:
-            # Amplitude statistics (reuse existing calc_ps_block)
-            magnitude_cur = np.abs(cur_data, out=magnitude[:, :cur_rows, :cur_cols])
-            mean, amp_disp, _ = calc_ps_block(
-                magnitude_cur,
-                amp_dispersion_threshold=0.25,  # not used for PS decision
-                min_count=min_count,
+            is_all_nodata = np.all(cur_data == 0) or np.all(np.isnan(cur_data))
+            if not is_all_nodata and cur_data.shape[0] >= 2:
+                # Amplitude statistics (reuse existing calc_ps_block)
+                magnitude_cur = np.abs(cur_data, out=magnitude[:, :cur_rows, :cur_cols])
+                mean, amp_disp, _ = calc_ps_block(
+                    magnitude_cur,
+                    amp_dispersion_threshold=0.25,  # not used for PS decision
+                    min_count=min_count,
+                )
+
+                # SCR estimation
+                scr_block = calc_scr_block(
+                    cur_data,
+                    window_size=window_size,
+                    model=model,
+                    reference_idx=reference_idx,
+                )
+
+                # Mask pixels with too few valid SLCs
+                count = np.count_nonzero(magnitude_cur > 0, axis=0)
+                insufficient = count < min_count
+                if np.any(insufficient):
+                    scr_block = scr_block.copy()
+                    scr_block[insufficient] = SCR_NODATA
+
+                # PS from SCR threshold
+                ps = (scr_block > scr_threshold).astype(FILE_DTYPES["ps"])
+                ps[scr_block == SCR_NODATA] = NODATA_VALUES["ps"]
+            else:
+                ps = np.full(
+                    (cur_rows, cur_cols), NODATA_VALUES["ps"], dtype=FILE_DTYPES["ps"]
+                )
+                mean = np.full(
+                    (cur_rows, cur_cols),
+                    NODATA_VALUES["amp_mean"],
+                    dtype=FILE_DTYPES["amp_mean"],
+                )
+                amp_disp = np.full(
+                    (cur_rows, cur_cols),
+                    NODATA_VALUES["amp_dispersion"],
+                    dtype=FILE_DTYPES["amp_dispersion"],
+                )
+                scr_block = np.full((cur_rows, cur_cols), SCR_NODATA, dtype=SCR_DTYPE)
+
+            writer.queue_write(mean, output_amp_mean_file, rows.start, cols.start)
+            writer.queue_write(
+                amp_disp, output_amp_dispersion_file, rows.start, cols.start
             )
+            writer.queue_write(scr_block, output_scr_file, rows.start, cols.start)
+            writer.queue_write(ps, output_file, rows.start, cols.start)
 
-            # SCR estimation
-            scr_block = calc_scr_block(
-                cur_data,
-                window_size=window_size,
-                model=model,
-                reference_idx=reference_idx,
-            )
-
-            # Mask pixels with too few valid SLCs
-            count = np.count_nonzero(magnitude_cur > 0, axis=0)
-            insufficient = count < min_count
-            if np.any(insufficient):
-                scr_block = scr_block.copy()
-                scr_block[insufficient] = SCR_NODATA
-
-            # PS from SCR threshold
-            ps = (scr_block > scr_threshold).astype(FILE_DTYPES["ps"])
-            ps[scr_block == SCR_NODATA] = NODATA_VALUES["ps"]
-        else:
-            ps = np.full(
-                (cur_rows, cur_cols), NODATA_VALUES["ps"], dtype=FILE_DTYPES["ps"]
-            )
-            mean = np.full(
-                (cur_rows, cur_cols),
-                NODATA_VALUES["amp_mean"],
-                dtype=FILE_DTYPES["amp_mean"],
-            )
-            amp_disp = np.full(
-                (cur_rows, cur_cols),
-                NODATA_VALUES["amp_dispersion"],
-                dtype=FILE_DTYPES["amp_dispersion"],
-            )
-            scr_block = np.full((cur_rows, cur_cols), SCR_NODATA, dtype=SCR_DTYPE)
-
-        writer.queue_write(mean, output_amp_mean_file, rows.start, cols.start)
-        writer.queue_write(amp_disp, output_amp_dispersion_file, rows.start, cols.start)
-        writer.queue_write(scr_block, output_scr_file, rows.start, cols.start)
-        writer.queue_write(ps, output_file, rows.start, cols.start)
-
-    logger.info(f"Waiting to write {writer.num_queued} blocks of data.")
-    writer.notify_finished()
+        logger.info(f"Waiting to write {writer.num_queued} blocks of data.")
 
     # Repack for better compression
     logger.info("Repacking PS/SCR rasters for better compression")

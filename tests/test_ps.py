@@ -7,6 +7,55 @@ import dolphin.ps
 from dolphin import io
 
 
+def test_scr_requires_output_file(tmp_path, vrt_stack):
+    with pytest.raises(ValueError, match="output_scr_file"):
+        dolphin.ps.create_ps(
+            reader=vrt_stack,
+            like_filename=vrt_stack.outfile,
+            output_amp_dispersion_file=tmp_path / "dispersion.tif",
+            output_amp_mean_file=tmp_path / "mean.tif",
+            output_file=tmp_path / "mask.tif",
+            method="scr",
+        )
+    assert not (tmp_path / "mask.tif").exists()
+
+
+@pytest.mark.parametrize("method", ["amplitude_dispersion", "scr"])
+def test_failed_read_leaves_no_partial_ps(tmp_path, vrt_stack, method):
+    """Keep an interrupted PS pass out of the set of restartable products."""
+    import threading
+
+    class BadStack:
+        shape = vrt_stack.shape
+
+        def __getitem__(self, key):
+            raise RuntimeError("damaged source tile")
+
+    mask = tmp_path / "mask.tif"
+    mean = tmp_path / "old-mean.tif"
+    mean.write_bytes(b"previous product")
+    dispersion = tmp_path / "dispersion.tif"
+    scr = tmp_path / "scr.tif"
+    before = set(threading.enumerate())
+    with pytest.raises(RuntimeError, match="damaged source tile"):
+        dolphin.ps.create_ps(
+            reader=BadStack(),
+            like_filename=vrt_stack.outfile,
+            output_amp_dispersion_file=dispersion,
+            output_amp_mean_file=mean,
+            output_file=mask,
+            method=method,
+            output_scr_file=scr,
+        )
+    assert not mask.exists()
+    assert not dispersion.exists()
+    assert not scr.exists()
+    assert mean.read_bytes() == b"previous product"
+    assert not any(
+        t.name in ("Writer", "EagerLoader") for t in set(threading.enumerate()) - before
+    )
+
+
 def test_ps_block(slc_stack):
     # Run the PS selector on entire stack
     amp_mean, amp_disp, ps_pixels = dolphin.ps.calc_ps_block(

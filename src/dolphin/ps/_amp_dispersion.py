@@ -5,7 +5,10 @@ from __future__ import annotations
 import logging
 import shutil
 import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Literal, Optional, Sequence
 
 import numpy as np
@@ -35,6 +38,16 @@ REPACK_OPTIONS = {
 }
 
 
+@contextmanager
+def _stage_output(filename: Filename) -> Iterator[Path]:
+    """Keep an incomplete PS product out of the restart path."""
+    target = Path(filename)
+    with TemporaryDirectory(dir=target.parent) as folder:
+        staged = Path(folder) / target.name
+        yield staged
+        staged.replace(target)
+
+
 def create_ps(
     *,
     reader: StackReader,
@@ -60,6 +73,7 @@ def create_ps(
     """Create the PS mask file using the specified method.
 
     Dispatches to either amplitude dispersion or SCR-based PS selection.
+    Publish the mask only after all companion products are complete.
 
     Parameters
     ----------
@@ -111,111 +125,131 @@ def create_ps(
         See https://tqdm.github.io/docs/tqdm/#tqdm-objects for all options.
 
     """
-    if method == "scr":
-        from dolphin.ps._scr import create_ps_scr
-
-        assert output_scr_file is not None, "output_scr_file required for SCR method"
-        create_ps_scr(
-            reader=reader,
-            output_file=output_file,
-            output_amp_mean_file=output_amp_mean_file,
-            output_amp_dispersion_file=output_amp_dispersion_file,
-            output_scr_file=output_scr_file,
-            like_filename=like_filename,
-            scr_threshold=scr_threshold,
-            window_size=scr_window_size,
-            model=scr_model,
-            reference_idx=scr_reference_idx,
-            nodata_mask=nodata_mask,
-            block_shape=block_shape,
-            **tqdm_kwargs,
-        )
-        return
-
-    if existing_amp_dispersion_file and existing_amp_mean_file and not update_existing:
-        logger.info("Using existing amplitude dispersion file, skipping calculation.")
-        # Just use what's there, copy to the expected output locations
-        _use_existing_files(
-            existing_amp_mean_file=existing_amp_mean_file,
-            existing_amp_dispersion_file=existing_amp_dispersion_file,
-            output_file=output_file,
-            output_amp_mean_file=output_amp_mean_file,
-            output_amp_dispersion_file=output_amp_dispersion_file,
-            amp_dispersion_threshold=amp_dispersion_threshold,
-        )
-        return
-
-    # Otherwise, we need to calculate the PS files from the SLC stack
-    # Initialize the output files with zeros
-    file_list = [output_file, output_amp_dispersion_file, output_amp_mean_file]
-    for fn, dtype, nodata in zip(
-        file_list, FILE_DTYPES.values(), NODATA_VALUES.values(), strict=False
+    # Contexts publish in reverse order. A workflow resumes when it sees
+    # the mask, so the mask must always be the last file to appear.
+    with (
+        _stage_output(output_file) as output_file,
+        _stage_output(output_amp_mean_file) as output_amp_mean_file,
+        _stage_output(output_amp_dispersion_file) as output_amp_dispersion_file,
     ):
-        io.write_arr(
-            arr=None,
-            like_filename=like_filename,
-            output_name=fn,
-            nbands=1,
-            dtype=dtype,
-            nodata=nodata,
-        )
-    # Initialize the intermediate arrays for the calculation
-    magnitude = np.zeros((reader.shape[0], *block_shape), dtype=np.float32)
+        if method == "scr":
+            from dolphin.ps._scr import create_ps_scr
 
-    writer = io.BackgroundBlockWriter(max_open_files=3)
-    # Make the generator for the blocks
-    block_gen = EagerLoader(reader, block_shape=block_shape, nodata_mask=nodata_mask)
-    for cur_data, (rows, cols) in block_gen.iter_blocks(**tqdm_kwargs):
-        cur_rows, cur_cols = cur_data.shape[-2:]
-
-        if not (np.all(cur_data == 0) or np.all(np.isnan(cur_data))):
-            magnitude_cur = np.abs(cur_data, out=magnitude[:, :cur_rows, :cur_cols])
-            # Both paths require every date for PS selection.
-            if use_native:
-                mean, amp_disp, ps = dolphin_core().calc_ps_block(
-                    magnitude_cur, amp_dispersion_threshold
+            if output_scr_file is None:
+                raise ValueError("output_scr_file required for SCR method")
+            with _stage_output(output_scr_file) as output_scr_file:
+                create_ps_scr(
+                    reader=reader,
+                    output_file=output_file,
+                    output_amp_mean_file=output_amp_mean_file,
+                    output_amp_dispersion_file=output_amp_dispersion_file,
+                    output_scr_file=output_scr_file,
+                    like_filename=like_filename,
+                    scr_threshold=scr_threshold,
+                    window_size=scr_window_size,
+                    model=scr_model,
+                    reference_idx=scr_reference_idx,
+                    nodata_mask=nodata_mask,
+                    block_shape=block_shape,
+                    **tqdm_kwargs,
                 )
-            else:
-                mean, amp_disp, ps = calc_ps_block(
-                    magnitude_cur,
-                    amp_dispersion_threshold,
-                    min_count=len(magnitude_cur),
+            return
+
+        if (
+            existing_amp_dispersion_file
+            and existing_amp_mean_file
+            and not update_existing
+        ):
+            logger.info(
+                "Using existing amplitude dispersion file, skipping calculation."
+            )
+            # Just use what's there, copy to the expected output locations
+            _use_existing_files(
+                existing_amp_mean_file=existing_amp_mean_file,
+                existing_amp_dispersion_file=existing_amp_dispersion_file,
+                output_file=output_file,
+                output_amp_mean_file=output_amp_mean_file,
+                output_amp_dispersion_file=output_amp_dispersion_file,
+                amp_dispersion_threshold=amp_dispersion_threshold,
+            )
+            return
+
+        # Otherwise, we need to calculate the PS files from the SLC stack
+        # Initialize the output files with zeros
+        file_list = [output_file, output_amp_dispersion_file, output_amp_mean_file]
+        for fn, dtype, nodata in zip(
+            file_list, FILE_DTYPES.values(), NODATA_VALUES.values(), strict=False
+        ):
+            io.write_arr(
+                arr=None,
+                like_filename=like_filename,
+                output_name=fn,
+                nbands=1,
+                dtype=dtype,
+                nodata=nodata,
+            )
+        # Initialize the intermediate arrays for the calculation
+        magnitude = np.zeros((reader.shape[0], *block_shape), dtype=np.float32)
+
+        with io.BackgroundBlockWriter(max_open_files=3) as writer:
+            # Make the generator for the blocks
+            block_gen = EagerLoader(
+                reader, block_shape=block_shape, nodata_mask=nodata_mask
+            )
+            for cur_data, (rows, cols) in block_gen.iter_blocks(**tqdm_kwargs):
+                cur_rows, cur_cols = cur_data.shape[-2:]
+
+                if not (np.all(cur_data == 0) or np.all(np.isnan(cur_data))):
+                    magnitude_cur = np.abs(
+                        cur_data, out=magnitude[:, :cur_rows, :cur_cols]
+                    )
+                    # Both paths require every date for PS selection.
+                    if use_native:
+                        mean, amp_disp, ps = dolphin_core().calc_ps_block(
+                            magnitude_cur, amp_dispersion_threshold
+                        )
+                    else:
+                        mean, amp_disp, ps = calc_ps_block(
+                            magnitude_cur,
+                            amp_dispersion_threshold,
+                            min_count=len(magnitude_cur),
+                        )
+
+                    # Use the UInt8 type for the PS to save.
+                    # For invalid pixels, set to max Byte value
+                    ps = ps.astype(FILE_DTYPES["ps"])
+                    ps[amp_disp == 0] = NODATA_VALUES["ps"]
+                else:
+                    # Fill the block with nodata
+                    ps = (
+                        np.ones((cur_rows, cur_cols), dtype=FILE_DTYPES["ps"])
+                        * NODATA_VALUES["ps"]
+                    )
+                    mean = np.full(
+                        (cur_rows, cur_cols),
+                        NODATA_VALUES["amp_mean"],
+                        dtype=FILE_DTYPES["amp_mean"],
+                    )
+                    amp_disp = np.full(
+                        (cur_rows, cur_cols),
+                        NODATA_VALUES["amp_dispersion"],
+                        dtype=FILE_DTYPES["amp_dispersion"],
+                    )
+
+                # Write amp dispersion and the mean blocks
+                writer.queue_write(mean, output_amp_mean_file, rows.start, cols.start)
+                writer.queue_write(
+                    amp_disp, output_amp_dispersion_file, rows.start, cols.start
                 )
+                writer.queue_write(ps, output_file, rows.start, cols.start)
 
-            # Use the UInt8 type for the PS to save.
-            # For invalid pixels, set to max Byte value
-            ps = ps.astype(FILE_DTYPES["ps"])
-            ps[amp_disp == 0] = NODATA_VALUES["ps"]
-        else:
-            # Fill the block with nodata
-            ps = (
-                np.ones((cur_rows, cur_cols), dtype=FILE_DTYPES["ps"])
-                * NODATA_VALUES["ps"]
-            )
-            mean = np.full(
-                (cur_rows, cur_cols),
-                NODATA_VALUES["amp_mean"],
-                dtype=FILE_DTYPES["amp_mean"],
-            )
-            amp_disp = np.full(
-                (cur_rows, cur_cols),
-                NODATA_VALUES["amp_dispersion"],
-                dtype=FILE_DTYPES["amp_dispersion"],
-            )
-
-        # Write amp dispersion and the mean blocks
-        writer.queue_write(mean, output_amp_mean_file, rows.start, cols.start)
-        writer.queue_write(amp_disp, output_amp_dispersion_file, rows.start, cols.start)
-        writer.queue_write(ps, output_file, rows.start, cols.start)
-
-    logger.info(f"Waiting to write {writer.num_queued} blocks of data.")
-    writer.notify_finished()
-    # Repack for better compression
-    logger.info("Repacking PS rasters for better compression")
-    for fn, opt in zip(file_list, REPACK_OPTIONS.values(), strict=False):
-        # Repack to a temp, then overwrite
-        repack_raster(Path(fn), output_dir=None, **opt)
-    logger.info("Finished writing out PS files")
+            logger.info(f"Waiting to write {writer.num_queued} blocks of data.")
+        # Repack for better compression
+        logger.info("Repacking PS rasters for better compression")
+        for fn, opt in zip(file_list, REPACK_OPTIONS.values(), strict=False):
+            # Repack to a temp, then overwrite
+            repack_raster(Path(fn), output_dir=None, **opt)
+        logger.info("Finished writing out PS files")
 
 
 def calc_ps_block(

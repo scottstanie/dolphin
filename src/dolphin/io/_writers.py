@@ -66,6 +66,14 @@ class BackgroundBlockWriter(BackgroundWriter):
             self.notify_finished()
             self.queue_write = self.write  # type: ignore[assignment]
 
+    def __enter__(self) -> Self:
+        """Return the active writer."""
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        """Finish queued writes even if a reader or computation failed."""
+        self.notify_finished()
+
     def process(self, *args, **kwargs) -> None:
         """Propagate a failed background write when the owner joins the thread."""
         if self._failure is None:

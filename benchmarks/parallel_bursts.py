@@ -9,6 +9,8 @@ on a single track. Add `--through-velocity ROW COL` to include Whirlwind,
 L1 inversion and velocity at a shared reference pixel on the stitched grid.
 Whirlwind uses one shared thread pool across concurrent pairs. Tune that
 pool separately from the threads per burst worker.
+For a native solver, `--shp-backend jax` runs neighbor selection on CPU.
+Use `--shp-backend jaxgpu` to compare with JAX CUDA neighbor selection.
 
 Requires psutil. Use `taskset` on Linux for a fixed CPU budget. The measured
 time includes imports, PS, SHP, compression, similarity, IFGs and file I/O.
@@ -87,11 +89,16 @@ def run_burst(path: Path) -> None:
     wrapped_phase.run(cfg)
 
 
+def _jax_cuda(args: argparse.Namespace) -> bool:
+    return args.backend == "jaxgpu" or args.shp_backend == "jaxgpu"
+
+
 def config(
     args: argparse.Namespace, files: list[str], work: Path, backend: str
 ) -> dict:
     """Apply a common EVD configuration, with the appropriate raster dataset."""
     through = args.through_velocity is not None
+    support = "jax" if args.shp_backend == "jaxgpu" else args.shp_backend
     unwrap: dict[str, object] = {"run_unwrap": through}
     if args.keep_pure_imaginary:
         unwrap["keep_pure_imaginary"] = True
@@ -140,11 +147,11 @@ def config(
             "n_parallel_bursts": args.workers if args.stitch else 1,
             "block_shape": args.block,
             "threads_per_worker": args.threads,
-            "gpu_enabled": args.backend in ("cubecl", "jaxgpu"),
+            "gpu_enabled": args.backend == "cubecl" or _jax_cuda(args),
         },
         "phase_linking": {
             **({"backend": backend} if backend != "jax" else {}),
-            **({"shp_backend": args.shp_backend} if args.shp_backend else {}),
+            **({"shp_backend": support} if support else {}),
             "half_window": dict(zip(("y", "x"), args.half, strict=True)),
             "ministack_size": args.dates,
             "use_evd": True,
@@ -219,8 +226,8 @@ def benchmark(args: argparse.Namespace) -> None:
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     env = dict(os.environ)
-    env["JAX_PLATFORMS"] = "cuda,cpu" if args.backend == "jaxgpu" else "cpu"
-    if args.backend in ("jaxcpu", "rust"):
+    env["JAX_PLATFORMS"] = "cuda,cpu" if _jax_cuda(args) else "cpu"
+    if args.backend != "cubecl" and not _jax_cuda(args):
         env["CUDA_VISIBLE_DEVICES"] = ""
     env["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
     env["RAYON_NUM_THREADS"] = str(args.threads)
@@ -382,8 +389,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--shp-backend",
-        choices=("jax", "rust"),
-        help="Override GLRT only. Native runs with --shp-backend jax use JAX CPU.",
+        choices=("jax", "jaxgpu", "rust"),
+        help="GLRT override. With a native solver, jax uses CPU and jaxgpu uses CUDA.",
     )
     parser.add_argument(
         "--zstd", action="store_true", help="Use lossless ZSTD level 1."
@@ -411,6 +418,8 @@ def main() -> None:
     parser.add_argument("--half", type=int, nargs=2, default=(5, 11))
     parser.add_argument("--strides", type=int, nargs=2, default=(3, 6))
     args = parser.parse_args()
+    if args.backend == "jaxcpu" and args.shp_backend == "jaxgpu":
+        parser.error("JAX phase linking and GLRT must use the same JAX platform")
     if args.profile and not args.stitch:
         parser.error("--profile requires --stitch")
     if args.through_velocity is not None and (

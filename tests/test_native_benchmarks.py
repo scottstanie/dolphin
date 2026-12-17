@@ -1020,6 +1020,34 @@ def test_burst_support_override(monkeypatch, tmp_path):
     assert worker["interferogram_cache_mib"] == 0
 
 
+@pytest.mark.parametrize("backend", ["rust", "cubecl"])
+def test_burst_glrt_platform(tmp_path, monkeypatch, backend):
+    """Keep the native solver while matching the JAX control's device."""
+    import sys
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import parallel_bursts
+
+    def capture(args):
+        cfg = parallel_bursts.config(args, ["slc.h5"], tmp_path, backend)
+        assert cfg["phase_linking"]["shp_backend"] == "jax"
+        assert cfg["phase_linking"]["backend"] == backend
+        assert parallel_bursts._jax_cuda(args) == (args.shp_backend == "jaxgpu")
+        assert cfg["worker_settings"]["gpu_enabled"] == (
+            backend == "cubecl" or args.shp_backend == "jaxgpu"
+        )
+
+    monkeypatch.setattr(parallel_bursts, "benchmark", capture)
+    cmd = ["parallel_bursts", backend, "out", "t001", "--shp-backend"]
+    for method in ("jax", "jaxgpu"):
+        monkeypatch.setattr(sys, "argv", [*cmd, method])
+        parallel_bursts.main()
+    monkeypatch.setattr(sys, "argv", [cmd[0], "jaxcpu", *cmd[2:], "jaxgpu"])
+    with pytest.raises(SystemExit) as err:
+        parallel_bursts.main()
+    assert err.value.code == 2
+
+
 @pytest.mark.parametrize("backend", ["jax", "rust", "cubecl"])
 def test_burst_velocity_config(tmp_path, monkeypatch, backend):
     """Keep one stitched reference and select the native inversion independently."""

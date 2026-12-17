@@ -5,6 +5,44 @@ from pathlib import Path
 import pytest
 
 
+def test_phase_link_process_time_and_exact_comparison(monkeypatch, capsys):
+    """Exclude the first run from both medians and compare nodata bits too."""
+    import json
+    import sys
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import phase_link_core as bench
+
+    data = {"temp_coh": np.array([np.nan, 0.0]), "estimator": np.array([0, 1])}
+    expected = {"temp_coh": np.array([np.nan, -0.0]), "estimator": data["estimator"]}
+    comparison = bench.compare(data, expected)
+    assert comparison["estimator"]["bitwise_equal"]
+    assert not comparison["temp_coh"]["bitwise_equal"]
+    assert comparison["temp_coh"]["mask_changes"] == 0
+    assert comparison["temp_coh"]["above_1e-3"] == 0
+
+    result = SimpleNamespace(_asdict=lambda: data, uncertainty=None)
+    monkeypatch.setattr(bench, "run_phase_linking", lambda *a, **kw: result)
+    monkeypatch.setitem(sys.modules, "dolphin_core", SimpleNamespace(__version__="0"))
+    monkeypatch.setattr(sys, "argv", ["bench", "rust", "--repeats", "2"])
+    monkeypatch.setattr(
+        bench,
+        "time",
+        SimpleNamespace(
+            perf_counter=iter([0, 20, 20, 22, 22, 26]).__next__,
+            process_time=iter([0, 90, 90, 96, 96, 104]).__next__,
+        ),
+    )
+    bench.main()
+    timing = json.loads(capsys.readouterr().out)
+    assert timing["first_s"] == 20 and timing["first_cpu_s"] == 90
+    assert timing["warm_s"] == [2, 4] and timing["warm_cpu_s"] == [6, 8]
+    assert timing["median_s"] == 3 and timing["median_cpu_s"] == 7
+
+
 def test_replay_phase_outliers(monkeypatch):
     """Separate the iteration error from perturbations of the linked phase."""
     import numpy as np

@@ -2,7 +2,8 @@
 
 Use one process per backend. SLC reads, neighbor selection, and comparisons are
 outside the timer. The optional reference file holds arrays locally, so two
-backends need not share GPU memory or a Python process.
+backends need not share GPU memory or a Python process. CPU seconds sum time
+across all threads of the process and exclude device execution.
 """
 
 from __future__ import annotations
@@ -98,7 +99,7 @@ def inputs(args: argparse.Namespace) -> tuple[np.ndarray, dict]:
 
 
 def compare(actual: dict, expected: dict) -> dict:
-    """Report wrapped errors, finite-mask changes and solver branch changes."""
+    """Check all stored bits as well as numerical errors on common valid pixels."""
     if actual.keys() != expected.keys():
         raise ValueError("Output fields differ")
     report = {}
@@ -115,6 +116,11 @@ def compare(actual: dict, expected: dict) -> dict:
         else:
             err = np.abs(a.astype(float) - b.astype(float))
         report[name] = {
+            "bitwise_equal": x.dtype == y.dtype
+            and np.array_equal(
+                np.ascontiguousarray(x).view(np.uint8),
+                np.ascontiguousarray(y).view(np.uint8),
+            ),
             "valid": int(good.sum()),
             "mask_changes": int(np.sum(np.isfinite(x) != np.isfinite(y))),
             "median_p99_max": (
@@ -290,14 +296,14 @@ def main() -> None:
             )
         return data
 
-    start = time.perf_counter()
-    result = run()
-    first = time.perf_counter() - start
     times = []
-    for _ in range(args.repeats):
+    cpu_times = []
+    for _ in range(args.repeats + 1):
+        cpu_start = time.process_time()
         start = time.perf_counter()
         result = run()
         times.append(time.perf_counter() - start)
+        cpu_times.append(time.process_time() - cpu_start)
     report = {
         "backend": args.backend,
         "device": device,
@@ -316,9 +322,12 @@ def main() -> None:
             if k not in {"save", "compare", "slcs", "shape", "backend", "diagnose"}
         },
         "sha256": digest.hexdigest(),
-        "first_s": first,
-        "warm_s": times,
-        "median_s": float(np.median(times)),
+        "first_s": times[0],
+        "first_cpu_s": cpu_times[0],
+        "warm_s": times[1:],
+        "warm_cpu_s": cpu_times[1:],
+        "median_s": float(np.median(times[1:])),
+        "median_cpu_s": float(np.median(cpu_times[1:])),
         "pixels": result["temp_coh"].size,
         "valid_pixels": int(np.isfinite(result["temp_coh"]).sum()),
         "emi_pixels": int(result["estimator"].sum()),

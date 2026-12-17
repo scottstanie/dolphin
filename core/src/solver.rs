@@ -1,0 +1,300 @@
+//! Small dense solves. Reuse one scratch area per worker across windows.
+use num_complex::{Complex32 as C, Complex64 as Z};
+
+use crate::Options;
+
+// Match dolphin.phase_link._eigenvalues, including the initial iteration counter.
+pub(crate) const SHIFT: f64 = 0.99;
+pub(crate) const JITTER: f64 = 1e-6;
+const TOL_SQUARED: f32 = 1e-10;
+
+pub(crate) fn magnitude(z: C) -> f32 {
+    z.norm_sqr().sqrt()
+}
+
+pub(crate) fn unit(z: C) -> C {
+    let m = magnitude(z);
+    if m == 0. { C::ONE } else { z / m }
+}
+
+pub(crate) struct Solver {
+    pub vector: Vec<C>,
+    pub mag: Vec<f32>,
+    matrix: Vec<C>,
+    next: Vec<C>,
+    gamma: Vec<f64>,
+    inverse: Vec<f64>,
+    lu: Vec<Z>,
+    pivots: Vec<usize>,
+    rhs: Vec<Z>,
+    seen: Vec<bool>,
+}
+
+impl Solver {
+    pub fn new(n: usize) -> Self {
+        Self {
+            vector: vec![C::ZERO; n],
+            mag: vec![0.; n * n],
+            matrix: vec![C::ZERO; n * n],
+            next: vec![C::ZERO; n],
+            gamma: vec![0.; n * n],
+            inverse: vec![0.; n * n],
+            lu: vec![Z::ZERO; n * n],
+            pivots: vec![0; n],
+            rhs: vec![Z::ZERO; n],
+            seen: vec![false; n],
+        }
+    }
+
+    /// Return the Rayleigh quotient and branch, leaving the referenced vector
+    /// in scratch. A failed magnitude factorization selects weighted EVD.
+    pub fn solve(&mut self, c: &[C], opt: Options, crlb: &mut [f32]) -> (f32, bool) {
+        let n = self.vector.len();
+        for (mag, z) in self.mag.iter_mut().zip(c) {
+            *mag = magnitude(*z);
+        }
+        let need_inverse = !opt.use_evd || opt.crlb_looks.is_some();
+        let invertible = need_inverse && self.invert_gamma(opt);
+        let emi = !opt.use_evd && invertible;
+        for (i, (a, z)) in self.matrix.iter_mut().zip(c).enumerate() {
+            let weight = if emi {
+                self.inverse[i] as f32
+            } else {
+                self.mag[i]
+            };
+            *a = *z * weight;
+        }
+        if let Some(looks) = opt.crlb_looks {
+            crlb.fill(f32::NAN);
+            if invertible {
+                self.fisher(opt.reference, looks as f64, crlb);
+            }
+        }
+        if emi {
+            self.factor_shifted();
+        }
+        self.vector.fill(C::new(1. / (n as f32).sqrt(), 0.));
+        for _ in 1..50 {
+            if emi {
+                self.solve_shifted();
+            } else {
+                matvec(&self.matrix, &self.vector, &mut self.next);
+            }
+            let norm = self.next.iter().map(C::norm_sqr).sum::<f32>().sqrt();
+            let mut delta = 0.;
+            for (v, x) in self.vector.iter_mut().zip(&self.next) {
+                let next = *x / norm;
+                delta += (next - *v).norm_sqr();
+                *v = next;
+            }
+            if delta <= TOL_SQUARED || !delta.is_finite() {
+                break;
+            }
+        }
+        matvec(&self.matrix, &self.vector, &mut self.next);
+        let value = self
+            .vector
+            .iter()
+            .zip(&self.next)
+            .map(|(v, x)| (v.conj() * x).re)
+            .sum();
+        let mut scale = unit(self.vector[opt.reference]).conj();
+        if emi {
+            scale *= (n as f32).sqrt();
+        }
+        self.vector.iter_mut().for_each(|v| *v *= scale);
+        (value, emi)
+    }
+
+    fn invert_gamma(&mut self, opt: Options) -> bool {
+        let n = self.vector.len();
+        for (i, (g, &mag)) in self.gamma.iter_mut().zip(&self.mag).enumerate() {
+            let diagonal = i % (n + 1) == 0;
+            let m = (1. - opt.beta) * mag + if diagonal { opt.beta } else { 0. };
+            *g = if m < opt.threshold { 0. } else { m as f64 };
+            if diagonal {
+                *g += JITTER;
+            }
+        }
+        self.inverse.copy_from_slice(&self.gamma);
+        invert_spd(&mut self.inverse, n)
+    }
+
+    // Form the reduced Fisher matrix in the LU work buffer's real counterpart.
+    // Do not add a ridge. A disconnected phase gauge has no finite bound.
+    fn fisher(&mut self, reference: usize, looks: f64, crlb: &mut [f32]) {
+        let n = self.vector.len();
+        let m = n - 1;
+        self.seen.fill(false);
+        self.seen[reference] = true;
+        for _ in 0..n {
+            let mut changed = false;
+            for i in 0..n {
+                if !self.seen[i] {
+                    continue;
+                }
+                for j in 0..n {
+                    if !self.seen[j] && self.gamma[i * n + j] * self.inverse[i * n + j] != 0. {
+                        self.seen[j] = true;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        if self.seen.contains(&false) {
+            return;
+        }
+        // The leading (n-1)^2 entries can overwrite gamma in row order.
+        let reduced = |i: usize| if i > reference { i - 1 } else { i };
+        for i in 0..n {
+            if i == reference {
+                continue;
+            }
+            let mut sum = 0.;
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let value = 2. * looks * self.gamma[i * n + j] * self.inverse[i * n + j];
+                sum += value;
+                if j != reference {
+                    self.gamma[reduced(i) * m + reduced(j)] = value;
+                }
+            }
+            self.gamma[reduced(i) * m + reduced(i)] = -sum;
+        }
+        if invert_spd(&mut self.gamma[..m * m], m) {
+            for (i, std) in crlb.iter_mut().enumerate() {
+                *std = if i == reference {
+                    0.
+                } else {
+                    self.gamma[reduced(i) * (m + 1)].sqrt() as f32
+                };
+            }
+        }
+    }
+
+    // The shift may be above an eigenvalue after thresholding. Partial pivoting
+    // handles that case without assuming a positive definite shifted system.
+    fn factor_shifted(&mut self) {
+        let n = self.vector.len();
+        for (i, (out, z)) in self.lu.iter_mut().zip(&self.matrix).enumerate() {
+            *out = Z::new(z.re as f64, z.im as f64);
+            if i % (n + 1) == 0 {
+                out.re -= SHIFT;
+            }
+        }
+        let a = &mut self.lu;
+        for k in 0..n {
+            let mut p = k;
+            for i in k + 1..n {
+                if a[i * n + k].norm_sqr() > a[p * n + k].norm_sqr() {
+                    p = i;
+                }
+            }
+            self.pivots[k] = p;
+            if p != k {
+                for j in 0..n {
+                    a.swap(k * n + j, p * n + j);
+                }
+            }
+            let pivot = a[k * n + k];
+            for i in k + 1..n {
+                let l = a[i * n + k] / pivot;
+                a[i * n + k] = l;
+                for j in k + 1..n {
+                    let u = a[k * n + j];
+                    a[i * n + j] -= l * u;
+                }
+            }
+        }
+    }
+
+    fn solve_shifted(&mut self) {
+        let n = self.vector.len();
+        let b = &mut self.rhs;
+        for (x, v) in b.iter_mut().zip(&self.vector) {
+            *x = Z::new(v.re as f64, v.im as f64);
+        }
+        for (i, &p) in self.pivots.iter().enumerate() {
+            b.swap(i, p);
+        }
+        for i in 0..n {
+            let mut x = b[i];
+            for (j, &v) in b[..i].iter().enumerate() {
+                x -= self.lu[i * n + j] * v;
+            }
+            b[i] = x;
+        }
+        for i in (0..n).rev() {
+            let mut x = b[i];
+            for (j, &v) in b.iter().enumerate().skip(i + 1) {
+                x -= self.lu[i * n + j] * v;
+            }
+            b[i] = x / self.lu[i * n + i];
+            self.next[i] = C::new(b[i].re as f32, b[i].im as f32);
+        }
+    }
+}
+
+fn matvec(a: &[C], v: &[C], out: &mut [C]) {
+    // Accumulate by columns for SIMD across independent output entries.
+    // The Hermitian transpose is the same matrix, so each column can be
+    // read contiguously without changing the summation order.
+    out.fill(C::ZERO);
+    for (&x, row) in v.iter().zip(a.chunks_exact(v.len())) {
+        for (y, &z) in out.iter_mut().zip(row) {
+            *y += z.conj() * x;
+        }
+    }
+}
+
+// Store L below the diagonal, then L^-1 in place. The upper triangle is
+// available for the off-diagonal entries of (L^-1)^T L^-1.
+pub(crate) fn invert_spd(a: &mut [f64], n: usize) -> bool {
+    for i in 0..n {
+        for j in 0..=i {
+            let mut x = a[i * n + j];
+            for k in 0..j {
+                x -= a[i * n + k] * a[j * n + k];
+            }
+            if i == j {
+                if x <= 0. || !x.is_finite() {
+                    return false;
+                }
+                a[i * n + i] = x.sqrt();
+            } else {
+                a[i * n + j] = x / a[j * n + j];
+            }
+        }
+    }
+    for i in 0..n {
+        let d = 1. / a[i * n + i];
+        for j in 0..i {
+            let mut x = 0.;
+            for k in j..i {
+                x += a[i * n + k] * a[k * n + j];
+            }
+            a[i * n + j] = -d * x;
+        }
+        a[i * n + i] = d;
+    }
+    for i in 0..n {
+        for j in i..n {
+            let mut x = 0.;
+            for k in j..n {
+                x += a[k * n + i] * a[k * n + j];
+            }
+            a[i * n + j] = x;
+        }
+    }
+    for i in 0..n {
+        for j in 0..i {
+            a[i * n + j] = a[j * n + i];
+        }
+    }
+    true
+}

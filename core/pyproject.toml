@@ -1,0 +1,18 @@
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "dolphin-core"
+version = "0.1.0"
+description = "Blockwise InSAR phase linking for Dolphin"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "BSD-3-Clause OR Apache-2.0" }
+dependencies = ["numpy>=1.23"]
+
+[tool.maturin]
+features = ["python", "pyo3/extension-module"]
+exclude = ["**/__pycache__/*", "python/dolphin_core/*.so"]
+python-source = "python"
+module-name = "dolphin_core._dolphin_core"

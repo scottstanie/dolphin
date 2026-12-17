@@ -1,0 +1,51 @@
+[package]
+name = "dolphin-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+description = "Blockwise InSAR phase linking for Dolphin"
+license = "BSD-3-Clause OR Apache-2.0"
+repository = "https://github.com/scottstanie/dolphin"
+
+[lib]
+name = "dolphin_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["gpu"]
+python = ["dep:pyo3", "dep:numpy"]
+gpu = ["dep:cubecl", "dep:cudarc"]
+
+[dependencies]
+num-complex = "0.4"
+nalgebra = { version = "0.35", default-features = false, features = ["std"] }
+rayon = "1.10"
+thiserror = "2"
+pyo3 = { version = "0.23", optional = true }
+numpy = { version = "0.23", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cubecl = { version = "0.10.0", default-features = false, features = ["std", "wgpu", "metal"], optional = true }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+cubecl = { version = "0.10.0", default-features = false, features = ["std", "cuda"], optional = true }
+
+# CubeCL's CUDA driver dependency. Use its synchronous copy on the device
+# thread to avoid two temporary host allocations per input.
+cudarc = { version = "0.19", default-features = false, features = ["driver"], optional = true }
+
+# Match Sarlet's CubeCL revision. Loading CUBIN avoids PTX version errors
+# when the CUDA 12 NVRTC minor version exceeds the driver's.
+[patch.crates-io]
+cubecl = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-common = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-core = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-cpp = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-cuda = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-ir = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-macros = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-macros-internal = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-opt = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-runtime = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-wgpu = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }
+cubecl-zspace = { git = "https://github.com/scottstanie/cubecl", rev = "209278b3a8968c326a196798e2137686bd386e1a" }

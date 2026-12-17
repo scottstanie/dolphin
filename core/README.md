@@ -1,0 +1,90 @@
+# dolphin-core
+
+Link a block of coregistered complex SAR images on a Rust CPU thread pool or
+with CubeCL on Metal and CUDA. This experimental library has a Rust API and
+an optional Python wheel whose only Python dependency is NumPy. The parent
+Dolphin project supplies the tiled raster workflow, masking, PS substitution,
+temporal segmentation, unwrapping, and time-series inversion.
+
+## Try the Rust library
+
+Run these commands from the `core` directory with Rust 1.92 or newer. The
+lockfile pins the same CubeCL fork as Sarlet. The first dependency fetch
+requires access to GitHub and crates.io.
+
+```sh
+cargo run --release --locked --no-default-features --example link
+cargo run --release --locked --example link -- --gpu
+cargo test --release --locked
+```
+
+The example links a synthetic phase ramp and checks every output pixel.
+`link` takes a contiguous `Complex32` slice in acquisition, row, column
+order. Use NaNs for missing samples. Optional nonnegative window weights
+have shape `(rows / sy, cols / sx, 2*hy+1, 2*hx+1)` using integer division.
+`Options` uses row, column pairs and a zero-based reference. The center of
+each complete stride cell sets the window location. Windows shift inward at
+the edges. Add halos before processing adjacent tiles.
+
+`Output::pixels()` yields referenced eigenvector components as `[re, im]`,
+temporal coherence, a Rayleigh quotient, estimator choice, optional Fisher
+standard deviations, closure diagnostics and requested coherence diagonals.
+The library also exposes `spatial` for GLRT and KS neighbor selection,
+PS searches and similarity, `compress` for projections, and `sandwich` for
+clustered phase-error factors.
+
+## Try the Python wheel
+
+Run in a fresh Python environment. Building from source requires Rust.
+
+```sh
+python -m pip install .
+python examples/standalone.py
+python examples/standalone.py --gpu
+```
+
+```python
+import numpy as np
+import dolphin_core as core
+
+phase = 0.15 * np.arange(16, dtype="f4")
+z = np.broadcast_to(np.exp(1j * phase[:, None, None]), (16, 64, 64))
+out = core.run_cpl(z, (5, 5), (4, 4), backend="rust", use_evd=True,
+                   flatten=False, compute_crlb=False)
+np.testing.assert_allclose(np.angle(out.cpx_phase[:, 0, 0]), phase, atol=1e-5)
+```
+
+Pass `backend="cubecl"` to run on a GPU. macOS uses the default Metal
+device. On Linux, set `CUDA_PATH` to the toolkit directory containing
+`include/cuda_runtime.h` and make a driver-compatible `libnvrtc` visible
+to the dynamic loader. `cubecl_device` indexes the GPUs visible to the
+process. `gpu_backend()` reports the compiled backend. Device initialization
+takes place on first use and failures raise an error. Use
+`python -m pip install . -Cbuild-args=--no-default-features` for a CPU
+wheel. Set `RAYON_NUM_THREADS` before importing for a fixed CPU budget.
+
+`run_cpl` returns eigenvectors with their fitted magnitudes. Dolphin's
+`run_phase_linking` performs additional nodata and persistent scatterer
+handling and returns unit phases by default. Set all options explicitly
+when comparing the Rust and Python APIs. Python defaults to EMI with
+flattening and a Fisher bound. The Rust defaults leave flattening and the
+bound disabled.
+
+## Execution details
+
+* The CPU path uses Rayon for spatial work, with double-precision
+  factorizations for EMI and Fisher calculations.
+* CubeCL computes local covariance, optional flattening, weighted EVD
+  and coherence diagnostics. It also solves EMI and Fisher systems for
+  up to 48 dates in workgroup memory. Larger systems and poorly conditioned
+  pivots use the CPU factorization after GPU covariance. A failed magnitude
+  factorization selects EVD following Dolphin's estimator convention.
+* The clustered uncertainty calculation uses a separate double-precision
+  spectral solve on CPU. Use `flatten=False` with sampling factors.
+  An unavailable bound or unsupported factor is represented by NaN.
+* Arrays stay borrowed during native calls that release the GIL. Do not
+  modify inputs concurrently. The Python bridge converts to contiguous
+  complex64 or float32 buffers as needed.
+
+See the parent checkout's `docs/dolphin-core.md` for workflow configuration
+and `docs/dolphin-core-benchmarks.md` for timing and numerical comparisons.

@@ -1,0 +1,233 @@
+//! In-memory phase linking for a block of coregistered SLCs.
+//!
+//! The caller owns the raster grid, halos, PS mask and the temporal plan.
+//! This crate never opens datasets or initializes a Python interpreter.
+mod compression;
+mod correlation;
+pub use correlation::phase_correlation;
+mod cpu;
+
+pub use compression::{Compression, compress};
+#[cfg(feature = "gpu")]
+mod gpu;
+/// Name of the compiled CubeCL backend. Device selection happens at launch.
+#[cfg(feature = "gpu")]
+pub use gpu::NAME as GPU_BACKEND;
+#[cfg(feature = "python")]
+mod python;
+mod solver;
+mod uncertainty;
+pub use uncertainty::{Observations, SamplingFactors, sandwich};
+pub mod spatial;
+
+use num_complex::Complex32;
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum Error {
+    #[error("{0}")]
+    Invalid(&'static str),
+    #[error("CubeCL: {0}")]
+    Device(String),
+}
+
+/// Select an explicit execution path. Device errors never change the choice.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Backend {
+    Cpu,
+    CubeCl { device: usize },
+}
+
+/// Options for a single ministack. Axis pairs are in row, column order.
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    pub half_window: [usize; 2],
+    pub strides: [usize; 2],
+    pub reference: usize,
+    pub use_evd: bool,
+    pub beta: f32,
+    pub threshold: f32,
+    /// Exclude separations >= lag, or keep all separations when None.
+    pub lag: Option<usize>,
+    pub nearest: usize,
+    /// Request a Fisher bound with this effective number of looks.
+    pub crlb_looks: Option<f32>,
+    pub flatten: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            half_window: [7, 14],
+            strides: [1, 1],
+            reference: 0,
+            use_evd: false,
+            beta: 0.,
+            threshold: 0.,
+            lag: None,
+            nearest: 0,
+            crlb_looks: None,
+            flatten: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Grid {
+    n: usize,
+    rows: usize,
+    cols: usize,
+    h: usize,
+    w: usize,
+    out_rows: usize,
+    out_cols: usize,
+    opt: Options,
+}
+
+impl Grid {
+    fn for_input(
+        slcs: &[Complex32],
+        shape: [usize; 3],
+        weights: Option<&[f32]>,
+        options: Options,
+    ) -> Result<Self, Error> {
+        let grid = Grid::new(shape, options)?;
+        if shape.into_iter().try_fold(1usize, usize::checked_mul) != Some(slcs.len()) {
+            return Err(Error::Invalid("SLC data have the wrong size"));
+        }
+        if let Some(w) = weights
+            && (grid.pixels().checked_mul(grid.h * grid.w) != Some(w.len())
+                || !w.iter().all(|x| x.is_finite() && *x >= 0.))
+        {
+            return Err(Error::Invalid(
+                "expected finite nonnegative weights on the output grid",
+            ));
+        }
+        Ok(grid)
+    }
+    fn new([n, rows, cols]: [usize; 3], mut opt: Options) -> Result<Self, Error> {
+        let [hy, hx] = opt.half_window;
+        let [sy, sx] = opt.strides;
+        if n < 2 || opt.reference >= n {
+            return Err(Error::Invalid(
+                "need at least two dates and a valid reference",
+            ));
+        }
+        if sy == 0
+            || sx == 0
+            || sy > rows
+            || sx > cols
+            || hy >= rows.div_ceil(2)
+            || hx >= cols.div_ceil(2)
+        {
+            return Err(Error::Invalid(
+                "window and positive strides must fit the input",
+            ));
+        }
+        if !(0.0..=1.0).contains(&opt.beta)
+            || !(0.0..=1.0).contains(&opt.threshold)
+            || opt.lag == Some(0)
+        {
+            return Err(Error::Invalid(
+                "beta and threshold must be in [0, 1] and lag positive",
+            ));
+        }
+        if opt.crlb_looks.is_some_and(|l| !l.is_finite() || l <= 0.) {
+            return Err(Error::Invalid("crlb_num_looks must be finite and positive"));
+        }
+        opt.nearest = opt.nearest.min(n - 1);
+        Ok(Self {
+            n,
+            rows,
+            cols,
+            h: 2 * hy + 1,
+            w: 2 * hx + 1,
+            out_rows: rows / sy,
+            out_cols: cols / sx,
+            opt,
+        })
+    }
+
+    fn pixels(self) -> usize {
+        self.out_rows * self.out_cols
+    }
+
+    fn origin(self, pixel: usize) -> usize {
+        let [sy, sx] = self.opt.strides;
+        let y = sy / 2 + (pixel / self.out_cols) * sy;
+        let x = sx / 2 + (pixel % self.out_cols) * sx;
+        let row = y.saturating_sub(self.h / 2).min(self.rows - self.h);
+        let col = x.saturating_sub(self.w / 2).min(self.cols - self.w);
+        row * self.cols + col
+    }
+
+    // Each pixel contains n interleaved complex components, n Fisher standard
+    // deviations, four scalars, n-2 closure angles and the requested diagonals.
+    fn width(self) -> usize {
+        let k = self.opt.nearest;
+        4 * self.n + 2 + k * self.n - k * (k + 1) / 2
+    }
+}
+
+/// Output on the strided grid. Iterate using [`Output::pixels`].
+pub struct Output {
+    pub shape: [usize; 2],
+    grid: Grid,
+    data: Vec<f32>,
+}
+
+pub struct Pixel<'a> {
+    pub phase: &'a [[f32; 2]],
+    pub crlb: &'a [f32],
+    pub temporal_coherence: f32,
+    pub eigenvalue: f32,
+    pub used_emi: bool,
+    pub closure_coherence: f32,
+    pub closure_phases: &'a [f32],
+    pub nearest: &'a [f32],
+}
+
+impl Output {
+    /// Iterate over the results in row-major order.
+    pub fn pixels(&self) -> impl Iterator<Item = Pixel<'_>> {
+        let n = self.grid.n;
+        self.data
+            .chunks_exact(self.grid.width())
+            .map(move |v| Pixel {
+                phase: v[..2 * n].as_chunks().0,
+                crlb: &v[2 * n..3 * n],
+                temporal_coherence: v[3 * n],
+                eigenvalue: v[3 * n + 1],
+                used_emi: v[3 * n + 2] == 1.,
+                closure_coherence: v[3 * n + 3],
+                closure_phases: &v[3 * n + 4..4 * n + 2],
+                nearest: &v[4 * n + 2..],
+            })
+    }
+}
+
+/// Link a row-major `(dates, rows, cols)` block. Missing samples are NaNs.
+/// Optional weights have shape `(out_rows, out_cols, window_rows, window_cols)`.
+pub fn link(
+    slcs: &[Complex32],
+    shape: [usize; 3],
+    weights: Option<&[f32]>,
+    options: Options,
+    backend: Backend,
+) -> Result<Output, Error> {
+    let grid = Grid::for_input(slcs, shape, weights, options)?;
+    let data = match backend {
+        Backend::Cpu => cpu::link(grid, slcs, weights),
+        #[cfg(feature = "gpu")]
+        Backend::CubeCl { device } => gpu::link(grid, slcs, weights, device)?,
+        #[cfg(not(feature = "gpu"))]
+        Backend::CubeCl { .. } => {
+            return Err(Error::Device("compiled without the gpu feature".into()));
+        }
+    };
+    Ok(Output {
+        shape: [grid.out_rows, grid.out_cols],
+        grid,
+        data,
+    })
+}

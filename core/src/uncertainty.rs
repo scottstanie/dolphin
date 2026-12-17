@@ -1,0 +1,314 @@
+//! Clustered influence functions for the converged, unflattened estimator.
+//!
+//! Work in f64 even when the linked phases came from an f32 GPU. Keep the
+//! same checks as Dolphin's phase_link_sandwich, including the spectral gap,
+//! the clipping boundary and the agreement of the iterative phase estimate.
+use crate::{
+    Error, Grid, Options,
+    solver::{JITTER, SHIFT, invert_spd},
+};
+use nalgebra::{DMatrix, SymmetricEigen};
+use num_complex::{Complex32 as C, Complex64 as Z};
+use rayon::prelude::*;
+
+const TOL: f64 = 1e-7;
+const PHASE_TOL: f64 = 1e-3;
+
+/// Phase angles in radians (rows, cols, dates) and per-cell branch and PS/nodata flags.
+pub struct Observations<'a> {
+    pub phase: &'a [f32],
+    pub estimator: &'a [u8],
+    pub excluded: &'a [bool],
+}
+
+/// Low-rank covariance factors in radians. The last two axes are dates and
+/// row-major spatial blocks. Unsupported factors are NaN.
+pub struct SamplingFactors {
+    pub factor: Vec<f32>,
+    pub count: Vec<i32>,
+}
+
+/// Compute the finite-cluster corrected factor for a fixed set of neighbors.
+/// A phase from a different estimator or eigenmode never receives a factor.
+pub fn sandwich(
+    slcs: &[C],
+    shape: [usize; 3],
+    weights: Option<&[f32]>,
+    options: Options,
+    observed: Observations<'_>,
+    [ny, nx]: [usize; 2],
+) -> Result<SamplingFactors, Error> {
+    let g = Grid::for_input(slcs, shape, weights, options)?;
+    if options.flatten {
+        return Err(Error::Invalid("sandwich requires unflattened SLCs"));
+    }
+    if ny == 0 || nx == 0 || ny > g.h || nx > g.w || ny * nx < 2 {
+        return Err(Error::Invalid(
+            "need at least two spatial blocks within the window",
+        ));
+    }
+    let groups = ny * nx;
+    if observed.phase.len() != g.pixels() * g.n
+        || observed.estimator.len() != g.pixels()
+        || observed.excluded.len() != g.pixels()
+    {
+        return Err(Error::Invalid(
+            "observations must match the strided output grid",
+        ));
+    }
+    let length = observed
+        .phase
+        .len()
+        .checked_mul(groups)
+        .filter(|v| *v <= isize::MAX as usize / size_of::<f32>())
+        .ok_or(Error::Invalid("factor dimensions overflow"))?;
+    let mut factor = vec![f32::NAN; length];
+    let mut count = vec![0; g.pixels()];
+    // Match numpy.array_split, whose first remainder blocks are one wider.
+    let split = |length: usize, pieces: usize| {
+        (0..pieces).flat_map(move |i| {
+            std::iter::repeat_n(i, length / pieces + usize::from(i < length % pieces))
+        })
+    };
+    let labels: Vec<_> = split(g.h, ny)
+        .flat_map(|y| split(g.w, nx).map(move |x| y * nx + x))
+        .collect();
+    factor
+        .par_chunks_mut(g.n * groups)
+        .zip(count.par_iter_mut())
+        .enumerate()
+        .for_each_init(
+            || Scatter::new(g.n, groups),
+            |scratch, (p, (dst, count))| {
+                let phase = &observed.phase[p * g.n..(p + 1) * g.n];
+                if observed.excluded[p] || phase.iter().any(|v| !v.is_finite()) {
+                    return;
+                }
+                *count = scratch.accumulate(g, slcs, weights, &labels, p);
+                if *count > 1 {
+                    scratch.differentiate(g.opt, phase, observed.estimator[p], *count, dst);
+                }
+            },
+        );
+    Ok(SamplingFactors { factor, count })
+}
+
+struct Scatter {
+    blocks: Vec<DMatrix<Z>>,
+    sample: Vec<Z>,
+    total: DMatrix<Z>,
+}
+
+impl Scatter {
+    fn new(n: usize, groups: usize) -> Self {
+        Self {
+            blocks: vec![DMatrix::zeros(n, n); groups],
+            sample: vec![Z::ZERO; n],
+            total: DMatrix::zeros(n, n),
+        }
+    }
+
+    fn accumulate(
+        &mut self,
+        g: Grid,
+        slcs: &[C],
+        weights: Option<&[f32]>,
+        labels: &[usize],
+        p: usize,
+    ) -> i32 {
+        let origin = g.origin(p);
+        for block in &mut self.blocks {
+            block.fill(Z::ZERO);
+        }
+        'sample: for (k, &label) in labels.iter().enumerate() {
+            let a = weights.map_or(1., |w| w[p * labels.len() + k] as f64);
+            if a == 0. {
+                continue;
+            }
+            let index = origin + (k / g.w) * g.cols + k % g.w;
+            for (d, value) in self.sample.iter_mut().enumerate() {
+                let z = slcs[d * g.rows * g.cols + index];
+                if !z.is_finite() {
+                    continue 'sample;
+                }
+                *value = Z::new(z.re as f64, z.im as f64);
+            }
+            let block = &mut self.blocks[label];
+            for j in 0..g.n {
+                let scale = self.sample[j].conj() * a;
+                let col = block.column_mut(j);
+                for (z, &x) in col.into_iter().zip(&self.sample).skip(j) {
+                    *z += x * scale;
+                }
+            }
+        }
+        let mut count = 0;
+        self.total.fill(Z::ZERO);
+        for block in &mut self.blocks {
+            if (0..g.n).any(|i| block[(i, i)].re > 0.) {
+                count += 1;
+            }
+            for i in 0..g.n {
+                block[(i, i)].im = 0.;
+                for j in 0..i {
+                    block[(j, i)] = block[(i, j)].conj();
+                }
+            }
+            self.total += &*block;
+        }
+        count
+    }
+
+    fn differentiate(
+        &self,
+        opt: Options,
+        phase: &[f32],
+        estimator: u8,
+        count: i32,
+        dst: &mut [f32],
+    ) {
+        let n = phase.len();
+        let power = self.total.diagonal().map(|z| z.re);
+        if power.iter().any(|&x| x <= 1e-6) {
+            return;
+        }
+        let structural = |i: usize, j: usize| i.abs_diff(j) >= opt.lag.unwrap_or(n);
+        let scale = DMatrix::from_fn(n, n, |i, j| {
+            if structural(i, j) {
+                0.
+            } else {
+                1. / (power[i] * power[j]).sqrt()
+            }
+        });
+        let c = DMatrix::from_fn(n, n, |i, j| self.total[(i, j)] * scale[(i, j)]);
+        let magnitude = c.map(|z| z.norm());
+        let Some(weights) = weights(&magnitude, opt, estimator) else {
+            return;
+        };
+        let emi = estimator == 1;
+        let active = |i: usize, j: usize| {
+            i == j || (1. - opt.beta as f64) * magnitude[(i, j)] >= opt.threshold as f64
+        };
+        if emi
+            && (0..n).any(|i| {
+                (0..i).any(|j| !structural(i, j) && active(i, j) && magnitude[(i, j)] <= TOL)
+            })
+        {
+            return;
+        }
+        let m = DMatrix::from_fn(n, n, |i, j| c[(i, j)] * weights[(i, j)]);
+        let Some(eigen) = SymmetricEigen::try_new(m, f64::EPSILON, 100 * n) else {
+            return;
+        };
+        let values = eigen.eigenvalues;
+        let vectors = eigen.eigenvectors;
+        let scores = values.map(|x| if emi { -(x - SHIFT).abs() } else { x.abs() });
+        let (selected, best) = scores.argmax();
+        let runner_up = (0..n)
+            .filter(|&k| k != selected)
+            .map(|k| scores[k])
+            .fold(f64::NEG_INFINITY, f64::max);
+        if best - runner_up <= TOL * best.abs().max(1.) {
+            return;
+        }
+        let v = vectors.column(selected);
+        for (x, &angle) in v.iter().zip(phase) {
+            let delta = (x * v[opt.reference].conj()).arg() - angle as f64;
+            if x.norm() <= TOL / (n as f64).sqrt()
+                || delta.sin().atan2(delta.cos()).abs() > PHASE_TOL
+            {
+                return;
+            }
+        }
+        // Form the reduced resolvent action on every spatial direction.
+        let mut rhs = DMatrix::zeros(n, self.blocks.len());
+        let mut dc = DMatrix::zeros(n, n);
+        let mut dr = DMatrix::zeros(n, n);
+        for (k, block) in self.blocks.iter().enumerate() {
+            let dp = block.diagonal().map(|z| z.re).component_div(&power);
+            for j in 0..n {
+                for i in 0..n {
+                    let z = c[(i, j)];
+                    let d = block[(i, j)] * scale[(i, j)] - z * (0.5 * (dp[i] + dp[j]));
+                    let mag = magnitude[(i, j)];
+                    dc[(i, j)] = d;
+                    dr[(i, j)] = if mag > 0. && (!emi || active(i, j)) {
+                        (z.conj() * d).re / mag
+                    } else {
+                        0.
+                    };
+                }
+            }
+            if emi {
+                // d(G^-1) = -G^-1 dG G^-1 on the fixed clipping branch.
+                dr = (&weights * &dr * &weights) * (opt.beta as f64 - 1.);
+            }
+            for j in 0..n {
+                for i in 0..n {
+                    let dm = dc[(i, j)] * weights[(i, j)] + c[(i, j)] * dr[(i, j)];
+                    rhs[(i, k)] += dm * v[j];
+                }
+            }
+        }
+        let mut projected = vectors.ad_mul(&rhs);
+        for i in 0..n {
+            let a = if i == selected {
+                0.
+            } else {
+                1. / (values[selected] - values[i])
+            };
+            projected.row_mut(i).scale_mut(a);
+        }
+        let dv = &vectors * projected;
+        let correction = (count as f64 / (count - 1) as f64).sqrt();
+        for (k, col) in dv.column_iter().enumerate() {
+            let reference = col[opt.reference] / v[opt.reference];
+            for i in 0..n {
+                dst[i * self.blocks.len() + k] =
+                    ((col[i] / v[i] - reference).im * correction) as f32;
+            }
+        }
+    }
+}
+
+// Two shifted Cholesky tests distinguish a positive, negative or unresolved
+// smallest eigenvalue without computing all eigenvalues of the real matrix.
+fn weights(mag: &DMatrix<f64>, opt: Options, estimator: u8) -> Option<DMatrix<f64>> {
+    if opt.use_evd {
+        return (estimator == 0).then(|| mag.clone());
+    }
+    let n = mag.nrows();
+    let mut gamma = mag * (1. - opt.beta as f64);
+    let cutoff = opt.threshold as f64;
+    for j in 0..n {
+        for i in 0..n {
+            let x = &mut gamma[(i, j)];
+            if i == j {
+                *x += opt.beta as f64;
+            } else if cutoff > 0. && (*x - cutoff).abs() <= TOL {
+                return None;
+            }
+            if *x < cutoff {
+                *x = 0.;
+            }
+            if i == j {
+                *x += JITTER;
+            }
+        }
+    }
+    let mut probe = gamma.clone();
+    if estimator == 1 {
+        for i in 0..n {
+            probe[(i, i)] -= TOL;
+        }
+        if probe.cholesky().is_none() || !invert_spd(gamma.as_mut_slice(), n) {
+            return None;
+        }
+        Some(gamma)
+    } else {
+        for i in 0..n {
+            probe[(i, i)] += TOL;
+        }
+        probe.cholesky().is_none().then(|| mag.clone())
+    }
+}

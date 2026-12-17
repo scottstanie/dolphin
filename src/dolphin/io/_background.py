@@ -195,6 +195,7 @@ class BackgroundWriter(BackgroundWorker):
     """
 
     def __init__(self, nq=1, timeout=_DEFAULT_TIMEOUT, **kwargs):
+        self._failure: Exception | None = None
         super().__init__(
             num_work_queue=nq,
             store_results=False,
@@ -211,9 +212,22 @@ class BackgroundWriter(BackgroundWorker):
         """
         self.queue_work(*args, **kw)
 
-    # rename process -> write
-    def process(self, *args, **kw):
-        self.write(*args, **kw)
+    def process(self, *args, **kw) -> None:
+        """Drain the queue after a failed write so bounded producers can finish."""
+        if self._failure is None:
+            try:
+                self.write(*args, **kw)
+            except Exception as exc:
+                if exc.__traceback__ is not None:
+                    clear_frames(exc.__traceback__)
+                self._failure = exc
+
+    def notify_finished(self, timeout: float | None = None) -> None:
+        """Join the worker and propagate the first write error to the owner."""
+        super().notify_finished(timeout)
+        if not self._thread.is_alive() and self._failure is not None:
+            error, self._failure = self._failure, None
+            raise error
 
     @property
     def num_queued(self):

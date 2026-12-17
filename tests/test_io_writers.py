@@ -73,6 +73,52 @@ def test_finish_drains_full_write_queue():
     assert not writer.num_queued
 
 
+@pytest.mark.parametrize("stack", [False, True])
+def test_background_write_failure_reaches_owner(tmp_path, monkeypatch, stack):
+    """Report the original error if the inversion or velocity writer fails."""
+    path = tmp_path / "velocity.tif"
+    image = np.ones((5, 7), dtype="float32")
+    if stack:
+        writer = BackgroundStackWriter([path], shape=image.shape, dtype=image.dtype)
+    else:
+        writer = BackgroundRasterWriter(
+            path, width=7, height=5, dtype=image.dtype, driver="GTiff"
+        )
+
+    def fail(*args, **kwargs):
+        raise OSError("failed output block")
+
+    monkeypatch.setattr(writer, "write", fail)
+    if stack:
+        writer[:, :5, :7] = image[None, ...]
+    else:
+        writer[:5, :7] = image
+    with pytest.raises(OSError, match="failed output block"):
+        writer.close()
+    assert writer.closed
+    writer.close()
+
+
+@pytest.mark.parametrize("stack", [False, True])
+def test_failed_raster_creation_starts_no_worker(tmp_path, monkeypatch, stack):
+    """Avoid leaking a live thread when creation fails during initialization."""
+
+    def fail(*args, **kwargs):
+        raise OSError("failed raster creation")
+
+    def start(*args, **kwargs):
+        pytest.fail("Started a worker for an unavailable output")
+
+    monkeypatch.setattr(BackgroundWriter, "__init__", start)
+    monkeypatch.setattr("dolphin.io.write_arr", fail)
+    monkeypatch.setattr(RasterWriter, "create", fail)
+    with pytest.raises(OSError, match="failed raster creation"):
+        if stack:
+            BackgroundStackWriter([tmp_path / "stack.tif"])
+        else:
+            BackgroundRasterWriter(tmp_path / "velocity.tif")
+
+
 # Filter rasterio georeferencing warnings
 @pytest.fixture(autouse=True)
 def suppress_not_georeferenced_warning():

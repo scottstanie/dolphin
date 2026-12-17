@@ -58,7 +58,6 @@ class BackgroundBlockWriter(BackgroundWriter):
     ):
         self._datasets: dict[Path, gdal.Dataset] = {}
         self._max_open_files = 0 if debug else max_open_files
-        self._failure: Exception | None = None
         super().__init__(nq=max_queue, name="Writer")
         self.keep_bits = keep_bits
         if debug:
@@ -73,15 +72,6 @@ class BackgroundBlockWriter(BackgroundWriter):
     def __exit__(self, *_: object) -> None:
         """Finish queued writes even if a reader or computation failed."""
         self.notify_finished()
-
-    def process(self, *args, **kwargs) -> None:
-        """Propagate a failed background write when the owner joins the thread."""
-        if self._failure is None:
-            try:
-                self.write(*args, **kwargs)
-            except Exception as exc:
-                # Drain the queue so a producer with a bounded queue can finish.
-                self._failure = exc
 
     def write(
         self,
@@ -135,17 +125,13 @@ class BackgroundBlockWriter(BackgroundWriter):
 
     def notify_finished(self, timeout: float | None = None) -> None:
         """Wait for pending writes before flushing each retained TIFF once."""
-        super().notify_finished(timeout)
-        if self._thread.is_alive():
-            return
         try:
-            for dataset in self._datasets.values():
-                dataset.FlushCache()
+            super().notify_finished(timeout)
         finally:
-            self._datasets.clear()
-        if self._failure is not None:
-            error, self._failure = self._failure, None
-            raise error
+            if not self._thread.is_alive():
+                datasets, self._datasets = self._datasets, {}
+                for dataset in datasets.values():
+                    dataset.FlushCache()
 
 
 @runtime_checkable
@@ -414,18 +400,18 @@ class BackgroundRasterWriter(BackgroundWriter, DatasetWriter):
         keep_bits: int | None = None,
         **kwargs,
     ):
-        super().__init__(nq=max_queue, name="Writer")
-        if debug:
-            #  background thread. Just synchronously write data
-            self.notify_finished()
-            self.queue_write = self.write  # type: ignore[assignment]
-
         if Path(filename).exists():
             self._raster = RasterWriter(filename, keep_bits=keep_bits)
         else:
             self._raster = RasterWriter.create(filename, keep_bits=keep_bits, **kwargs)
         self.filename = filename
         self.ndim = 2
+
+        # Start the thread only once all outputs have opened successfully.
+        super().__init__(nq=max_queue, name="Writer")
+        if debug:
+            self.notify_finished()
+            self.queue_write = self.write  # type: ignore[assignment]
 
     def write(self, key: tuple[Index, ...], value: np.ndarray):
         """Write out an ndarray to a subset of the pre-made `filename`.
@@ -446,8 +432,10 @@ class BackgroundRasterWriter(BackgroundWriter, DatasetWriter):
 
     def close(self):
         """Close the underlying dataset and stop the background thread."""
-        self._raster.close()
-        self.notify_finished()
+        try:
+            self.notify_finished()
+        finally:
+            self._raster.close()
 
     @property
     def closed(self) -> bool:
@@ -487,12 +475,6 @@ class BackgroundStackWriter(BackgroundWriter, DatasetStackWriter):
     ):
         from dolphin.io import write_arr
 
-        super().__init__(nq=max_queue, name="GdalStackWriter")
-        if debug:
-            # Stop background thread. Just synchronously write data
-            self.notify_finished()
-            self.queue_write = self.write  # type: ignore[assignment]
-
         for fn in file_list:
             write_arr(
                 arr=None,
@@ -507,6 +489,11 @@ class BackgroundStackWriter(BackgroundWriter, DatasetStackWriter):
         with rasterio.open(self.file_list[0]) as src:
             self.shape = (len(self.file_list), *src.shape)
             self.dtype = src.dtypes[0]
+
+        super().__init__(nq=max_queue, name="GdalStackWriter")
+        if debug:
+            self.notify_finished()
+            self.queue_write = self.write  # type: ignore[assignment]
 
     def write(
         self, data: ArrayLike, row_start: int, col_start: int, band: int | None = None

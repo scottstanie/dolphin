@@ -161,6 +161,7 @@ def benchmark(args: argparse.Namespace) -> None:
     env["XLA_PYTHON_CLIENT_PREALLOCATE"] = "false"
     env["RAYON_NUM_THREADS"] = str(args.threads)
     env["NUMBA_NUM_THREADS"] = str(args.threads)
+    env["WHIRLWIND_NUM_THREADS"] = str(args.threads)
     backend = "jax" if args.backend.startswith("jax") else args.backend
     jobs = []
     if args.stitch:
@@ -248,6 +249,7 @@ def benchmark(args: argparse.Namespace) -> None:
         "backend": args.backend,
         "stitch": args.stitch,
         "through_velocity": args.through_velocity,
+        "whirlwind_threads": args.threads if args.through_velocity else None,
         "opera_archive": args.archive is not None,
         "h5_chunk_reader": args.h5_chunks,
         "interferogram_cache_mib": args.ifg_cache_mib,

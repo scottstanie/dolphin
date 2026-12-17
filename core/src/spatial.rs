@@ -44,10 +44,21 @@ pub fn glrt(
             let bound = limit * a;
             let top = y.checked_sub(hy).unwrap_or(g.rows).min(g.rows - g.h);
             let left = x.checked_sub(hx).unwrap_or(g.cols).min(g.cols - g.w);
-            for r in hy.saturating_sub(y)..g.h.min(g.rows + hy - y) {
-                for c in hx.saturating_sub(x)..g.w.min(g.cols + hx - x) {
-                    let b = f64::from(scale[(top + r) * g.cols + left + c]);
-                    window[r * g.w + c] = (a - b).powi(2) < bound * b;
+            // Clip the output mask separately from the wrapped slice above.
+            let row_start = hy.saturating_sub(y);
+            let row_end = g.h.min(g.rows + hy - y);
+            let col_start = hx.saturating_sub(x);
+            let col_end = g.w.min(g.cols + hx - x);
+            let target = &mut window[row_start * g.w..row_end * g.w];
+            let start = (top + row_start) * g.cols;
+            for (out, src) in target
+                .chunks_exact_mut(g.w)
+                .zip(scale[start..].chunks_exact(g.cols))
+            {
+                let values = &src[left + col_start..left + col_end];
+                for (v, &b) in out[col_start..col_end].iter_mut().zip(values) {
+                    let b = f64::from(b);
+                    *v = (a - b).powi(2) < bound * b;
                 }
             }
             window[hy * g.w + hx] = false;

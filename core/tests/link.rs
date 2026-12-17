@@ -165,6 +165,46 @@ fn compression_skips_synthetic_layers_after_referencing() {
 }
 
 #[test]
+fn compression_uses_each_look_once_and_keeps_dispersion_on_ragged_edges() {
+    // Each real date points along its own linked phase. The projection
+    // therefore points along the reference with mean magnitude two.
+    let [rows, cols] = [5, 11];
+    let pixels = rows * cols;
+    let mut slcs = vec![C::new(1000., 0.); 3 * pixels];
+    slcs[pixels..2 * pixels].fill(C::ONE);
+    slcs[2 * pixels..].fill(3. * C::I);
+    slcs[pixels + 1].im = f32::NAN;
+    let reference = [C::I, -C::I, -C::ONE, -C::I, C::I, -C::ONE];
+    let mut linked = [reference, [C::ONE; 6], [C::I; 6]];
+    linked[1][5].re = f32::NAN;
+    let result = compress(
+        &slcs,
+        [3, rows, cols],
+        linked.as_flattened(),
+        [2, 3],
+        1,
+        Some(0),
+    )
+    .unwrap();
+    for y in 0..rows {
+        for x in 0..cols {
+            let p = y * cols + x;
+            let missing = p == 1;
+            assert_eq!(
+                result.amplitude_dispersion[p],
+                if missing { 0. } else { 0.5 }
+            );
+            if y < 4 && x < 9 {
+                let amplitude = if missing { 3. } else { 2. };
+                assert_eq!(result.slc[p], reference[(y / 2) * 3 + x / 3] * amplitude);
+            } else {
+                assert!(result.slc[p].re.is_nan() && result.slc[p].im.is_nan());
+            }
+        }
+    }
+}
+
+#[test]
 fn invalid_inputs_are_errors() {
     let opt = Options {
         half_window: [0, 1],
@@ -292,4 +332,33 @@ fn glrt_excludes_invalid_scales_and_uses_a_strict_cutoff() {
         run(1.),
         [false, false, false, false, false, true, false, false, false]
     );
+}
+
+#[test]
+fn glrt_wraps_the_slice_and_clips_the_mask_independently() {
+    use dolphin_core::spatial::glrt;
+    let [rows, cols] = [9, 31];
+    // Only samples from the same population should pass this threshold.
+    let scale: Vec<_> = (0..rows * cols)
+        .map(|i| if (3 * i + i / 11) % 7 < 4 { 1. } else { 10. })
+        .collect();
+    for [hy, hx] in [[0, 0], [3, 11], [4, 15]] {
+        let (h, w) = (2 * hy + 1, 2 * hx + 1);
+        for [sy, sx] in [[1, 1], [2, 6], [9, 31]] {
+            let out = glrt(&scale, [rows, cols], [hy, hx], [sy, sx], 0.05).unwrap();
+            for (p, window) in out.chunks_exact(h * w).enumerate() {
+                let y = p / (cols / sx) * sy + sy / 2;
+                let x = p % (cols / sx) * sx + sx / 2;
+                let top = ((y + rows - hy) % rows).min(rows - h);
+                let left = ((x + cols - hx) % cols).min(cols - w);
+                for (i, &selected) in window.iter().enumerate() {
+                    let (r, c) = (i / w, i % w);
+                    let inside =
+                        (hy..rows + hy).contains(&(y + r)) && (hx..cols + hx).contains(&(x + c));
+                    let same = scale[(top + r) * cols + left + c] == scale[y * cols + x];
+                    assert_eq!(selected, inside && same && (r, c) != (hy, hx));
+                }
+            }
+        }
+    }
 }

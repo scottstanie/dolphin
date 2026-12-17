@@ -60,29 +60,40 @@ pub fn compress(
                 };
                 for date in first_real..n {
                     let row = slc_row(date);
-                    for (x, &z) in row.iter().enumerate() {
-                        if !z.is_nan() {
-                            mean[x] += magnitude(z);
-                            count[x] += 1;
-                        }
+                    // Slice iterators let LLVM vectorize the valid counts and means together.
+                    for ((avg, valid), &z) in mean.iter_mut().zip(count.iter_mut()).zip(row) {
+                        let amplitude = magnitude(z);
+                        *avg += if amplitude.is_nan() { 0. } else { amplitude };
+                        *valid += usize::from(!amplitude.is_nan());
                     }
                     if y / sy >= height {
                         continue;
                     }
-                    for x in 0..width {
-                        let p = (y / sy) * width + x;
-                        let phase = |i: usize| linked[i * width * height + p];
-                        let mut v = phase(date);
+                    // The last looked row and column may leave a partial stride.
+                    let phase_row = |layer: usize| {
+                        let start = (layer * height + y / sy) * width;
+                        &linked[start..start + width]
+                    };
+                    for (x, ((dst, samples), &phase)) in sum
+                        .chunks_exact_mut(sx)
+                        .zip(row.chunks_exact(sx))
+                        .zip(phase_row(date))
+                        .enumerate()
+                    {
+                        let mut value = phase;
                         if let Some(r) = reference {
-                            v *= phase(r).conj();
+                            value *= phase_row(r)[x].conj();
                         }
-                        if v.is_nan() {
+                        if value.is_nan() {
                             continue;
                         }
-                        for t in x * sx..(x + 1) * sx {
-                            if !row[t].is_nan() {
-                                sum[t] += row[t] * v.conj();
-                            }
+                        let weight = value.conj();
+                        for (total, &sample) in dst.iter_mut().zip(samples) {
+                            *total = if sample.is_nan() {
+                                *total
+                            } else {
+                                *total + sample * weight
+                            };
                         }
                     }
                 }
@@ -98,11 +109,10 @@ pub fn compress(
                 }
                 // A second pass avoids cancellation close to a persistent scatterer.
                 for date in first_real..n {
-                    for (x, &z) in slc_row(date).iter().enumerate() {
-                        if !z.is_nan() {
-                            let d = magnitude(z) - mean[x];
-                            disp[x] += d * d;
-                        }
+                    for ((var, &avg), &z) in disp.iter_mut().zip(mean.iter()).zip(slc_row(date)) {
+                        let amplitude = magnitude(z);
+                        let d = amplitude - avg;
+                        *var += if amplitude.is_nan() { 0. } else { d * d };
                     }
                 }
                 for x in 0..cols {

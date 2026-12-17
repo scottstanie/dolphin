@@ -53,41 +53,50 @@ pub fn decode_h5_chunks(
     let mut data = Vec::new();
     data.try_reserve_exact(len).map_err(|_| invalid)?;
     data.resize(len, C::default());
-    data.par_chunks_mut(rows * cols)
-        .zip(chunks.par_chunks(nx * ny))
-        .try_for_each_init(
-            || {
-                (
-                    Decompressor::new(),
-                    vec![0u8; bytes],
-                    vec![C::default(); h * w],
-                )
-            },
-            |(decoder, raw, tile), (band, inputs)| {
-                // Adjacent chunks outside a burst often contain identical
-                // padding. Reuse the tile only for byte-identical streams.
-                let mut previous = None;
-                for (index, &input) in inputs.iter().enumerate() {
-                    if previous != Some(input) {
-                        if decoder.zlib_decompress(input, raw) != Ok(bytes) {
-                            return Err(Error::Invalid("invalid zlib stream or HDF5 chunk length"));
-                        }
-                        unshuffle(raw, tile);
-                        previous = Some(input);
-                    }
-                    let top = index / nx * h;
-                    let left = index % nx * w;
-                    let x = left.max(dx);
-                    let width = w.min(right - left) - (x - left);
-                    for y in top.max(dy)..top + h.min(bottom - top) {
-                        let src = (y - top) * w + x - left;
-                        let dst = (y - dy) * cols + x - dx;
-                        band[dst..dst + width].copy_from_slice(&tile[src..src + width]);
-                    }
+    let scratch = || {
+        (
+            Decompressor::new(),
+            vec![0u8; bytes],
+            vec![C::default(); h * w],
+        )
+    };
+    let decode_band = |(decoder, raw, tile): &mut (Decompressor, Vec<u8>, Vec<C>),
+                       (band, inputs): (&mut [C], &[&[u8]])| {
+        // Adjacent chunks outside a burst often contain identical
+        // padding. Reuse the tile only for byte-identical streams.
+        let mut previous = None;
+        for (index, &input) in inputs.iter().enumerate() {
+            if previous != Some(input) {
+                if decoder.zlib_decompress(input, raw) != Ok(bytes) {
+                    return Err(Error::Invalid("invalid zlib stream or HDF5 chunk length"));
                 }
-                Ok(())
-            },
-        )?;
+                unshuffle(raw, tile);
+                previous = Some(input);
+            }
+            let top = index / nx * h;
+            let left = index % nx * w;
+            let x = left.max(dx);
+            let width = w.min(right - left) - (x - left);
+            for y in top.max(dy)..top + h.min(bottom - top) {
+                let src = (y - top) * w + x - left;
+                let dst = (y - dy) * cols + x - dx;
+                band[dst..dst + width].copy_from_slice(&tile[src..src + width]);
+            }
+        }
+        Ok(())
+    };
+    // With one Rayon worker the prefetch thread can decode its own bands
+    // without queuing a whole block ahead of the current neighbor search.
+    if rayon::current_num_threads() == 1 {
+        let mut state = scratch();
+        data.chunks_mut(rows * cols)
+            .zip(chunks.chunks(nx * ny))
+            .try_for_each(|pair| decode_band(&mut state, pair))?;
+    } else {
+        data.par_chunks_mut(rows * cols)
+            .zip(chunks.par_chunks(nx * ny))
+            .try_for_each_init(scratch, decode_band)?;
+    }
     Ok(data)
 }
 
@@ -141,11 +150,20 @@ mod tests {
         let a = encode(1.25);
         let b = encode(-3.25);
         let refs = [a.as_slice(), &a, &b, &b, &b, &a];
-        let found = decode_h5_chunks(&refs, [2, 1, 3], [1, 1], [0, 0]).unwrap();
-        assert_eq!(
-            found,
-            [1.25, 1.25, -3.25, -3.25, -3.25, 1.25].map(|x| C::new(x, 0.0))
-        );
+        let expected = [1.25, 1.25, -3.25, -3.25, -3.25, 1.25].map(|x| C::new(x, 0.0));
+        for threads in [1, 2] {
+            let pool = rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .unwrap();
+            pool.install(|| {
+                let decode = |chunks: &[&[u8]]| decode_h5_chunks(chunks, [2, 1, 3], [1, 1], [0, 0]);
+                assert_eq!(decode(&refs).unwrap(), expected);
+                let mut corrupt = refs;
+                corrupt[4] = b"invalid";
+                assert!(decode(&corrupt).is_err());
+            });
+        }
     }
 
     #[test]

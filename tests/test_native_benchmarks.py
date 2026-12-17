@@ -734,8 +734,11 @@ def test_replay_glrt(tmp_path, monkeypatch):
         replay_glrt.replay(ref, native)
 
 
-@pytest.mark.parametrize("segmented", [True, False])
-def test_spatial_summary(tmp_path, monkeypatch, segmented):
+@pytest.mark.parametrize(
+    "config_name",
+    ["parallel_config.json", "stitched.yaml", "config.yaml", "dolphin_config.yaml"],
+)
+def test_spatial_summary(tmp_path, monkeypatch, config_name):
     """Separate persistent time series errors from the number of distinct pixels."""
     import numpy as np
     import rasterio
@@ -744,6 +747,7 @@ def test_spatial_summary(tmp_path, monkeypatch, segmented):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
     from benchmarks.unwrap_cycles import diagnose, spatial_summary
 
+    segmented = config_name == "parallel_config.json"
     a, b = tmp_path / "first/products", tmp_path / "second/products"
     for root in a, b:
         observed = root / "observed" if segmented else root
@@ -751,11 +755,7 @@ def test_spatial_summary(tmp_path, monkeypatch, segmented):
         ref = ref / "reference_point.txt"
         ref.parent.mkdir(parents=True)
         if root == a:
-            config = (
-                root / "parallel_config.json"
-                if segmented
-                else root.parent / "stitched.yaml"
-            )
+            config = (root if segmented else root.parent) / config_name
             config.write_text('{"timeseries_options":{"reference_point":[0,0]}}')
         else:
             ref.write_text("0,0")
@@ -803,6 +803,9 @@ def test_spatial_summary(tmp_path, monkeypatch, segmented):
     assert summary["velocity_at_cycle_pixels"] == 1
     assert summary["max_elsewhere_mm"] == 0
     assert spatial_summary(a, b, record, audit_masks=True)["mask_pixels"] == 0
+    # A previous run may have left an automatically selected reference.
+    (a / ref.relative_to(b)).write_text("0,1")
+    assert spatial_summary(a, b, record) == summary
     ref.write_text("0,1")
     with pytest.raises(ValueError, match="reference"):
         spatial_summary(a, b, record)

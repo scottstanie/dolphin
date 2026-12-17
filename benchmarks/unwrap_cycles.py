@@ -1,7 +1,8 @@
 """Trace changes of a whole cycle in a pair of Whirlwind workflows.
 
 Use the same reference pixel for both runs. Input directories are the products
-folders from observed_workflow.py or a stitched parallel_bursts.py run.
+folders from observed_workflow.py, Sarlet's bench_dolphin_core.py or a
+stitched parallel_bursts.py run.
 The default comparison only reads results.
 Supplying --looks and --interp-cutoff additionally replays the affected pairs
 with the phase and correlation interchanged. Only use this for the unmasked
@@ -183,6 +184,30 @@ def _mask_changes(
     }
 
 
+def _reference_pixel(folder: Path) -> tuple[int, ...]:
+    """Read the explicit workflow reference or the automatically selected pixel."""
+    if (folder / "observed").is_dir():
+        configs = [folder / "parallel_config.json"]
+        reference = folder / "observed/reference/reference_point.txt"
+    else:
+        configs = [
+            folder.parent / name
+            for name in ("stitched.yaml", "config.yaml", "dolphin_config.yaml")
+        ]
+        reference = folder / "timeseries/reference_point.txt"
+    for path in configs:
+        if path.is_file():
+            load = json.loads if path.suffix == ".json" else yaml.safe_load
+            config = load(path.read_text())
+            point = config["timeseries_options"].get("reference_point")
+            if point is not None:
+                return tuple(point)
+            break
+    # Dolphin writes this file only for automatic selection. A second run
+    # with an explicit reference can leave the old file in place.
+    return tuple(map(int, reference.read_text().strip().split(",")))
+
+
 def spatial_summary(
     left: Path, right: Path, result: dict[str, Any], *, audit_masks: bool = False
 ) -> dict[str, Any]:
@@ -195,21 +220,7 @@ def spatial_summary(
     prefix = Path("observed/merged_timeseries" if segmented else "timeseries")
     point = tuple(result["reference_pixel"])
     for folder in left, right:
-        ref_dir = Path("observed/reference") if segmented else prefix
-        ref = folder / ref_dir / "reference_point.txt"
-        if ref.exists():
-            saved = tuple(map(int, ref.read_text().strip().split(",")))
-        else:
-            # Only automatically selected references get their own text file.
-            if segmented:
-                config = json.loads((folder / "parallel_config.json").read_text())
-            else:
-                path = folder.parent / "stitched.yaml"
-                if not path.exists():
-                    path = folder.parent / "config.yaml"
-                config = yaml.safe_load(path.read_text())
-            saved = tuple(config["timeseries_options"]["reference_point"] or ())
-        if saved != point:
+        if _reference_pixel(folder) != point:
             raise ValueError("Expected matching reference pixels")
 
     with rasterio.open(left / prefix / "velocity.tif") as ds:

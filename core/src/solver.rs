@@ -17,11 +17,22 @@ pub(crate) fn unit(z: C) -> C {
     if m == 0. { C::ONE } else { z / m }
 }
 
+// Store strips of eight columns contiguously. Each lane accumulates one
+// output of A^H x in increasing row order, including the last short strip.
+// For a Hermitian matrix this computes A x without reordering the sums.
+const WIDTH: usize = 8;
+
+#[derive(Clone, Copy, Default)]
+struct Panel {
+    re: [f32; WIDTH],
+    im: [f32; WIDTH],
+}
+
 pub(crate) struct Solver {
     pub vector: Vec<C>,
     pub mag: Vec<f32>,
     pub triangle_sums: Vec<[f32; 2]>,
-    matrix: Vec<C>,
+    matrix: Vec<Panel>,
     next: Vec<C>,
     gamma: Vec<f64>,
     inverse: Vec<f64>,
@@ -37,7 +48,7 @@ impl Solver {
             vector: vec![C::ZERO; n],
             mag: vec![0.; n * n],
             triangle_sums: vec![[0.; 2]; n],
-            matrix: vec![C::ZERO; n * n],
+            matrix: vec![Panel::default(); n.div_ceil(WIDTH) * n],
             next: vec![C::ZERO; n],
             gamma: vec![0.; n * n],
             inverse: vec![0.; n * n],
@@ -58,13 +69,22 @@ impl Solver {
         let need_inverse = !opt.use_evd || opt.crlb_looks.is_some();
         let invertible = need_inverse && self.invert_gamma(opt);
         let emi = !opt.use_evd && invertible;
-        for (i, (a, z)) in self.matrix.iter_mut().zip(c).enumerate() {
-            let weight = if emi {
-                self.inverse[i] as f32
-            } else {
-                self.mag[i]
-            };
-            *a = *z * weight;
+        for (strip, panels) in self.matrix.chunks_exact_mut(n).enumerate() {
+            let col = strip * WIDTH;
+            let len = WIDTH.min(n - col);
+            for (row, panel) in panels.iter_mut().enumerate() {
+                let start = row * n + col;
+                for k in 0..len {
+                    let i = start + k;
+                    let weight = if emi {
+                        self.inverse[i] as f32
+                    } else {
+                        self.mag[i]
+                    };
+                    panel.re[k] = c[i].re * weight;
+                    panel.im[k] = c[i].im * weight;
+                }
+            }
         }
         if let Some(looks) = opt.crlb_looks {
             crlb.fill(f32::NAN);
@@ -183,11 +203,16 @@ impl Solver {
     // handles that case without assuming a positive definite shifted system.
     fn factor_shifted(&mut self) {
         let n = self.vector.len();
-        for (i, (out, z)) in self.lu.iter_mut().zip(&self.matrix).enumerate() {
-            *out = Z::new(z.re as f64, z.im as f64);
-            if i % (n + 1) == 0 {
-                out.re -= SHIFT;
+        for (i, row) in self.lu.chunks_exact_mut(n).enumerate() {
+            for (dst, panel) in row
+                .chunks_mut(WIDTH)
+                .zip(self.matrix[i..].iter().step_by(n))
+            {
+                for (k, z) in dst.iter_mut().enumerate() {
+                    *z = Z::new(panel.re[k] as f64, panel.im[k] as f64);
+                }
             }
+            row[i].re -= SHIFT;
         }
         let a = &mut self.lu;
         for k in 0..n {
@@ -242,14 +267,20 @@ impl Solver {
     }
 }
 
-fn matvec(a: &[C], v: &[C], out: &mut [C]) {
-    // Accumulate by columns for SIMD across independent output entries.
-    // The Hermitian transpose is the same matrix, so each column can be
-    // read contiguously without changing the summation order.
-    out.fill(C::ZERO);
-    for (&x, row) in v.iter().zip(a.chunks_exact(v.len())) {
-        for (y, &z) in out.iter_mut().zip(row) {
-            *y += z.conj() * x;
+fn matvec(a: &[Panel], v: &[C], out: &mut [C]) {
+    use wide::f32x8;
+    for (dst, strip) in out.chunks_mut(WIDTH).zip(a.chunks_exact(v.len())) {
+        let mut re = f32x8::ZERO;
+        let mut im = f32x8::ZERO;
+        for (p, x) in strip.iter().zip(v) {
+            let (a, b) = (f32x8::from(p.re), f32x8::from(p.im));
+            let (r, i) = (f32x8::splat(x.re), f32x8::splat(x.im));
+            re += a * r + b * i;
+            im += a * i - b * r;
+        }
+        let (real, imag) = (re.to_array(), im.to_array());
+        for (k, z) in dst.iter_mut().enumerate() {
+            *z = C::new(real[k], imag[k]);
         }
     }
 }
@@ -299,4 +330,59 @@ pub(crate) fn invert_spd(a: &mut [f64], n: usize) -> bool {
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packed_matvec_keeps_scalar_order_and_ignores_padding() {
+        for n in [2, 7, 8, 9, 15, 16, 17, 25, 45, 78] {
+            let c: Vec<C> = (0..n * n)
+                .map(|i| {
+                    let angle = (i / n) as f32 - (i % n) as f32;
+                    C::new(angle.cos(), angle.sin()) / (1. + angle.abs())
+                })
+                .collect();
+            let x: Vec<_> = (0..n)
+                .map(|j| C::new((j as f32).cos(), 0.3 - j as f32))
+                .collect();
+            let mut solver = Solver::new(n);
+            let mut result = vec![C::ZERO; n];
+            for use_evd in [true, false, true] {
+                let options = Options {
+                    use_evd,
+                    beta: 0.2,
+                    ..Default::default()
+                };
+                let (_, emi) = solver.solve(&c, options, &mut []);
+                assert_eq!(emi, !use_evd);
+                // Poison the unused lanes to check that a partial panel never
+                // contributes a sample to the dot product of another column.
+                let rem = n % WIDTH;
+                if rem != 0 {
+                    let start = solver.matrix.len() - n;
+                    for p in &mut solver.matrix[start..] {
+                        p.re[rem..].fill(f32::NAN);
+                        p.im[rem..].fill(f32::NAN);
+                    }
+                }
+                matvec(&solver.matrix, &x, &mut result);
+                for (j, &actual) in result.iter().enumerate() {
+                    let mut expected = C::ZERO;
+                    for (i, &v) in x.iter().enumerate() {
+                        let k = i * n + j;
+                        let weight = if emi {
+                            solver.inverse[k] as f32
+                        } else {
+                            magnitude(c[k])
+                        };
+                        expected += (c[k] * weight).conj() * v;
+                    }
+                    assert_eq!(actual, expected, "n={n}, column {j}, EMI={emi}");
+                }
+            }
+        }
+    }
 }

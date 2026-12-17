@@ -278,6 +278,111 @@ def test_verify_products_reports_unreadable_tile(tmp_path, monkeypatch, capsys):
     assert unopened["path"] == "truncated.tif"
 
 
+def test_verify_decodable_nonfinite_slc(tmp_path, monkeypatch, capsys):
+    """Detect corrupt complex values that a lossless codec can still decode."""
+    import json
+    import sys
+
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.verify_products import main, verify_products
+
+    name = "compressed_20240108_20240108_20241022.tif"
+    data = np.ones((2, 16, 31), dtype="complex64")
+    data[0, 3, 0] = np.nan
+    data[0, 3, 1] = complex(np.nan, np.nan)
+    data[0, 4, 17] = complex(1, np.nan)
+    data[0, 7, 29] = np.inf
+    data[0, 8, 29] = complex(np.nan, 1)
+    data[0, 8, 30] = complex(np.inf, np.nan)
+    data[1, 2, 15] = np.nan
+    valid = np.ones(data.shape[1:], dtype=bool)
+    valid[3, 0] = False
+    for product in (name, "velocity.tif"):
+        with rasterio.open(
+            tmp_path / product,
+            "w",
+            driver="GTiff",
+            width=31,
+            height=16,
+            count=2,
+            dtype=data.dtype,
+            transform=from_origin(0, 42, 1, 1),
+            tiled=True,
+            blockxsize=16,
+            blockysize=16,
+            compress="deflate",
+        ) as dst:
+            dst.write(data)
+            dst.write_mask(valid)
+    assert not verify_products(tmp_path)["failures"]
+    monkeypatch.setattr(sys, "argv", ["verify", str(tmp_path), "--check-compressed"])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["samples"] == 2 * data.size
+    (failure,) = result["failures"]
+    assert failure["path"] == name
+    assert failure["band"] == 1
+    assert failure["block_row"] == 0
+    assert failure["block_col"] == 1
+    assert failure["nonfinite_samples"] == 4
+
+
+def test_verify_ps_detects_missing_amplitude(tmp_path, monkeypatch, capsys):
+    """Allow an undefined dispersion but require a mean where it is positive."""
+    import json
+    import sys
+
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.verify_products import main, verify_products
+
+    mean = np.full((16, 31), 2, dtype="float32")
+    dispersion = np.full_like(mean, 0.2)
+    mean[:2, :4] = dispersion[:4, :4] = 0
+    mean[8:, 16:] = 0
+    for name, data in (("amp_mean", mean), ("amp_dispersion", dispersion)):
+        with rasterio.open(
+            tmp_path / f"{name}.tif",
+            "w",
+            driver="GTiff",
+            width=31,
+            height=16,
+            count=1,
+            nodata=0,
+            dtype=data.dtype,
+            transform=from_origin(0, 42, 1, 1),
+            tiled=True,
+            blockxsize=16,
+            blockysize=16,
+        ) as dst:
+            dst.write(data, 1)
+    assert not verify_products(tmp_path)["failures"]
+    monkeypatch.setattr(sys, "argv", ["verify", str(tmp_path), "--check-ps"])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["samples"] == 2 * mean.size
+    (failure,) = result["failures"]
+    assert failure["path"] == "amp_mean.tif"
+    assert failure["block_row"] == 0
+    assert failure["block_col"] == 1
+    assert failure["missing_means"] == 8 * 15
+    with rasterio.open(tmp_path / "amp_mean.tif", "r+") as dst:
+        dst.transform = from_origin(1, 42, 1, 1)
+    (failure,) = verify_products(tmp_path, check_ps=True)["failures"]
+    assert failure["error"] == "PS grids differ"
+
+
 def test_verify_l2_reconstructs_the_censored_network(tmp_path, monkeypatch):
     """Distinguish a missing date, roundoff and a real inversion error."""
     import json

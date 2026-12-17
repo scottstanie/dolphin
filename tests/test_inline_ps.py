@@ -88,3 +88,69 @@ def test_inline_ps_matches_two_pass(tmp_path, block_shape):
     for name, path in inline.outputs.items():
         np.testing.assert_array_equal(io.load_gdal(path), io.load_gdal(refs[name]))
         assert io.get_raster_nodata(path) == io.get_raster_nodata(refs[name])
+
+
+@pytest.mark.parametrize("corrupt,zstd", [(True, None), (False, None), (False, 1)])
+def test_inline_ps_checks_tiles_before_publishing(tmp_path, corrupt, zstd):
+    """Reject a lost partial tile even when the file still decodes."""
+    import rasterio
+    from osgeo import gdal
+
+    driver = gdal.GetDriverByName("GTiff")
+    if zstd and "<Value>ZSTD</Value>" not in driver.GetMetadataItem(
+        "DMD_CREATIONOPTIONLIST"
+    ):
+        pytest.skip("GDAL has no ZSTD writer")
+    shape = (777, 795)
+    files = []
+    for i in (1, 2):
+        path = tmp_path / f"2024010{i}.tif"
+        io.write_arr(
+            arr=np.full(shape, i, dtype="complex64"),
+            output_name=path,
+            nodata=0,
+            geotransform=(500000, 5, 0, 3500000, 0, -5),
+            projection=32611,
+        )
+        files.append(path)
+    cfg = DisplacementWorkflow(
+        cslc_file_list=files,
+        work_directory=tmp_path / "out",
+        output_options={
+            "strides": {"y": 3, "x": 6},
+            "gtiff_creation_options": io.zstd_options(zstd),
+        },
+        worker_settings={"block_shape": (384, 384)},
+    )
+    cfg.create_dir_tree()
+    vrt = io.VRTStack(files, outfile=tmp_path / "stack.vrt")
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    inline = InlinePS(cfg, shape, None)
+    inline.setup(stage, vrt.outfile)
+    manager = io.StridedBlockManager(
+        arr_shape=shape,
+        block_shape=(384, 384),
+        strides=Strides(3, 6),
+        half_window=HalfWindow(5, 11),
+    )
+    writer = io.BackgroundBlockWriter(max_open_files=3)
+    try:
+        for b in manager.iter_blocks():
+            rows, cols = b[2]
+            data = vrt[(slice(None), *inline.read_slices(rows, cols))]
+            inline.process(data, rows, cols, writer)
+    finally:
+        writer.notify_finished()
+    if corrupt:
+        # The top half of a 256-pixel tile ending at the next 384-row block.
+        io.write_block(np.zeros((128, 256), "f4"), inline.files["amp_mean"], 256, 256)
+        with pytest.raises(RuntimeError, match="amp_mean"):
+            inline.finish()
+        assert not any(path.exists() for path in inline.outputs.values())
+    else:
+        inline.finish()
+        with rasterio.open(inline.outputs["amp_mean"]) as src:
+            assert src.block_shapes == [(384, 384)]
+            assert src.compression.name.lower() == ("zstd" if zstd else "lzw")
+            np.testing.assert_array_equal(src.read(1), 1.5)

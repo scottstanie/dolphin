@@ -24,9 +24,6 @@ thiserror = "2"
 pyo3 = { version = "0.23", optional = true }
 numpy = { version = "0.23", optional = true }
 libdeflater = "1.27.1"
-
-# Keep two NEON vectors per eight-sample covariance partial sum.
-[target.'cfg(target_arch = "aarch64")'.dependencies]
 wide = { version = "1.7", default-features = false }
 
 # Cargo applies [patch] only at the workspace root. A direct pin also

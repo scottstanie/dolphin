@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import (
     BaseModel,
     Field,
+    FiniteFloat,
     PrivateAttr,
     field_validator,
 )
@@ -137,6 +138,33 @@ class SnaphuOptions(BaseModel, extra="forbid"):
     _to_tuple = field_validator("ntiles", "tile_overlap", mode="before")(to_tuple)
 
 
+class WhirlwindHeightOptions(BaseModel, extra="forbid"):
+    """Estimate a local wrapped height prior before spatial unwrapping."""
+
+    phase_per_meter: dict[str, FiniteFloat] = Field(
+        description=(
+            "Predicted linked SLC phase in radians per metre of excess height,"
+            " keyed by acquisition timestamps in the interferogram date format."
+            " The coefficient for ref * conj(sec) is ref minus sec."
+        )
+    )
+    max_height: FiniteFloat = Field(
+        gt=0,
+        description="Symmetric search limit for relative height errors in metres.",
+    )
+    reference_radius: int = Field(
+        default=80,
+        ge=1,
+        description="Radius in pixels for each of two local averaging passes.",
+    )
+    min_coherence: float = Field(
+        default=0.63,
+        ge=0,
+        le=1,
+        description="Minimum RMS circular coherence across groups of repeated lags.",
+    )
+
+
 class WhirlwindOptions(BaseModel, extra="forbid"):
     """User-tunable options for the whirlwind (ww) unwrapper.
 
@@ -148,6 +176,13 @@ class WhirlwindOptions(BaseModel, extra="forbid"):
     concurrent unwraps still benefit from a larger shared pool.
     """
 
+    height_model: WhirlwindHeightOptions | None = Field(
+        default=None,
+        description=(
+            "Optional network estimate of height phase to subtract before"
+            " unwrapping. Output phases include the height contribution."
+        ),
+    )
     num_threads: int | None = Field(
         default=None,
         description=(

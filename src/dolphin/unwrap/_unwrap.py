@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -27,7 +28,7 @@ from ._constants import (
 from ._snaphu_py import grow_conncomp_snaphu, unwrap_snaphu_py
 from ._tophu import multiscale_unwrap
 from ._unwrap_3d import unwrap_spurt
-from ._utils import create_combined_mask, set_nodata_values
+from ._utils import create_combined_mask, set_nodata_values, transfer_ambiguities
 from ._whirlwind import unwrap_whirlwind
 
 logger = logging.getLogger("dolphin")
@@ -149,6 +150,12 @@ def run(
         raise ValueError(msg)
 
     output_path = Path(output_path)
+    height_options = unwrap_options.whirlwind_options.height_model
+    if (
+        height_options is not None
+        and unwrap_options.unwrap_method != UnwrapMethod.WHIRLWIND
+    ):
+        raise ValueError("The wrapped height model requires Whirlwind")
     if unwrap_options.unwrap_method == UnwrapMethod.SPURT:
         if temporal_coherence_filename is None:
             # TODO: we should make this a mask, instead of requiring this.
@@ -186,6 +193,52 @@ def run(
         cor_files.append(cor)
     logger.info(f"{len(out_files)} left to unwrap")
 
+    # Estimate from the entire network, including completed pairs on restart.
+    # A directory containing a different prior would mix ambiguity conventions.
+    height_prior = None
+    height_path = output_path / "whirlwind_height_prior.tif"
+    record = height_path.with_suffix(".json")
+    signature = None
+    if height_options is not None:
+        if temporal_coherence_filename is None:
+            raise ValueError("Wrapped height estimation requires temporal coherence")
+        signature = {
+            "options": height_options.model_dump(mode="json"),
+            "pairs": sorted(map(str, ifg_filenames)),
+            "date_format": file_date_fmt,
+            "mask": str(mask_filename),
+            "temporal_coherence": str(temporal_coherence_filename),
+        }
+    if len(out_files) < len(all_out_files):
+        previous = json.loads(record.read_text()) if record.exists() else None
+        if signature != previous:
+            raise ValueError(
+                "Height settings changed. Choose a fresh unwrapping directory."
+            )
+    if height_options is not None and in_files:
+        from ._height import estimate_height
+
+        assert temporal_coherence_filename is not None
+        height_prior, sensitivities = estimate_height(
+            ifg_filenames,
+            temporal_coherence_filename,
+            height_options,
+            file_date_fmt,
+            mask=mask_filename,
+        )
+        io.write_arr(
+            arr=height_prior,
+            output_name=height_path,
+            like_filename=ifg_filenames[0],
+            units="meters",
+            description="Local height prior for ambiguity selection",
+            nodata=np.nan,
+        )
+        record.write_text(json.dumps(signature, indent=2))
+    elif overwrite and height_options is None:
+        record.unlink(missing_ok=True)
+        height_path.unlink(missing_ok=True)
+
     if mask_filename:
         mask_filename = Path(mask_filename).resolve()
 
@@ -217,6 +270,11 @@ def run(
                 ccl_nodata=ccl_nodata,
                 scratchdir=cur_scratch,
                 delete_scratch=delete_intermediate,
+                height_correction=(
+                    (height_prior, sensitivities[Path(ifg_file)])
+                    if height_prior is not None
+                    else None
+                ),
             )
             for ifg_file, out_file, cor_file, cur_scratch in zip(
                 in_files, out_files, cor_files, scratch_dirs, strict=True
@@ -245,37 +303,6 @@ def run(
     return all_out_files, conncomp_files
 
 
-def transfer_ambiguities(wrapped: np.ndarray, unw_est: np.ndarray) -> np.ndarray:
-    """Compute unwrapped phase by transferring ambiguities from an unwrapped estimate.
-
-    Transfer the ambiguities from an unwrapped phase estimate to the original wrapped
-    phase in order to form a new unwrapped phase array that is congruent (i.e. differs
-    from the wrapped phase only by multiples of 2pi).
-
-    Parameters
-    ----------
-    wrapped : numpy.ndarray
-        The initial wrapped phase array, in radians. A 2-D, real-valued array.
-    unw_est : numpy.ndarray
-        An estimate of the unwrapped phase, in radians. A 2-D, real-valued array with
-        the same shape as `wrapped`. May differ from the wrapped phase by non-integer
-        cycles.
-
-    Returns
-    -------
-    numpy.ndarray
-        The unwrapped phase data, rounded pixel-wise to the nearest value that differs
-        from the wrapped phase by a multiple of 2pi.
-
-    """
-    # Measure the difference between the unwrapped & wrapped phase, rounded to the
-    # nearest phase cycle.
-    ambiguity = np.round((unw_est - wrapped) / (2 * np.pi))
-
-    # Convert ambiguities back to radians and add them to the wrapped phase.
-    return wrapped + 2 * np.pi * ambiguity
-
-
 def unwrap(
     ifg_filename: Filename,
     corr_filename: Filename,
@@ -289,6 +316,7 @@ def unwrap(
     ccl_nodata: int | None = DEFAULT_CCL_NODATA,
     scratchdir: Optional[Filename] = None,
     delete_scratch: bool = False,
+    height_correction: tuple[np.ndarray, float] | None = None,
 ) -> tuple[Path, Path]:
     """Unwrap a single interferogram.
 
@@ -321,6 +349,9 @@ def unwrap(
     scratchdir : Filename, optional
         Path to scratch directory to hold intermediate files.
         If None, uses `tophu`'s `/tmp/...` default.
+    height_correction : tuple of ndarray and float, optional
+        Shared spatial prior and this interferogram's sensitivity in radians
+        per metre. Supplied by `run` for network-based height estimation.
     delete_scratch : bool, default = False
         After unwrapping, delete the contents inside `scratchdir`.
 
@@ -484,6 +515,8 @@ def unwrap(
         )
     elif unwrap_method == UnwrapMethod.WHIRLWIND:
         ww_opts = unwrap_options.whirlwind_options
+        if ww_opts.height_model is not None and height_correction is None:
+            raise ValueError("Call unwrap.run with the full network for a height prior")
         # Route dolphin's pre-process request through ww's internal versions
         # (skipped above for whirlwind). `run_goldstein` supplies alpha from the
         # shared `preprocess_options` and takes precedence over ww's own knob.
@@ -517,6 +550,7 @@ def unwrap(
             connect_gaps_max_px=ww_opts.connect_gaps_max_px,
             goldstein_alpha=ww_goldstein_alpha,
             goldstein_psize=ww_opts.goldstein_psize,
+            height_correction=height_correction,
         )
     elif (unwrap_method == UnwrapMethod.ICU) or (unwrap_method == UnwrapMethod.PHASS):
         tophu_opts = unwrap_options.tophu_options

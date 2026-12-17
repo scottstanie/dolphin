@@ -1,5 +1,4 @@
-//! Cooperatively load two tiles of SLCs, then form one 16 by 16 tile of
-//! the Hermitian scatter matrix per workgroup. Each input is reused 16 times.
+//! Construct a Hermitian scatter matrix from each spatial window.
 use cubecl::prelude::*;
 
 pub(super) const TILE: usize = 16;
@@ -17,6 +16,120 @@ const ENTRIES: usize = PATCH_ROWS * PATCH_COLS;
 const PITCH: usize = THREADS_X + 1;
 const AREA: usize = TILE * PITCH;
 
+#[cube]
+fn window_origin(params: &Array<u32>, p: usize, h: usize, w: usize) -> usize {
+    let rows = params[0] as usize;
+    let cols = params[1] as usize;
+    let sy = params[2] as usize;
+    let sx = params[3] as usize;
+    let out_cols = params[6] as usize;
+    let pixel = p + params[8] as usize;
+    let y = pixel / out_cols * sy + sy / 2;
+    let x = pixel % out_cols * sx + sx / 2;
+    let top = usize::min(usize::max(y, h / 2) - h / 2, rows - h);
+    let left = usize::min(usize::max(x, w / 2) - w / 2, cols - w);
+    top * cols + left
+}
+
+#[cube]
+fn store_pair(out: &mut Array<f32>, p: usize, n: usize, a: usize, b: usize, re: f32, im: f32) {
+    let lower = 2 * ((p * n + a) * n + b);
+    let upper = 2 * ((p * n + b) * n + a);
+    out[lower] = re;
+    out[lower + 1] = im;
+    out[upper] = re;
+    out[upper + 1] = -im;
+}
+
+// With 17 to 31 dates a single Metal workgroup can load each sample
+// once. Assign a date to each row and the circular offsets j and j + 8
+// to lane j. The two possible orientations of a pair have complementary
+// distances. Only one is within half a turn, except for opposite dates.
+pub(super) const SHORT_LANES: usize = TILE / 2;
+const SHORT_PITCH: usize = TILE + 1;
+
+#[cube(launch)]
+#[allow(clippy::manual_div_ceil)]
+pub fn short_scatter(
+    slcs: &Array<f32>,
+    weights: &Array<f32>,
+    params: &Array<u32>,
+    out: &mut Array<f32>,
+    #[comptime] weighted: bool,
+    #[comptime] height: usize,
+    #[comptime] width: usize,
+) {
+    let p = CUBE_POS_X as usize;
+    let date = UNIT_POS_Y as usize;
+    let lane = UNIT_POS_X as usize;
+    let rows = params[0] as usize;
+    let cols = params[1] as usize;
+    let n = params[7] as usize;
+    let origin = window_origin(params, p, height, width);
+    let size = height * width;
+    let mut re = SharedMemory::<f32>::new(2 * TILE * SHORT_PITCH);
+    let mut im = SharedMemory::<f32>::new(2 * TILE * SHORT_PITCH);
+    let mut real = Array::<f32>::new(2usize);
+    let mut imag = Array::<f32>::new(2usize);
+    let mut first = Array::<u32>::new(2usize);
+    let mut second = Array::<u32>::new(2usize);
+    #[unroll]
+    for q in 0usize..2usize {
+        let other = (date + lane + q * SHORT_LANES) % n;
+        real[q] = 0.0f32;
+        imag[q] = 0.0f32;
+        // Use the same orientation and summation order as the tiled path.
+        first[q] = usize::max(date, other) as u32;
+        second[q] = usize::min(date, other) as u32;
+    }
+    let mut sample = lane;
+    for _ in 0..(size + TILE - 1) / TILE {
+        #[unroll]
+        for q in 0usize..2usize {
+            let k = sample + q * SHORT_LANES;
+            let t = date * SHORT_PITCH + lane + q * SHORT_LANES;
+            let mut xr = 0.0f32;
+            let mut xi = 0.0f32;
+            if k < size {
+                let idx = origin + k / width * cols + k % width;
+                let a = 2 * (date * rows * cols + idx);
+                let mut weight = 1.0f32;
+                if weighted {
+                    weight = f32::sqrt(weights[p * size + k]);
+                }
+                xr = slcs[a] * weight;
+                xi = slcs[a + 1] * weight;
+            }
+            re[t] = xr;
+            im[t] = xi;
+        }
+        sync_cube();
+        #[unroll]
+        for k in 0..TILE {
+            #[unroll]
+            for q in 0usize..2usize {
+                let a = first[q] as usize * SHORT_PITCH + k;
+                let b = second[q] as usize * SHORT_PITCH + k;
+                real[q] += re[a] * re[b] + im[a] * im[b];
+                imag[q] += im[a] * re[b] - re[a] * im[b];
+            }
+        }
+        sync_cube();
+        sample += TILE;
+    }
+    #[unroll]
+    for q in 0usize..2usize {
+        let step = lane + q * SHORT_LANES;
+        // At exactly half a turn the earlier date owns the output.
+        if 2 * step < n || (2 * step == n && date < step) {
+            let a = first[q] as usize;
+            let b = second[q] as usize;
+            store_pair(out, p, n, a, b, real[q], imag[q]);
+        }
+    }
+}
+
+// Load two input tiles cooperatively and form a 16 by 16 tile of the matrix.
 #[cube(launch)]
 #[allow(clippy::manual_div_ceil)] // CubeCL scalar integers lack div_ceil.
 pub fn scatter(
@@ -36,17 +149,10 @@ pub fn scatter(
     if row_tile >= col_tile {
         let rows = params[0] as usize;
         let cols = params[1] as usize;
-        let sy = params[2] as usize;
-        let sx = params[3] as usize;
         let h = height;
         let w = width;
-        let out_cols = params[6] as usize;
         let n = params[7] as usize;
-        let pixel = p + params[8] as usize;
-        let y = pixel / out_cols * sy + sy / 2;
-        let x = pixel % out_cols * sx + sx / 2;
-        let top = usize::min(usize::max(y, h / 2) - h / 2, rows - h);
-        let left = usize::min(usize::max(x, w / 2) - w / 2, cols - w);
+        let origin = window_origin(params, p, h, w);
         let mut ar = SharedMemory::<f32>::new(AREA);
         let mut ai = SharedMemory::<f32>::new(AREA);
         let mut br = SharedMemory::<f32>::new(AREA);
@@ -60,7 +166,7 @@ pub fn scatter(
         }
         let mut sample = j;
         for _ in 0..(h * w + THREADS_X - 1) / THREADS_X {
-            let idx = (top + sample / w) * cols + left + sample % w;
+            let idx = origin + sample / w * cols + sample % w;
             let mut weight = 1.0f32;
             if weighted && sample < h * w {
                 weight = f32::sqrt(weights[p * h * w + sample]);
@@ -118,12 +224,7 @@ pub fn scatter(
                 let col = col_tile * TILE + j + s * THREADS_X;
                 let q = r * PATCH_COLS + s;
                 if a < n && col <= a {
-                    let lower = 2 * ((p * n + a) * n + col);
-                    let upper = 2 * ((p * n + col) * n + a);
-                    out[lower] = real[q];
-                    out[lower + 1] = imag[q];
-                    out[upper] = real[q];
-                    out[upper + 1] = -imag[q];
+                    store_pair(out, p, n, a, col, real[q], imag[q]);
                 }
             }
         }

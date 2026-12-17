@@ -202,19 +202,34 @@ impl<'a> Batch<'a> {
         let bytes = self.count * n * n * 8;
         let scatter = self.client.empty(bytes);
         let c = self.client.empty(bytes);
-        let tiles = n.div_ceil(covariance::TILE) as u32;
-        covariance::scatter::launch::<Rt>(
-            self.client,
-            CubeCount::Static(self.count as u32, tiles, tiles),
-            CubeDim::new_2d(covariance::THREADS_X as u32, covariance::THREADS_Y as u32),
-            arg(data),
-            arg(&self.weights),
-            arg(&self.params),
-            arg(&scatter),
-            self.weighted,
-            self.grid.h,
-            self.grid.w,
-        );
+        if cfg!(target_os = "macos") && n > covariance::TILE && n < 2 * covariance::TILE {
+            covariance::short_scatter::launch::<Rt>(
+                self.client,
+                self.groups(),
+                CubeDim::new_2d(covariance::SHORT_LANES as u32, n as u32),
+                arg(data),
+                arg(&self.weights),
+                arg(&self.params),
+                arg(&scatter),
+                self.weighted,
+                self.grid.h,
+                self.grid.w,
+            );
+        } else {
+            let tiles = n.div_ceil(covariance::TILE) as u32;
+            covariance::scatter::launch::<Rt>(
+                self.client,
+                CubeCount::Static(self.count as u32, tiles, tiles),
+                CubeDim::new_2d(covariance::THREADS_X as u32, covariance::THREADS_Y as u32),
+                arg(data),
+                arg(&self.weights),
+                arg(&self.params),
+                arg(&scatter),
+                self.weighted,
+                self.grid.h,
+                self.grid.w,
+            );
+        }
         covariance::normalize::launch::<Rt>(
             self.client,
             self.groups(),

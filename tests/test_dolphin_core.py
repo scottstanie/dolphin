@@ -450,9 +450,9 @@ def test_odd_pixel_stride():
 
 
 @pytest.mark.skipif(os.environ.get("DOLPHIN_TEST_GPU") != "1", reason="GPU only")
-@pytest.mark.parametrize("n", [16, 17, 33])
+@pytest.mark.parametrize("n", [16, 17, 22, 25, 30, 31, 32, 33])
 def test_gpu_weighted_covariance_tiles(n):
-    """Cover the final sample, off-diagonal date tiles and both tile tails."""
+    """Cover tile tails, circular pairs and opposite dates in even stacks."""
     slcs = stack(n)
     weights = np.zeros((4, 7, 5, 7), dtype="f4")
     weights[..., ::2, ::2] = 0.5

@@ -428,6 +428,24 @@ def test_phase_correlation(shape, window):
     assert np.all(actual[a[:, ::-1] == 0] == 0)
 
 
+def test_correlation_sparse_stripes():
+    """Retain the full Gaussian halo near irregular zero and NaN borders."""
+    from dolphin.interferogram import estimate_correlation_from_phase
+
+    rng = np.random.default_rng(22)
+    phase = np.zeros((650, 537), dtype="c8")
+    phase[:, 350:] = np.nan
+    phase[200:320, 115:246] = np.exp(1j * rng.random((120, 131)))
+    phase[317, -1] = -1j
+    phase[329, 320] = 1j
+    phase[112, 0] = complex(0, np.nan)
+    phase[116, 4] = complex(-0.0, 0.0)
+    phase[117, 8] = -1.0
+    actual = core.phase_correlation(phase)
+    expected = estimate_correlation_from_phase(phase, (11, 11))
+    np.testing.assert_allclose(actual, expected, atol=3e-7, rtol=3e-7)
+
+
 def test_correlation_validation():
     """Reject incompatible images or window sizes."""
     with pytest.raises(ValueError, match="complex"):

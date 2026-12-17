@@ -8,18 +8,39 @@ use crate::{
 };
 
 pub(crate) fn link(g: Grid, slcs: &[C], weights: Option<&[f32]>) -> Vec<f32> {
-    let flat = g.opt.flatten.then(|| flatten(g, slcs, weights));
+    link_with_budget(g, slcs, weights, FLATTEN_CACHE_BYTES)
+}
+
+fn link_with_budget(g: Grid, slcs: &[C], weights: Option<&[f32]>, budget: usize) -> Vec<f32> {
+    // On long, sparse stacks, removing unsupported samples saves work for
+    // every date pair. Preserve the existing IEEE behavior for infinities.
+    let packed = g.n >= 32
+        && weights.is_some_and(|w| w.iter().filter(|&&x| x == 0.).count() > w.len() / 3)
+        && !slcs.iter().any(|z| z.is_infinite());
+    let flat = g
+        .opt
+        .flatten
+        .then(|| flatten(g, slcs, weights, packed, budget));
     let mut data = vec![0.; g.width() * g.pixels()];
     data.par_chunks_mut(g.width()).enumerate().for_each_init(
-        || Window::new(g),
+        || Window::new(g, packed),
         |win, (p, dst)| {
-            win.covariance(g, slcs, weights, p);
-            if let Some(flat) = &flat {
-                std::mem::swap(&mut win.c, &mut win.raw);
-                win.covariance(g, flat, weights, p);
-                for (c, &raw) in win.c.iter_mut().zip(&win.raw) {
-                    *c = unit(raw) * magnitude(*c);
+            if let Some(Flattened { data, original }) = &flat {
+                if original.is_none() {
+                    win.covariance(g, slcs, weights, p);
+                    std::mem::swap(&mut win.c, &mut win.raw);
                 }
+                win.covariance(g, data, weights, p);
+                let len = g.n * g.n;
+                let raw = match original {
+                    Some(all) => &all[p * len..(p + 1) * len],
+                    None => win.raw.as_slice(),
+                };
+                for (c, &z) in win.c.iter_mut().zip(raw) {
+                    *c = unit(z) * magnitude(*c);
+                }
+            } else {
+                win.covariance(g, slcs, weights, p);
             }
             finish(&mut win.c, &mut win.solver, g.opt, dst);
         },
@@ -27,22 +48,43 @@ pub(crate) fn link(g: Grid, slcs: &[C], weights: Option<&[f32]>) -> Vec<f32> {
     data
 }
 
+// Keep the first covariance matrices when a whole block fits the budget.
+// Recompute them for larger blocks to bound memory per phase worker.
+const FLATTEN_CACHE_BYTES: usize = 64 * 1024 * 1024;
+
+struct Flattened {
+    data: Vec<C>,
+    original: Option<Vec<C>>,
+}
+
 // The first pass uses the EVD vector itself, including its component amplitudes.
 // Dolphin repeats it to the input grid, leaving a zero fringe for odd sizes.
-pub(crate) fn flatten(g: Grid, slcs: &[C], weights: Option<&[f32]>) -> Vec<C> {
+fn flatten(g: Grid, slcs: &[C], weights: Option<&[f32]>, packed: bool, budget: usize) -> Flattened {
+    let size = g.pixels().saturating_mul(g.n).saturating_mul(g.n);
+    let mut raw = (size <= budget / size_of::<C>()).then(|| vec![C::ZERO; size]);
     let mut v = vec![C::ZERO; g.pixels() * g.n];
     let evd = Options {
         use_evd: true,
         ..Default::default()
     };
-    v.par_chunks_mut(g.n).enumerate().for_each_init(
-        || Window::new(g),
-        |win, (p, dst)| {
-            win.covariance(g, slcs, weights, p);
-            win.solver.solve(&win.c, evd, &mut []);
-            dst.copy_from_slice(&win.solver.vector);
-        },
-    );
+    let matrices = match &mut raw {
+        Some(all) => rayon::iter::Either::Left(all.par_chunks_mut(g.n * g.n).map(Some)),
+        None => rayon::iter::Either::Right((0..g.pixels()).into_par_iter().map(|_| None)),
+    };
+    v.par_chunks_mut(g.n)
+        .zip(matrices)
+        .enumerate()
+        .for_each_init(
+            || Window::new(g, packed),
+            |win, (p, (dst, cached))| {
+                win.covariance(g, slcs, weights, p);
+                win.solver.solve(&win.c, evd, &mut []);
+                dst.copy_from_slice(&win.solver.vector);
+                if let Some(c) = cached {
+                    c.copy_from_slice(&win.c);
+                }
+            },
+        );
     let sy = g.rows / g.out_rows;
     let sx = g.cols / g.out_cols;
     let mut flat = vec![C::ZERO; slcs.len()];
@@ -59,7 +101,10 @@ pub(crate) fn flatten(g: Grid, slcs: &[C], weights: Option<&[f32]>) -> Vec<C> {
                 *z = slcs[r * g.cols + x] * v[p * g.n + date].conj();
             }
         });
-    flat
+    Flattened {
+        data: flat,
+        original: raw,
+    }
 }
 
 // Preserve the same eight partial sums and final order on both architectures.
@@ -67,6 +112,7 @@ const LANES: usize = 8;
 type Lanes = [f32; LANES];
 
 struct Window {
+    slots: Vec<(usize, f32)>,
     real: Vec<Lanes>,
     imag: Vec<Lanes>,
     power: Vec<f32>,
@@ -76,9 +122,14 @@ struct Window {
 }
 
 impl Window {
-    fn new(g: Grid) -> Self {
+    fn new(g: Grid, packed: bool) -> Self {
         let chunks = (g.h * g.w).div_ceil(LANES) * g.n;
         Self {
+            slots: if packed {
+                vec![(0, 0.); (g.h * g.w).next_multiple_of(LANES)]
+            } else {
+                Vec::new()
+            },
             real: vec![[0.; LANES]; chunks],
             imag: vec![[0.; LANES]; chunks],
             power: vec![0.; g.n],
@@ -86,6 +137,42 @@ impl Window {
             raw: vec![C::ZERO; if g.opt.flatten { g.n * g.n } else { 0 }],
             solver: Solver::new(g.n),
         }
+    }
+
+    // Preserve the eight reduction lanes. Compact each independently so
+    // every nonzero product keeps its original accumulation order.
+    fn gather_sparse(&mut self, g: Grid, slcs: &[C], origin: usize, weights: &[f32]) -> usize {
+        let mut counts = [0usize; LANES];
+        for (row_idx, row) in weights.chunks_exact(g.w).enumerate() {
+            for (col, &weight) in row.iter().enumerate() {
+                if weight > 0. {
+                    let lane = (row_idx * g.w + col) % LANES;
+                    self.slots[counts[lane] * LANES + lane] =
+                        (row_idx * g.cols + col, weight.sqrt());
+                    counts[lane] += 1;
+                }
+            }
+        }
+        let chunks = *counts.iter().max().unwrap();
+        for (lane, &count) in counts.iter().enumerate() {
+            for pos in count..chunks {
+                self.slots[pos * LANES + lane] = (0, 0.);
+            }
+        }
+        let slots = &self.slots[..chunks * LANES];
+        for date in 0..g.n {
+            let offset = date * g.rows * g.cols + origin;
+            let start = date * chunks * LANES;
+            let re = &mut self.real.as_flattened_mut()[start..start + slots.len()];
+            let im = &mut self.imag.as_flattened_mut()[start..start + slots.len()];
+            for ((a, b), &(i, weight)) in re.iter_mut().zip(im).zip(slots) {
+                let z = slcs[offset + i];
+                let z = if z.is_nan() { C::ZERO } else { z };
+                *a = z.re * weight;
+                *b = z.im * weight;
+            }
+        }
+        chunks
     }
 
     fn covariance(&mut self, g: Grid, slcs: &[C], weights: Option<&[f32]>, p: usize) {
@@ -109,24 +196,31 @@ impl Window {
     fn covariance_inner(&mut self, g: Grid, slcs: &[C], weights: Option<&[f32]>, p: usize) {
         let origin = g.origin(p);
         let samples = g.h * g.w;
-        let chunks = samples.div_ceil(LANES);
         let weights = weights.map(|w| &w[p * samples..(p + 1) * samples]);
-        for date in 0..g.n {
-            let offset = date * g.rows * g.cols + origin;
-            let start = date * chunks * LANES;
-            let re = &mut self.real.as_flattened_mut()[start..start + samples];
-            let im = &mut self.imag.as_flattened_mut()[start..start + samples];
-            for r in 0..g.h {
-                let base = offset + r * g.cols;
-                for (j, &z) in slcs[base..base + g.w].iter().enumerate() {
-                    let k = r * g.w + j;
-                    let z = if z.is_nan() { C::ZERO } else { z };
-                    let w = weights.map_or(1., |w| w[k].sqrt());
-                    re[k] = z.re * w;
-                    im[k] = z.im * w;
+        let chunks = if let Some(w) = weights
+            && !self.slots.is_empty()
+        {
+            self.gather_sparse(g, slcs, origin, w)
+        } else {
+            let chunks = samples.div_ceil(LANES);
+            for date in 0..g.n {
+                let offset = date * g.rows * g.cols + origin;
+                let start = date * chunks * LANES;
+                let re = &mut self.real.as_flattened_mut()[start..start + samples];
+                let im = &mut self.imag.as_flattened_mut()[start..start + samples];
+                for r in 0..g.h {
+                    let base = offset + r * g.cols;
+                    for (j, &z) in slcs[base..base + g.w].iter().enumerate() {
+                        let k = r * g.w + j;
+                        let z = if z.is_nan() { C::ZERO } else { z };
+                        let w = weights.map_or(1., |w| w[k].sqrt());
+                        re[k] = z.re * w;
+                        im[k] = z.im * w;
+                    }
                 }
             }
-        }
+            chunks
+        };
         for i in 0..g.n {
             let range = i * chunks..(i + 1) * chunks;
             let (ar, ai) = (&self.real[range.clone()], &self.imag[range]);
@@ -277,6 +371,70 @@ fn closure_coherence(c: &[C], mag: &[f32], sums: &mut [[f32; 2]]) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn weighted_stack() -> (Grid, Vec<C>, Vec<f32>) {
+        let opt = Options {
+            half_window: [2, 3],
+            strides: [2, 3],
+            use_evd: true,
+            flatten: true,
+            ..Default::default()
+        };
+        let g = Grid::new([34, 9, 15], opt).unwrap();
+        let mut slcs: Vec<_> = (0..g.n * g.rows * g.cols)
+            .map(|i| C::from_polar(1. + (i % 7) as f32, (i as f32 * 0.017).sin()))
+            .collect();
+        slcs[g.rows * g.cols + 8].re = f32::NAN;
+        let weights = (0..g.pixels())
+            .flat_map(|p| {
+                (0..g.h * g.w).map(move |j| match p % 5 {
+                    0 | 4 => 1.,
+                    1 if j % LANES == 0 => 0.7,
+                    2 if j % 3 == 1 => (j + 1) as f32 / 21.,
+                    _ => 0.,
+                })
+            })
+            .collect();
+        (g, slcs, weights)
+    }
+
+    #[test]
+    fn sparse_gather_preserves_dense_sums_across_reused_windows() {
+        let (g, slcs, weights) = weighted_stack();
+        let mut dense = Window::new(g, false);
+        let mut sparse = Window::new(g, true);
+        for p in 0..g.pixels() {
+            dense.covariance(g, &slcs, Some(&weights), p);
+            sparse.covariance(g, &slcs, Some(&weights), p);
+            for (a, b) in dense.c.iter().zip(&sparse.c) {
+                assert_eq!(a.re.to_bits(), b.re.to_bits());
+                assert_eq!(a.im.to_bits(), b.im.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn flatten_cache_and_recomputation_match_including_missing_samples() {
+        let (g, slcs, weights) = weighted_stack();
+        let bytes = g.pixels() * g.n * g.n * size_of::<C>();
+        assert!(
+            flatten(g, &slcs, Some(&weights), true, bytes)
+                .original
+                .is_some()
+        );
+        assert!(
+            flatten(g, &slcs, Some(&weights), true, bytes - 1)
+                .original
+                .is_none()
+        );
+        let stored = link(g, &slcs, Some(&weights));
+        let computed = link_with_budget(g, &slcs, Some(&weights), 0);
+        assert!(stored.iter().any(|x| x.is_nan()));
+        assert!(stored.iter().any(|x| x.is_finite() && *x != 0.));
+        for (a, b) in stored.iter().zip(computed) {
+            assert_eq!(a.to_bits(), b.to_bits());
+        }
+    }
 
     #[test]
     fn covariance_preserves_lane_order() {

@@ -228,13 +228,14 @@ impl Solver {
                     a.swap(k * n + j, p * n + j);
                 }
             }
-            let pivot = a[k * n + k];
-            for i in k + 1..n {
-                let l = a[i * n + k] / pivot;
-                a[i * n + k] = l;
-                for j in k + 1..n {
-                    let u = a[k * n + j];
-                    a[i * n + j] -= l * u;
+            let (prev, rows) = a.split_at_mut((k + 1) * n);
+            let row = &prev[k * n..];
+            let pivot = row[k];
+            for r in rows.chunks_exact_mut(n) {
+                let l = r[k] / pivot;
+                r[k] = l;
+                for (x, &u) in r[k + 1..].iter_mut().zip(&row[k + 1..]) {
+                    *x -= l * u;
                 }
             }
         }
@@ -288,41 +289,56 @@ fn matvec(a: &[Panel], v: &[C], out: &mut [C]) {
 // Store L below the diagonal, then L^-1 in place. The upper triangle is
 // available for the off-diagonal entries of (L^-1)^T L^-1.
 pub(crate) fn invert_spd(a: &mut [f64], n: usize) -> bool {
-    for i in 0..n {
-        for j in 0..=i {
-            let mut x = a[i * n + j];
-            for k in 0..j {
-                x -= a[i * n + k] * a[j * n + k];
-            }
-            if i == j {
-                if x <= 0. || !x.is_finite() {
-                    return false;
-                }
-                a[i * n + i] = x.sqrt();
-            } else {
-                a[i * n + j] = x / a[j * n + j];
+    // Cholesky, updating independent columns of each row together. Store
+    // a copy of each new column across the corresponding upper row.
+    for k in 0..n {
+        let (head, rest) = a.split_at_mut((k + 1) * n);
+        let row = &mut head[k * n..];
+        let pivot = row[k];
+        if pivot <= 0. || !pivot.is_finite() {
+            return false;
+        }
+        let d = pivot.sqrt();
+        row[k] = d;
+        for (x, r) in row[k + 1..].iter_mut().zip(rest.chunks_exact_mut(n)) {
+            r[k] /= d;
+            *x = r[k];
+        }
+        for (i, r) in rest.chunks_exact_mut(n).enumerate() {
+            let l = r[k];
+            for (x, &v) in r[k + 1..=k + 1 + i].iter_mut().zip(&row[k + 1..]) {
+                *x -= l * v;
             }
         }
+        row[k + 1..].fill(0.);
     }
+    // Replace L by its inverse, accumulating each output in k order.
     for i in 0..n {
-        let d = 1. / a[i * n + i];
-        for j in 0..i {
-            let mut x = 0.;
-            for k in j..i {
-                x += a[i * n + k] * a[k * n + j];
+        let (prev, rest) = a.split_at_mut(i * n);
+        let row = &mut rest[..n];
+        let d = 1. / row[i];
+        for (k, r) in prev.chunks_exact(n).enumerate() {
+            let l = std::mem::take(&mut row[k]);
+            for (x, &v) in row[..=k].iter_mut().zip(r) {
+                *x += l * v;
             }
-            a[i * n + j] = -d * x;
         }
-        a[i * n + i] = d;
+        for x in &mut row[..i] {
+            *x *= -d;
+        }
+        row[i] = d;
     }
-    for i in 0..n {
-        for j in i..n {
-            let mut x = 0.;
-            for k in j..n {
-                x += a[k * n + i] * a[k * n + j];
+    // Accumulate (L^-1)^T L^-1 in the unused upper triangle.
+    for k in 0..n {
+        let (prev, rest) = a.split_at_mut(k * n);
+        let row = &mut rest[..=k];
+        for (i, r) in prev.chunks_exact_mut(n).enumerate() {
+            let l = row[i];
+            for (x, &v) in r[i..=k].iter_mut().zip(&row[i..]) {
+                *x += l * v;
             }
-            a[i * n + j] = x;
         }
+        row[k] *= row[k];
     }
     for i in 0..n {
         for j in 0..i {
@@ -335,6 +351,43 @@ pub(crate) fn invert_spd(a: &mut [f64], n: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_place_inverse_matches_cholesky_and_rejects_bad_pivots() {
+        for n in [1, 2, 3, 8, 25, 45, 78] {
+            let a = nalgebra::DMatrix::from_fn(n, n, |i, j| 0.9_f64.powi(i.abs_diff(j) as i32));
+            let mut actual = a.clone();
+            let expected = a.cholesky().unwrap().inverse();
+            assert!(invert_spd(actual.as_mut_slice(), n));
+            assert!((&actual - expected).amax() < 1e-12);
+            assert_eq!(actual, actual.transpose());
+        }
+        for diagonal in [1., 0., f64::NAN, f64::INFINITY] {
+            assert!(!invert_spd(&mut [1., 1., 1., diagonal], 2));
+        }
+    }
+
+    #[test]
+    fn shifted_solve_preserves_the_rhs_after_a_row_swap() {
+        let mut solver = Solver::new(3);
+        let matrix = [[1., 0.8, 0.1], [0.8, 1., 0.7], [0.1, 0.7, 1.]];
+        for (r, row) in matrix.iter().enumerate() {
+            solver.matrix[r].re[..3].copy_from_slice(row);
+            solver.vector[r] = C::new(r as f32 + 1., -0.25);
+        }
+        solver.factor_shifted();
+        assert_ne!(solver.pivots[0], 0);
+        solver.solve_shifted();
+        for (i, row) in matrix.iter().enumerate() {
+            let result: Z = row
+                .iter()
+                .zip(&solver.rhs)
+                .map(|(&w, x)| x * f64::from(w))
+                .sum();
+            let error = result - solver.rhs[i] * SHIFT - Z::new((i + 1) as f64, -0.25);
+            assert!(error.norm() < 1e-12);
+        }
+    }
 
     #[test]
     fn packed_matvec_keeps_scalar_order_and_ignores_padding() {

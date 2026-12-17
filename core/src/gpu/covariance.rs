@@ -2,10 +2,19 @@
 //! the Hermitian scatter matrix per workgroup. Each input is reused 16 times.
 use cubecl::prelude::*;
 
-const TILE: usize = 16;
+pub(super) const TILE: usize = 16;
+// CUDA assigns one warp to a tile, accumulating a 4 by 2 patch per
+// lane in registers. Metal benefits from a larger threadgroup with
+// one accumulator per thread. Both visit samples in row-major order.
+pub(super) const THREADS_X: usize = if cfg!(target_os = "macos") { 16 } else { 8 };
+pub(super) const THREADS_Y: usize = if cfg!(target_os = "macos") { 16 } else { 4 };
+const PATCH_ROWS: usize = TILE / THREADS_Y;
+const PATCH_COLS: usize = TILE / THREADS_X;
+const ENTRIES: usize = PATCH_ROWS * PATCH_COLS;
+
 // Pad the transposed tile to avoid bank conflicts when adjacent
 // threads read the same column from consecutive rows of shared memory.
-const PITCH: usize = TILE + 1;
+const PITCH: usize = THREADS_X + 1;
 const AREA: usize = TILE * PITCH;
 
 #[cube(launch)]
@@ -42,58 +51,81 @@ pub fn scatter(
         let mut ai = SharedMemory::<f32>::new(AREA);
         let mut br = SharedMemory::<f32>::new(AREA);
         let mut bi = SharedMemory::<f32>::new(AREA);
-        let mut real = 0.0f32;
-        let mut imag = 0.0f32;
-        let a = row_tile * TILE + i;
-        let b = col_tile * TILE + i;
-        let t = i * PITCH + j;
+        let mut real = Array::<f32>::new(ENTRIES);
+        let mut imag = Array::<f32>::new(ENTRIES);
+        #[unroll]
+        for l in 0usize..ENTRIES {
+            real[l] = 0.0f32;
+            imag[l] = 0.0f32;
+        }
         let mut sample = j;
-        for _ in 0..(h * w + TILE - 1) / TILE {
+        for _ in 0..(h * w + THREADS_X - 1) / THREADS_X {
             let idx = (top + sample / w) * cols + left + sample % w;
             let mut weight = 1.0f32;
             if weighted && sample < h * w {
                 weight = f32::sqrt(weights[p * h * w + sample]);
             }
-            let mut xr = 0.0f32;
-            let mut xi = 0.0f32;
-            let mut yr = 0.0f32;
-            let mut yi = 0.0f32;
-            if sample < h * w && a < n {
-                let k = 2 * (a * rows * cols + idx);
-                xr = slcs[k] * weight;
-                xi = slcs[k + 1] * weight;
+            #[unroll]
+            for r in 0usize..PATCH_ROWS {
+                let a = row_tile * TILE + i + r * THREADS_Y;
+                let b = col_tile * TILE + i + r * THREADS_Y;
+                let t = (i + r * THREADS_Y) * PITCH + j;
+                let mut xr = 0.0f32;
+                let mut xi = 0.0f32;
+                let mut yr = 0.0f32;
+                let mut yi = 0.0f32;
+                if sample < h * w && a < n {
+                    let k = 2 * (a * rows * cols + idx);
+                    xr = slcs[k] * weight;
+                    xi = slcs[k + 1] * weight;
+                }
+                if row_tile == col_tile {
+                    yr = xr;
+                    yi = xi;
+                } else if sample < h * w && b < n {
+                    let k = 2 * (b * rows * cols + idx);
+                    yr = slcs[k] * weight;
+                    yi = slcs[k + 1] * weight;
+                }
+                ar[t] = xr;
+                ai[t] = xi;
+                br[t] = yr;
+                bi[t] = yi;
             }
-            if row_tile == col_tile {
-                yr = xr;
-                yi = xi;
-            } else if sample < h * w && b < n {
-                let k = 2 * (b * rows * cols + idx);
-                yr = slcs[k] * weight;
-                yi = slcs[k + 1] * weight;
-            }
-            ar[t] = xr;
-            ai[t] = xi;
-            br[t] = yr;
-            bi[t] = yi;
             sync_cube();
             #[unroll]
-            for k in 0..TILE {
-                let u = i * PITCH + k;
-                let v = j * PITCH + k;
-                real += ar[u] * br[v] + ai[u] * bi[v];
-                imag += ai[u] * br[v] - ar[u] * bi[v];
+            for k in 0..THREADS_X {
+                #[unroll]
+                for r in 0usize..PATCH_ROWS {
+                    let u = (i + r * THREADS_Y) * PITCH + k;
+                    #[unroll]
+                    for s in 0usize..PATCH_COLS {
+                        let v = (j + s * THREADS_X) * PITCH + k;
+                        let q = r * PATCH_COLS + s;
+                        real[q] += ar[u] * br[v] + ai[u] * bi[v];
+                        imag[q] += ai[u] * br[v] - ar[u] * bi[v];
+                    }
+                }
             }
             sync_cube();
-            sample += TILE;
+            sample += THREADS_X;
         }
-        let col = col_tile * TILE + j;
-        if a < n && col <= a {
-            let lower = 2 * ((p * n + a) * n + col);
-            let upper = 2 * ((p * n + col) * n + a);
-            out[lower] = real;
-            out[lower + 1] = imag;
-            out[upper] = real;
-            out[upper + 1] = -imag;
+        #[unroll]
+        for r in 0usize..PATCH_ROWS {
+            let a = row_tile * TILE + i + r * THREADS_Y;
+            #[unroll]
+            for s in 0usize..PATCH_COLS {
+                let col = col_tile * TILE + j + s * THREADS_X;
+                let q = r * PATCH_COLS + s;
+                if a < n && col <= a {
+                    let lower = 2 * ((p * n + a) * n + col);
+                    let upper = 2 * ((p * n + col) * n + a);
+                    out[lower] = real[q];
+                    out[lower + 1] = imag[q];
+                    out[upper] = real[q];
+                    out[upper + 1] = -imag[q];
+                }
+            }
         }
     }
 }

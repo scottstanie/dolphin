@@ -173,6 +173,40 @@ def test_public_masks_ps_and_sandwich(backend, use_evd):
     np.testing.assert_allclose(unc.factor, expected.uncertainty.factor, atol=1e-6)
 
 
+@pytest.mark.parametrize("flatten", [False, True])
+def test_missing_date_masks_whole_sample(backend, flatten):
+    """Keep nodata and PS handling identical when an input contains NaNs."""
+    slcs = stack()
+    slcs[1, 3, 4] = complex(1, np.nan)
+    slcs[:, 5, 4] = 0
+    slcs.flags.writeable = False
+    ps_mask = np.zeros(slcs.shape[1:], dtype=bool)
+    ps_mask[3, 4] = ps_mask[6, 8] = True
+    nodata = np.zeros_like(ps_mask)
+    nodata[:, :3] = True
+    options = {
+        "half_window": HALF,
+        "strides": STEP,
+        "ps_mask": ps_mask,
+        "mask_input_ps": True,
+        "nodata_mask": nodata,
+        "use_evd": True,
+        "compute_crlb": False,
+        "flatten": flatten,
+        "uncertainty_block_grid": None if flatten else (2, 3),
+    }
+    expected = run_phase_linking(slcs, **options)
+    result = run_phase_linking(slcs, backend=backend, **options)
+    check_fields(result, expected)
+    if not flatten:
+        np.testing.assert_array_equal(
+            result.uncertainty.block_count, expected.uncertainty.block_count
+        )
+        np.testing.assert_allclose(
+            result.uncertainty.factor, expected.uncertainty.factor, atol=1e-6
+        )
+
+
 @pytest.mark.parametrize("method", ["glrt", "ks", "gaussian"])
 def test_neighbors(method):
     amp = np.abs(stack(21))
@@ -361,6 +395,27 @@ def test_odd_pixel_stride():
     np.testing.assert_allclose(
         core.unit_phases(vectors), np.exp(1j * np.angle(vectors)), atol=3e-7
     )
+
+
+@pytest.mark.skipif(os.environ.get("DOLPHIN_TEST_GPU") != "1", reason="GPU only")
+@pytest.mark.parametrize("n", [16, 17, 33])
+def test_gpu_weighted_covariance_tiles(n):
+    """Cover the final sample, off-diagonal date tiles and both tile tails."""
+    slcs = stack(n)
+    weights = np.zeros((4, 7, 5, 7), dtype="f4")
+    weights[..., ::2, ::2] = 0.5
+    weights[..., -1, -1] = 2
+    options = {
+        "half_window": HALF,
+        "strides": STEP,
+        "neighbor_arrays": weights,
+        "reference_idx": n - 1,
+        "use_evd": True,
+        "compute_crlb": False,
+        "flatten": False,
+    }
+    cpu = core.run_cpl(slcs, **options)
+    check_fields(core.run_cpl(slcs, backend="cubecl", **options), cpu)
 
 
 @pytest.mark.skipif(os.environ.get("DOLPHIN_TEST_GPU") != "1", reason="GPU only")

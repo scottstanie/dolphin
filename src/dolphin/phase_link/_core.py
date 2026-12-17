@@ -242,7 +242,9 @@ def run_phase_linking(
     slc_stack_masked = slc_stack
     if backend == "jax" or np.any(ignore_mask):
         slc_stack_masked = slc_stack.copy()
-        slc_stack_masked[:, ignore_mask] = np.nan
+        # GPU upload replaces NaNs with zero. Do that here for whole missing
+        # pixels to avoid allocating a second cleaned copy of the stack.
+        slc_stack_masked[:, ignore_mask] = 0 if backend == "cubecl" else np.nan
 
     cpl_out = run_cpl(
         slc_stack=slc_stack_masked,

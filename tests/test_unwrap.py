@@ -428,3 +428,56 @@ class TestWhirlwind:
         assert received_kwargs["connect_gaps"] is True
         assert received_kwargs["connect_gaps_max_px"] == 50
         assert "solve_min_coherence" not in received_kwargs
+
+
+def test_spurt_uses_actual_support_and_spatial_costs(tmp_path, monkeypatch):
+    """Keep the mask and similarity selection consistent with component labels."""
+    from types import SimpleNamespace
+
+    from dolphin.unwrap import _unwrap_3d
+
+    size = (20, 30)
+    tc = np.zeros(size, np.float32)
+    tc[9, 10:12] = 0.97
+    sim = np.zeros_like(tc)
+    sim[9, 12] = 1.0
+    valid = np.ones(size, np.uint8)
+    valid[9, 10] = 0
+    for name, data in [("tc", tc), ("sim", sim), ("valid", valid)]:
+        io.write_arr(arr=data, output_name=tmp_path / f"{name}.tif")
+    path = tmp_path / "20261118010000_20261118130000.int.tif"
+    io.write_arr(arr=np.ones(size, np.complex64), output_name=path)
+    target = tmp_path / "unwrap"
+    commands = []
+
+    def invoke(cmd, **kwargs):
+        commands.append(cmd)
+        io.write_arr(
+            arr=np.ones(size, np.float32),
+            output_name=target / path.name.replace(".int.", ".unw."),
+        )
+        return SimpleNamespace(stdout=[], wait=lambda: 0)
+
+    monkeypatch.setattr(_unwrap_3d, "Popen", invoke)
+    opt = SpurtOptions(
+        temporal_coherence_threshold=0.85,
+        similarity_threshold=0.93,
+        run_ambiguity_interpolation=False,
+    )
+    opt.solver_settings.s_cost_type = "distance"
+    opt.solver_settings.s_cost_scale = 24.5
+    _, labels = _unwrap_3d.unwrap_spurt(
+        [path],
+        target,
+        tmp_path / "tc.tif",
+        mask_filename=tmp_path / "valid.tif",
+        similarity_filename=tmp_path / "sim.tif",
+        options=opt,
+        file_date_fmt="%Y%m%d%H%M%S",
+    )
+    expected = ((tc > 0.85) | (sim > 0.93)) & valid.astype(bool)
+    labels = io.load_gdal(labels[0], masked=True).filled(0)
+    np.testing.assert_array_equal(labels > 0, expected)
+    cmd = commands[0]
+    assert cmd[cmd.index("--s-cost-type") + 1] == "distance"
+    assert float(cmd[cmd.index("--s-cost-scale") + 1]) == 24.5

@@ -121,6 +121,18 @@ def unwrap_spurt(
         ]
     )
 
+    # Older SPURT CLIs support only the default spatial costs.
+    solver = options.solver_settings
+    if solver.s_cost_type != "constant" or solver.s_cost_scale != 100.0:
+        cmd.extend(
+            [
+                "--s-cost-type",
+                solver.s_cost_type,
+                "--s-cost-scale",
+                str(solver.s_cost_scale),
+            ]
+        )
+
     # Merger Settings
     cmd.extend(
         [
@@ -188,9 +200,15 @@ def unwrap_spurt(
     # Return paths to output files
     output_path = Path(output_path)
     unw_filenames = sorted(output_path.glob("*[0-9].unw.tif"))
+    if not unw_filenames:
+        raise RuntimeError(
+            f"SPURT produced no unwrapped interferograms in {output_path}"
+        )
+    # Reference selection must see exactly the same valid pixels as SPURT,
+    # including similarity-only pixels and any spatial exclusions.
     conncomp_filenames = _create_conncomps_from_mask(
-        temporal_coherence_filename,
-        options.temporal_coherence_threshold,
+        combined_mask_filename,
+        0.5,
         unw_filenames=unw_filenames,
     )
 

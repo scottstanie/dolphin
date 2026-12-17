@@ -67,6 +67,7 @@ def run_wrapped_phase_sequential(
     shp_backend: ShpBackend | None = None,
     inline_ps: InlinePS | None = None,
     h5_chunk_reader: bool = False,
+    zstd_level: int | None = None,
     **tqdm_kwargs,
 ) -> tuple[
     list[Path],
@@ -183,6 +184,7 @@ def run_wrapped_phase_sequential(
                 shp_backend=shp_backend,
                 inline_ps=inline_ps,
                 h5_chunk_reader=h5_chunk_reader,
+                zstd_level=zstd_level,
                 flatten=flatten,
                 max_workers=max_workers,
                 **tqdm_kwargs,

@@ -301,6 +301,7 @@ def run(
             shp_backend=cfg.phase_linking.shp_backend,
             inline_ps=inline_ps,
             h5_chunk_reader=cfg.worker_settings.h5_chunk_reader,
+            zstd_level=cfg.output_options.phase_zstd_level,
             flatten=cfg.phase_linking.flatten,
             block_shape=cfg.worker_settings.block_shape,
             max_workers=max_workers,

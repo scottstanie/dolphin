@@ -538,7 +538,11 @@ class OutputOptions(BaseModel, extra="forbid"):
     )
     gtiff_creation_options: list[str] = Field(
         list(DEFAULT_TIFF_OPTIONS),
-        description="GDAL creation options for GeoTIFF files",
+        description=(
+            "GDAL GeoTIFF options. COMPRESS=ZSTD and ZSTD_LEVEL opt into lossless "
+            "Zstandard compression for phase products and stitched interferograms. "
+            "The workflow keeps its per-product tiling and numerical precision."
+        ),
     )
     add_overviews: bool = Field(
         True,
@@ -566,6 +570,27 @@ class OutputOptions(BaseModel, extra="forbid"):
     )
 
     # validators
+    @property
+    def phase_zstd_level(self) -> int | None:
+        """Extract an explicit lossless ZSTD request from the GDAL options."""
+        options = {}
+        for opt in self.gtiff_creation_options:
+            name, _, value = opt.upper().partition("=")
+            options[name.strip()] = value.strip()
+        if options.get("COMPRESS") != "ZSTD":
+            return None
+        from osgeo import gdal
+
+        level = int(options.get("ZSTD_LEVEL", "9"))
+        if not 1 <= level <= 22:
+            raise ValueError("ZSTD_LEVEL must be between 1 and 22")
+        driver = gdal.GetDriverByName("GTiff")
+        if "<Value>ZSTD</Value>" not in driver.GetMetadataItem(
+            "DMD_CREATIONOPTIONLIST"
+        ):
+            raise ValueError("This GDAL build does not support ZSTD GeoTIFFs")
+        return level
+
     @field_validator("bounds_wkt", mode="after")
     @classmethod
     def _read_wkt_file(cls, bounds_wkt: str):

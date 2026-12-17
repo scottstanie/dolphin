@@ -91,6 +91,11 @@ def config(
         "output_options": {
             "strides": dict(zip(("y", "x"), args.strides, strict=True)),
             "add_overviews": False,
+            **(
+                {"gtiff_creation_options": ["COMPRESS=ZSTD", "ZSTD_LEVEL=1"]}
+                if args.zstd
+                else {}
+            ),
         },
         "worker_settings": {
             **({"h5_chunk_reader": True} if args.h5_chunks else {}),
@@ -205,6 +210,7 @@ def benchmark(args: argparse.Namespace) -> None:
         "stitch": args.stitch,
         "opera_archive": args.archive is not None,
         "h5_chunk_reader": args.h5_chunks,
+        "zstd": args.zstd,
         "workers": args.workers,
         "threads": args.threads,
         "cpus": (
@@ -245,6 +251,9 @@ def main() -> None:
     parser.add_argument("--workers", type=int)
     parser.add_argument("--profile", action="store_true")
     parser.add_argument("--h5-chunks", action="store_true")
+    parser.add_argument(
+        "--zstd", action="store_true", help="Use lossless ZSTD level 1."
+    )
     parser.add_argument("--stitch", action="store_true")
     parser.add_argument("--block", type=int, nargs=2, default=(512, 576))
     parser.add_argument("--half", type=int, nargs=2, default=(5, 11))

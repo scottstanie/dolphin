@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 from threading import Lock
@@ -113,6 +114,7 @@ def run_wrapped_phase_single(
     shp_backend: ShpBackend | None = None,
     inline_ps: InlinePS | None = None,
     h5_chunk_reader: bool = False,
+    zstd_level: int | None = None,
     **tqdm_kwargs,
 ):
     """Estimate wrapped phase for one ministack.
@@ -171,11 +173,15 @@ def run_wrapped_phase_single(
     pixels = (nrows // strides_tup.y) * (ncols // strides_tup.x)
     linked_bytes = len(input_slc_files) * pixels * np.dtype("c8").itemsize
     pack_on_write = core is not None and linked_bytes <= 64 * 1024**2
+    codec = "zstd" if zstd_level is not None else "lzw"
+    repack = partial(io.repack_rasters, compression_type=codec, zlevel=zstd_level or 1)
 
     def tiff_options(half: bool = False) -> list[str] | None:
         if not pack_on_write:
-            return None
-        opts = io.get_gtiff_options(use_16_bits=half)
+            return io.zstd_options(zstd_level) if zstd_level else None
+        opts = io.get_gtiff_options(
+            use_16_bits=half, compression_type=codec, zlevel=zstd_level or 1
+        )
         return [f"{k.upper()}={v}" for k, v in opts.items()]
 
     phase_linked_slc_files = setup_output_folder(
@@ -288,6 +294,7 @@ def run_wrapped_phase_single(
             strides=op.strides,
             nbands=op.nbands,
             nodata=op.nodata,
+            options=io.zstd_options(zstd_level) if zstd_level else None,
         )
 
     # Iterate over the output grid
@@ -550,7 +557,7 @@ def run_wrapped_phase_single(
 
     if not pack_on_write:
         logger.info("Repacking phase linking outputs for more compression")
-        io.repack_rasters(phase_linked_slc_files, keep_bits=12)
+        repack(phase_linked_slc_files, keep_bits=12)
 
     logger.info("Creating similarity raster on outputs")
     similarity.create_similarities(
@@ -567,14 +574,14 @@ def run_wrapped_phase_single(
     if not pack_on_write and write_crlb:
         logger.info("Repacking CRLB files for more compression")
         # CRLB needs only low precision output
-        io.repack_rasters(phase_linked_crlb_files, use_16_bits=True)
+        repack(phase_linked_crlb_files, use_16_bits=True)
     if not pack_on_write and write_closure_phase:
         logger.info("Repacking closure phase files for more compression")
-        io.repack_rasters(closure_phase_files, keep_bits=10)
+        repack(closure_phase_files, keep_bits=10)
     if not pack_on_write and nearest_n_coherence > 0:
         logger.info("Repacking nearest coherence files for more compression")
         # Coherence is ~100 possible values (0.00 to 1.00), so 16 bits is plenty
-        io.repack_rasters(multilooked_coherence_files, use_16_bits=True)
+        repack(multilooked_coherence_files, use_16_bits=True)
 
     written_comp_slc = output_files["compressed_slc"]
     ccslc_info = ministack.get_compressed_slc_info()

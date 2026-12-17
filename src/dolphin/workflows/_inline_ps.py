@@ -31,6 +31,7 @@ class InlinePS:
     ) -> None:
         opts = cfg.ps_options
         self.threshold = opts.amp_dispersion_threshold
+        self.zstd_level = cfg.output_options.phase_zstd_level
         self.outputs = {
             "ps": opts._output_file,
             "amp_dispersion": opts._amp_dispersion_file,
@@ -65,6 +66,7 @@ class InlinePS:
                 nbands=1,
                 dtype=FILE_DTYPES[k],
                 nodata=ps.NODATA_VALUES[k],
+                options=io.zstd_options(self.zstd_level),
             )
 
     def read_slices(self, rows: slice, cols: slice) -> tuple[slice, slice]:
@@ -120,5 +122,11 @@ class InlinePS:
         """Publish the mask last so it can safely signal a finished PS pass."""
         for name in ("amp_mean", "amp_dispersion", "ps"):
             path = self.files[name]
-            io.repack_raster(path, output_dir=None, **REPACK_OPTIONS[name])
+            io.repack_raster(
+                path,
+                output_dir=None,
+                compression_type="zstd" if self.zstd_level is not None else "lzw",
+                zlevel=self.zstd_level or 1,
+                **REPACK_OPTIONS[name],
+            )
             path.replace(self.outputs[name])

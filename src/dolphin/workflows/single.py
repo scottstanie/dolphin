@@ -29,6 +29,7 @@ from dolphin.ps import calc_ps_block
 from dolphin.stack import MiniStackInfo
 from dolphin.utils import DummyProcessPoolExecutor, grow_nodata_region
 
+from ._compressed import CompressedBlock, write_compressed_slc
 from ._inline_ps import InlinePS
 from ._phase_uncertainty import PhaseUncertaintyFiles
 from .config import ShpMethod
@@ -319,7 +320,7 @@ def run_wrapped_phase_single(
     Executor = ThreadPoolExecutor if max_workers > 1 else DummyProcessPoolExecutor
     pbar = tqdm(total=len(blocks), **tqdm_kwargs)
 
-    def _process_block(block: _Block, cur_data: np.ndarray) -> None:
+    def _process_block(block: _Block, cur_data: np.ndarray) -> CompressedBlock | None:
         (
             (out_rows, out_cols),
             (out_trim_rows, out_trim_cols),
@@ -333,11 +334,11 @@ def run_wrapped_phase_single(
                 cur_data, in_rows, in_cols, writer
             )
             if nodata_mask[window].all():
-                return
+                return None
             # Drop the unlooked edge used only in the full-resolution PS files.
             cur_data = cur_data[:, : selected.shape[0], : selected.shape[1]]
         if np.all(cur_data == 0) or np.isnan(cur_data).all():
-            return
+            return None
 
         cur_data = cur_data.astype(np.complex64, copy=False)
 
@@ -396,7 +397,7 @@ def run_wrapped_phase_single(
                 logger.debug(msg)
             else:
                 logger.warning(msg)
-            return
+            return None
 
         # Fill in the nan values with 0
         np.nan_to_num(pl_output.cpx_phase, copy=False)
@@ -495,23 +496,6 @@ def run_wrapped_phase_single(
                         coh_img, coh_file, out_rows.start, out_cols.start
                     )
 
-            # Save the compressed SLC block
-            writer.queue_write(
-                cur_comp_slc,
-                output_files["compressed_slc"].filename,
-                in_no_pad_rows.start,
-                in_no_pad_cols.start,
-                band=1,
-            )
-            # Save the amplitude dispersion of the real SLC data
-            writer.queue_write(
-                cur_amp_dispersion,
-                output_files["compressed_slc"].filename,
-                in_no_pad_rows.start,
-                in_no_pad_cols.start,
-                band=2,
-            )
-
             # All other outputs are strided (smaller in size)
             out_datas: dict[str, np.ndarray] = {
                 "temporal_coherence": pl_output.temp_coh,
@@ -534,22 +518,39 @@ def run_wrapped_phase_single(
                     out_cols.start,
                 )
             pbar.update()
+        return CompressedBlock(
+            in_no_pad_rows.start, in_no_pad_cols.start, cur_comp_slc, cur_amp_dispersion
+        )
 
     windows = open_h5_windows(vrt_stack) if h5_chunk_reader else nullcontext()
-    writer = io.BackgroundBlockWriter(max_open_files=64)
-    try:
+
+    def compressed_blocks() -> Iterator[CompressedBlock]:
+        # Consume in submission order so completed tile rows can be released
+        # even if phase workers finish in a different order.
         with windows as h5_read, Executor(max_workers) as exc:
             # Executor.map eagerly schedules the entire iterable on Python
             # <= 3.13. Limit the number of live SLC blocks to the worker count.
-            active: deque[Future[None]] = deque()
+            active: deque[Future[CompressedBlock | None]] = deque()
             for block, data in _read_blocks(
                 vrt_stack, blocks, block_shape, inline_ps, h5_read
             ):
                 active.append(exc.submit(_process_block, block, data))
                 if len(active) >= max_workers:
-                    active.popleft().result()
+                    result = active.popleft().result()
+                    if result is not None:
+                        yield result
             for job in active:
-                job.result()
+                result = job.result()
+                if result is not None:
+                    yield result
+
+    writer = io.BackgroundBlockWriter(max_open_files=64)
+    try:
+        write_compressed_slc(
+            output_files["compressed_slc"].filename,
+            (nrows, ncols),
+            compressed_blocks(),
+        )
     finally:
         pbar.close()
         logger.info(f"Waiting to write {writer.num_queued} blocks of data.")

@@ -1,0 +1,4 @@
+host,mode,files,bands,samples,bytes
+Mac,rust,562,763,1221120,4793760
+Mac,cubecl,562,763,1221120,4793760
+Mac,grid,5007,5335,11476800,52600320

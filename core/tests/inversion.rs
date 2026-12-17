@@ -84,3 +84,37 @@ fn lost_anchor_gives_a_minimum_norm_solution() {
     assert_eq!(result.phase, [-4., 0., 4., 0.]);
     assert!(result.total.iter().all(|s| s.abs() < 1e-10));
 }
+
+#[test]
+fn unanchored_edge_across_an_isolated_date_fits_exactly() {
+    // Keep only 1->3. Date 2 is isolated and neither endpoint of the
+    // remaining edge has a path to the original reference.
+    let rows = [
+        [1., 0., 0.],
+        [0., 1., 0.],
+        [-1., 1., 0.],
+        [-1., 0., 1.],
+        [0., -1., 1.],
+    ];
+    let net = Network::new(rows.as_flattened(), [5, 3]).unwrap();
+    let fit = net
+        .invert_l2(&[1., 2., 1., 2., 1.], Some(&[0., 0., 0., 1., 0.]))
+        .unwrap();
+    assert_eq!(fit.phase, [-1., 0., 1.]);
+    assert!(fit.total[0] < 1e-12);
+}
+
+#[test]
+fn weak_anchor_survives_a_large_weight_ratio_and_a_missing_date() {
+    // The first weight is smaller than the precision of the normal
+    // matrix diagonal. A solve on the scaled incidence matrix recovers it.
+    let rows = [[1., 0., 0.], [-1., 1., 0.], [0., -1., 1.]];
+    let net = Network::new(rows.as_flattened(), [3, 3]).unwrap();
+    let fit = net
+        .invert_l2(&[2., 3., 5.], Some(&[1e-16, 1., 0.]))
+        .unwrap();
+    assert!((fit.phase[0] - 2.).abs() < 1e-5);
+    assert!((fit.phase[1] - 5.).abs() < 1e-5);
+    assert_eq!(fit.phase[2], 0.);
+    assert!(fit.total[0] < 1e-12);
+}

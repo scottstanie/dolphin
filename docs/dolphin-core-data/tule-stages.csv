@@ -1,0 +1,2 @@
+backend,batch1_s,batch2_s,batch3_s,batch4_s,cache,cache_s,cpu_s,draw_median_s,draw_s,jackknife_s,max_process_kib,mean_cores,name,observed_s,other_s,process_members_s,trial,wall_s,workers,keep_pure_imaginary
+cubecl,609.2095820903778,618.8515410423279,603.6599009037018,605.1718010902405,False,0.0,21182.3,607.1906915903091,2436.892825126648,162.42302989959717,2184816,6.119420151622266,tule-ensemble-cubecl,66.62905502319336,34.16792241483927,761.3752620220184,tule-ensemble,3461.488094486296,6,True

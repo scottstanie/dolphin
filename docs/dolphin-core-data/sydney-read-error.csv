@@ -1,0 +1,2 @@
+files,bands,samples,bytes,tile_col,tile_row,band,excluded,encoded_tile_bytes,encoded_byte_differences,first_byte,last_byte,different_bands
+300,304,6521521469,32896822532,30,9,1,65536,653730,8,12000,12007,0

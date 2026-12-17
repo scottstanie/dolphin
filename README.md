@@ -23,6 +23,16 @@ High resolution wrapped phase estimation for Interferometric Synthetic Aperture 
 
 <!-- DeformatiOn Land surface Products in High resolution using INsar -->
 
+## Try the Rust backend
+
+This demo branch adds [Dolphin Core](core/README.md), a Rust library with a
+NumPy wheel. It supports Rayon on CPU and CubeCL on Metal and CUDA. To run it
+with this checkout, see the [backend guide](docs/dolphin-core.md) and
+[timings and numerical checks](docs/dolphin-core-benchmarks.md). JAX remains
+the default. Install the extension from the `core` directory on this branch.
+
+<!-- --8<-- [start:getting-started] -->
+
 ## Install
 
 `dolphin` may be installed via conda-forge:
@@ -99,6 +109,8 @@ If the SLC files are spread over multiple files, you can either
 1. Store all input SLC files in a text file delimited by newlines (e.g. `my_slc_list.txt`), and give the name of this text file prefixed by the `@` character (e.g. `dolphin config --slc-files @my_slc_list.txt`)
 
 The full set of options is written to the configuration file; you can edit this file, or you can see which commonly tuned options by are changeable running `dolphin config --help`.
+
+<!-- --8<-- [end:getting-started] -->
 
 ## Building and running via Docker
 

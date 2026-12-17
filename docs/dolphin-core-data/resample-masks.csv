@@ -1,0 +1,3 @@
+backend,pairs,pure,masked_pure,mask_shift,local,real_mask_replay,scalar_mask_replay,both_mask_replay
+jaxcpu,69,609,609,609,1825,0,0,0
+jaxgpu,69,607,607,607,1819,0,0,0

@@ -679,6 +679,28 @@ def test_native_least_squares(weighted):
         )
 
 
+def test_l2_all_subnetworks():
+    """Compare every censoring pattern of a five-date network to a dense solve."""
+    from dolphin import timeseries as ts
+
+    pairs = [(i, j) for i in range(5) for j in range(i + 1, min(i + 3, 5))]
+    a = ts.get_incidence_matrix(pairs)
+    flags = np.arange(2 ** len(a)) >> np.arange(len(a))[:, None]
+    rng = np.random.default_rng(412)
+    weights = ((flags & 1) * rng.uniform(0.1, 3, flags.shape)).astype("f4")
+    values = rng.standard_normal(flags.shape, dtype="f4")
+    fit = core.invert_l2(a, values[:, None, :], weights[:, None, :])
+    for k, (w, y) in enumerate(zip(weights.T, values.T, strict=True)):
+        scale = np.sqrt(w.astype("f8"))
+        design = scale[:, None] * a
+        expected = np.linalg.lstsq(design, y * scale, rcond=None)[0]
+        phase = fit.phase[:, 0, k]
+        np.testing.assert_allclose(phase, expected, atol=2e-6)
+        np.testing.assert_array_equal(phase[~design.any(axis=0)], 0)
+        cost = np.sum(w * (a @ expected - y) ** 2)
+        np.testing.assert_allclose(fit.total[0, k], cost, rtol=1e-6, atol=1e-12)
+
+
 @pytest.mark.parametrize("backend", ["jax", "rust"])
 @pytest.mark.parametrize("aux", ["labels", "correlation", "none"])
 def test_l2_raster_inversion(tmp_path, backend, aux):

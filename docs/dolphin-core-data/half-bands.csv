@@ -1,0 +1,9 @@
+host,case,backend,field,bands,changed_samples,mask_changes,maximum
+DNN25,capella,cubecl,crlb,452,10703170,0,0.001953125
+DNN25,capella,cubecl,temporal_coherence,15,355319,0,0.00048828125
+DNN25,capella,cubecl,closure_phase_coh,15,343867,0,0.00048828125
+DNN25,capella,cubecl,min_temporal_coherence,1,23515,0,0.00048828125
+DNN25,capella,rust,crlb,452,10703182,0,0.001953125
+DNN25,capella,rust,temporal_coherence,15,355321,0,0.00048828125
+DNN25,capella,rust,closure_phase_coh,15,343868,0,0.00048828125
+DNN25,capella,rust,min_temporal_coherence,1,23516,0,0.00048828125

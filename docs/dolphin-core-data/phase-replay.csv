@@ -1,0 +1,5 @@
+phase,filter,valid,mask_changes,cycles,reference_cycles,after_reference,corr_diff,corr_diff_vs_jax
+old,rust,47376,0,0,0,0,3,3
+old,scipy,47376,0,0,0,0,0,0
+new,rust,47376,0,47366,1,10,0,46
+new,scipy,47376,0,47366,1,10,6,44

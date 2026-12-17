@@ -1,0 +1,8 @@
+host,stack,dates,rows,cols,chunk_rows,chunk_cols,compression,level,bitwise_equal_complex_pixels
+canis,1,25,2072,1768,32,32,gzip,4,8339800
+canis,2,25,2072,1768,32,32,gzip,4,8339800
+canis,3,25,2072,1682,32,32,gzip,4,8339800
+DNN25,1,25,5391,19956,128,128,gzip,4,8339800
+DNN25,2,25,5361,20646,128,128,gzip,4,8339800
+DNN25,3,25,5388,19962,128,128,gzip,4,8339800
+DNN25,4,25,5361,20652,128,128,gzip,4,8339800

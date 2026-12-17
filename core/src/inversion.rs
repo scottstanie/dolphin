@@ -29,6 +29,16 @@ pub struct Inversion {
     pub total: Vec<f32>,
 }
 
+// Joining under the larger index keeps the reference (index n) as the
+// root of its component. Compress paths as the components grow.
+fn root(parent: &mut [usize], mut i: usize) -> usize {
+    while parent[i] != i {
+        parent[i] = parent[parent[i]];
+        i = parent[i];
+    }
+    i
+}
+
 impl Network {
     /// Parse a row-major matrix of oriented edges. Each row has one +1 and
     /// one -1, except that an endpoint at the reference has no entry.
@@ -270,8 +280,15 @@ impl Network {
         let n = self.lower.len();
         let mut normal = DMatrix::<f64>::zeros(n, n);
         let mut rhs = DVector::<f64>::zeros(n);
+        let mut parent: Vec<_> = (0..=n).collect();
         for (e, &(a, b)) in self.edges.iter().enumerate() {
             let (w, y) = observation(e);
+            if w == 0. {
+                continue;
+            }
+            let i = root(&mut parent, a);
+            let j = root(&mut parent, b);
+            parent[i.min(j)] = i.max(j);
             if a < n {
                 normal[(a, a)] += w;
                 rhs[a] -= w * y;
@@ -288,18 +305,57 @@ impl Network {
         if max_diag == 0. {
             return Ok(rhs);
         }
+        // Each component disconnected from the reference has one free
+        // additive offset. Pin one date temporarily. This preserves all
+        // fitted differences and restores full rank even with isolates.
+        let mut pins = Vec::new();
+        for i in (0..n).rev() {
+            parent[i] = parent[parent[i]];
+            if parent[i] == i {
+                pins.push(i);
+                normal[(i, i)] += max_diag;
+            }
+        }
         let tolerance = f32::EPSILON as f64 * m as f64;
         if let Some(factor) = normal.cholesky()
             && factor.l_dirty().diagonal().min() > tolerance * max_diag.sqrt()
         {
             factor.solve_mut(&mut rhs);
+        } else {
+            rhs = self.weighted_qr(observation, &pins, max_diag.sqrt())?;
+        }
+        if pins.is_empty() {
             return Ok(rhs);
         }
-        // Zero weights can remove the anchor of a connected component.
-        // Solve the original scaled system without squaring its condition
-        // number or imposing an arbitrary phase on an unanchored date.
-        let mut design = DMatrix::zeros(m, n);
-        let mut values = DVector::zeros(m);
+        // Among equivalent offsets, zero mean minimizes the Euclidean
+        // norm on each floating component. Isolates become exact zeros,
+        // which also matters for zero-nodata rasters.
+        let mut offsets = vec![(0., 0usize); n + 1];
+        for i in 0..n {
+            offsets[parent[i]].0 += rhs[i];
+            offsets[parent[i]].1 += 1;
+        }
+        for i in 0..n {
+            if parent[i] != n {
+                let (sum, count) = offsets[parent[i]];
+                rhs[i] -= sum / count as f64;
+            }
+        }
+        Ok(rhs)
+    }
+
+    // With extreme weight ratios the normal equations can lose precision.
+    // Factor the full-rank, scaled design directly instead.
+    fn weighted_qr(
+        &self,
+        observation: impl Fn(usize) -> (f64, f64),
+        pins: &[usize],
+        scale: f64,
+    ) -> Result<DVector<f64>, Error> {
+        let m = self.edges.len();
+        let n = self.lower.len();
+        let mut design = DMatrix::zeros(m + pins.len(), n);
+        let mut values = DVector::zeros(m + pins.len());
         for (e, &(a, b)) in self.edges.iter().enumerate() {
             let (w, y) = observation(e);
             let s = w.sqrt();
@@ -311,11 +367,14 @@ impl Network {
             }
             values[e] = y * s;
         }
-        let svd = design
-            .try_svd(true, true, f64::EPSILON, 1000)
-            .ok_or(Error::Invalid("weighted network SVD did not converge"))?;
-        svd.solve(&values, tolerance * svd.singular_values.max())
-            .map_err(Error::Invalid)
+        for (j, &i) in pins.iter().enumerate() {
+            design[(m + j, i)] = scale;
+        }
+        let qr = design.qr();
+        qr.q_tr_mul(&mut values);
+        qr.r()
+            .solve_upper_triangular(&values.rows(0, n))
+            .ok_or(Error::Invalid("singular weighted network"))
     }
 }
 

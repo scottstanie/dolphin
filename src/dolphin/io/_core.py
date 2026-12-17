@@ -56,6 +56,7 @@ __all__ = [
     "set_raster_units",
     "write_arr",
     "write_block",
+    "zstd_options",
 ]
 
 
@@ -143,6 +144,22 @@ def _get_gdal_ds(filename: Filename, update: bool = False) -> gdal.Dataset:
     if str(filename).startswith("s3://"):
         return gdal.Open(S3Path(str(filename)).to_gdal(), mode)
     return gdal.Open(fspath(filename))
+
+
+def zstd_options(
+    level: int | None, options: Sequence[str] = DEFAULT_TIFF_OPTIONS
+) -> list[str]:
+    """Set lossless ZSTD compression while retaining the product grid and precision."""
+    if level is None:
+        return list(options)
+    keep = [
+        opt
+        for opt in options
+        if not opt.upper().startswith(
+            ("COMPRESS=", "PREDICTOR=", "ZLEVEL=", "ZSTD_LEVEL=")
+        )
+    ]
+    return [*keep, "COMPRESS=ZSTD", f"ZSTD_LEVEL={level}"]
 
 
 def load_gdal(

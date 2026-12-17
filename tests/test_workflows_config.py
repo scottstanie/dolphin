@@ -9,6 +9,40 @@ from dolphin.constants import SENTINEL_1_WAVELENGTH
 from dolphin.workflows import UnwrapMethod, config
 
 
+def test_phase_zstd_options():
+    """Opt into lossless compression without changing phase storage precision."""
+    from osgeo import gdal
+
+    from dolphin import io
+
+    assert config.OutputOptions().phase_zstd_level is None
+    opts = config.OutputOptions(
+        gtiff_creation_options=["COMPRESS=ZSTD", "ZSTD_LEVEL=0"]
+    )
+    with pytest.raises(ValueError, match="ZSTD_LEVEL"):
+        _ = opts.phase_zstd_level
+    opts = config.OutputOptions(
+        gtiff_creation_options=["compress=zstd", "ZSTD_LEVEL=1"]
+    )
+    driver = gdal.GetDriverByName("GTiff")
+    if "<Value>ZSTD</Value>" not in driver.GetMetadataItem("DMD_CREATIONOPTIONLIST"):
+        with pytest.raises(ValueError, match="does not support"):
+            _ = opts.phase_zstd_level
+        return
+    assert opts.phase_zstd_level == 1
+    template = ["COMPRESS=LZW", "PREDICTOR=2", "NBITS=16", "TILED=YES"]
+    assert io.zstd_options(None, template) == template
+    assert io.zstd_options(opts.phase_zstd_level, template) == [
+        "NBITS=16",
+        "TILED=YES",
+        "COMPRESS=ZSTD",
+        "ZSTD_LEVEL=1",
+    ]
+    options = io.get_gtiff_options(compression_type="zstd", zlevel=4)
+    assert options["zstd_level"] == "4"
+    assert "zlevel" not in options
+
+
 # Testing what the defaults look like for each class
 def test_half_window_defaults():
     hw = config.HalfWindow()

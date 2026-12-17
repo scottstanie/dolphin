@@ -101,13 +101,15 @@ fn _link<'py>(
 fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
     module.add_function(wrap_pyfunction!(_decode_h5_chunks, module)?)?;
+    module.add_function(wrap_pyfunction!(_amplitude_statistics, module)?)?;
     module.add_function(wrap_pyfunction!(_link, module)?)?;
-    module.add_function(wrap_pyfunction!(_invert_l1, module)?)?;
+    module.add_function(wrap_pyfunction!(_invert_network, module)?)?;
     module.add_function(wrap_pyfunction!(_velocity, module)?)?;
     module.add_function(wrap_pyfunction!(_unit_phases, module)?)?;
     module.add_function(wrap_pyfunction!(_sandwich, module)?)?;
     module.add_function(wrap_pyfunction!(_compress, module)?)?;
     module.add_function(wrap_pyfunction!(_similarity, module)?)?;
+    module.add_function(wrap_pyfunction!(_conjugate_product, module)?)?;
     module.add_function(wrap_pyfunction!(_correlation, module)?)?;
     module.add_function(wrap_pyfunction!(_glrt, module)?)?;
     module.add_function(wrap_pyfunction!(_ks, module)?)?;
@@ -116,6 +118,26 @@ fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(gpu_backend, module)?)?;
     module.add_function(wrap_pyfunction!(set_num_threads, module)?)?;
     Ok(())
+}
+
+#[pyfunction]
+fn _amplitude_statistics<'py>(
+    py: Python<'py>,
+    amplitudes: PyReadonlyArray3<'py, f32>,
+) -> PyResult<Pair<'py, f32, f32>> {
+    if !amplitudes.is_c_contiguous() {
+        return Err(PyValueError::new_err("expected contiguous amplitudes"));
+    }
+    let s = amplitudes.shape();
+    let shape = [s[0], s[1], s[2]];
+    let data = amplitudes.as_slice()?;
+    let (mean, dispersion) = py
+        .allow_threads(|| amplitude_statistics(data, shape))
+        .map_err(exception)?;
+    Ok((
+        PyArray1::from_vec(py, mean),
+        PyArray1::from_vec(py, dispersion),
+    ))
 }
 
 #[pyfunction]
@@ -139,7 +161,7 @@ fn _glrt<'py>(
     scale: numpy::PyReadonlyArray2<'py, f32>,
     half_window: [usize; 2],
     strides: [usize; 2],
-    threshold: f32,
+    threshold: f64,
 ) -> PyResult<Bound<'py, PyArray1<bool>>> {
     let shape = [scale.shape()[0], scale.shape()[1]];
     if !scale.is_c_contiguous() {
@@ -360,6 +382,26 @@ fn _unit_phases<'py>(
 }
 
 #[pyfunction]
+fn _conjugate_product<'py>(
+    py: Python<'py>,
+    reference: numpy::PyReadonlyArray2<'py, Complex32>,
+    secondary: numpy::PyReadonlyArray2<'py, Complex32>,
+) -> PyResult<Bound<'py, PyArray1<Complex32>>> {
+    if reference.shape() != secondary.shape()
+        || !reference.is_c_contiguous()
+        || !secondary.is_c_contiguous()
+    {
+        return Err(PyValueError::new_err("expected aligned contiguous SLCs"));
+    }
+    let a = reference.as_slice()?;
+    let b = secondary.as_slice()?;
+    let out = py
+        .allow_threads(|| conjugate_product(a, b))
+        .map_err(exception)?;
+    Ok(PyArray1::from_vec(py, out))
+}
+
+#[pyfunction]
 fn _correlation<'py>(
     py: Python<'py>,
     ifg: numpy::PyReadonlyArray2<'py, Complex32>,
@@ -379,11 +421,13 @@ fn _correlation<'py>(
 type FloatArray<'py> = Bound<'py, PyArray1<f32>>;
 
 #[pyfunction]
-fn _invert_l1<'py>(
+#[pyo3(signature=(incidence, values, l1_iterations, weights))]
+fn _invert_network<'py>(
     py: Python<'py>,
     incidence: numpy::PyReadonlyArray2<'py, f32>,
     values: PyReadonlyArray3<'py, f32>,
-    iterations: usize,
+    l1_iterations: Option<usize>,
+    weights: Option<PyReadonlyArray3<'py, f32>>,
 ) -> PyResult<(FloatArray<'py>, FloatArray<'py>, FloatArray<'py>)> {
     let shape = [incidence.shape()[0], incidence.shape()[1]];
     if shape[0] != values.shape()[0] || !incidence.is_c_contiguous() || !values.is_c_contiguous() {
@@ -391,10 +435,24 @@ fn _invert_l1<'py>(
             "expected contiguous incidence and matching stack",
         ));
     }
+    if weights.as_ref().is_some_and(|w| {
+        l1_iterations.is_some() || w.shape() != values.shape() || !w.is_c_contiguous()
+    }) {
+        return Err(PyValueError::new_err(
+            "expected L2 weights matching the contiguous stack",
+        ));
+    }
     let a = incidence.as_slice()?;
     let data = values.as_slice()?;
+    let w = weights.as_ref().map(|v| v.as_slice()).transpose()?;
     let out = py
-        .allow_threads(|| Network::new(a, shape)?.invert_l1(data, iterations))
+        .allow_threads(|| {
+            let network = Network::new(a, shape)?;
+            match l1_iterations {
+                Some(iterations) => network.invert_l1(data, iterations),
+                None => network.invert_l2(data, w),
+            }
+        })
         .map_err(exception)?;
     Ok((
         PyArray1::from_vec(py, out.phase),

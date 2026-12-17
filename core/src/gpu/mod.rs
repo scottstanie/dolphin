@@ -202,11 +202,11 @@ impl<'a> Batch<'a> {
         let bytes = self.count * n * n * 8;
         let scatter = self.client.empty(bytes);
         let c = self.client.empty(bytes);
-        let tiles = n.div_ceil(16) as u32;
+        let tiles = n.div_ceil(covariance::TILE) as u32;
         covariance::scatter::launch::<Rt>(
             self.client,
             CubeCount::Static(self.count as u32, tiles, tiles),
-            CubeDim::new_2d(16, 16),
+            CubeDim::new_2d(covariance::THREADS_X as u32, covariance::THREADS_Y as u32),
             arg(data),
             arg(&self.weights),
             arg(&self.params),

@@ -387,6 +387,125 @@ class TestSpurt:
 
 @pytest.mark.skipif(not WHIRLWIND_INSTALLED, reason="whirlwind package not installed")
 class TestWhirlwind:
+    @pytest.mark.parametrize("keep", [False, True])
+    @pytest.mark.parametrize("nodata", [0, -9999, np.nan])
+    @pytest.mark.parametrize("external", [False, True])
+    def test_mask_on_write(
+        self, tmp_path, corr_raster, monkeypatch, keep, nodata, external
+    ):
+        """Match the old two-pass mask, without rereading either output."""
+        import rasterio
+
+        from dolphin.unwrap import _unwrap, _utils
+
+        data = np.full((100, 200), 1 + 1j, dtype="complex64")
+        data[20, :6] = [0, 1j, -1j, -1, 1, 0]
+        image = tmp_path / "input.int.tif"
+        io.write_arr(arr=data, output_name=image, like_filename=corr_raster, nodata=0)
+        if external:
+            with rasterio.open(image, "r+") as src:
+                mask = data != 0
+                mask[20, 1] = False
+                mask[20, 4] = False
+                src.write_mask(mask)
+
+        old = dolphin.unwrap.unwrap_whirlwind(
+            image,
+            corr_raster,
+            tmp_path / "old.unw.tif",
+            10,
+            unw_nodata=nodata,
+            ccl_nodata=123,
+        )
+        for path, value in zip(old, [nodata, 123], strict=True):
+            _utils.set_nodata_values(
+                filename=path,
+                like_filename=image,
+                output_nodata=value,
+                keep_pure_imaginary=keep,
+            )
+
+        def redundant(*args, **kwargs):
+            pytest.fail("Redundant interferogram read or output rewrite")
+
+        monkeypatch.setattr(_unwrap, "set_nodata_values", redundant)
+        monkeypatch.setattr(io, "load_gdal", redundant)
+        current = dolphin.unwrap.unwrap(
+            image,
+            corr_raster,
+            tmp_path / "new.unw.tif",
+            10,
+            unwrap_options=UnwrapOptions(
+                unwrap_method="whirlwind", keep_pure_imaginary=keep
+            ),
+            unw_nodata=nodata,
+            ccl_nodata=123,
+        )
+        for before, after in zip(old, current, strict=True):
+            with rasterio.open(before) as left, rasterio.open(after) as right:
+                np.testing.assert_equal(left.nodata, right.nodata)
+                np.testing.assert_array_equal(left.read_masks(1), right.read_masks(1))
+                np.testing.assert_array_equal(
+                    left.read(1).view("uint8"), right.read(1).view("uint8")
+                )
+
+    def test_invalid_restore_options(self, tmp_path):
+        """Reject an invalid output mask before opening rasters."""
+        args = (tmp_path / "in.tif", tmp_path / "cor.tif", tmp_path / "out.tif", 4)
+        with pytest.raises(ValueError, match="gdal"):
+            dolphin.unwrap.unwrap_whirlwind(*args, restore_input_mask="unknown")
+        with pytest.raises(ValueError, match="both output"):
+            dolphin.unwrap.unwrap_whirlwind(
+                *args, restore_input_mask="gdal", unw_nodata=None
+            )
+        with pytest.raises(ValueError, match="zeroing"):
+            dolphin.unwrap.unwrap_whirlwind(
+                *args,
+                restore_input_mask="gdal",
+                mask_file="mask.tif",
+                zero_where_masked=True,
+            )
+
+    @pytest.mark.parametrize("keep", [False, True])
+    def test_quadrature_mask(self, tmp_path, corr_raster, monkeypatch, keep):
+        """Use the same mask for Whirlwind, phase and component labels."""
+        import rasterio
+        import whirlwind
+
+        inputs = np.full((100, 200), 1 + 1j, dtype=np.complex64)
+        inputs[4, :4] = [0, 1j, -1j, 1]
+        image, mask = tmp_path / "input.int.tif", tmp_path / "mask.tif"
+        io.write_arr(arr=inputs, output_name=image, like_filename=corr_raster, nodata=0)
+        io.write_arr(
+            arr=np.ones(inputs.shape, dtype="uint8"),
+            output_name=mask,
+            like_filename=corr_raster,
+            nodata=0,
+        )
+        options = UnwrapOptions(unwrap_method="whirlwind")
+        assert not options.keep_pure_imaginary
+        options.keep_pure_imaginary = keep
+        with rasterio.open(image) as src:
+            good = inputs != 0 if keep else src.read_masks(1).astype(bool)
+
+        def capture(*args, mask, **kwargs):
+            np.testing.assert_array_equal(mask, good)
+            # Supply valid values everywhere to test both output masks.
+            return np.ones(mask.shape, "f4"), np.ones(mask.shape, "u2")
+
+        monkeypatch.setattr(whirlwind, "unwrap", capture)
+        outputs = dolphin.unwrap.unwrap(
+            ifg_filename=image,
+            corr_filename=corr_raster,
+            mask_filename=mask,
+            unw_filename=tmp_path / "result.unw.tif",
+            unwrap_options=options,
+            nlooks=1,
+        )
+        for filename in outputs:
+            with rasterio.open(filename) as src:
+                np.testing.assert_array_equal(src.read_masks(1).astype(bool), good)
+
     def test_unwrap_whirlwind(
         self, tmp_path, raster_100_by_200, corr_raster, monkeypatch
     ):

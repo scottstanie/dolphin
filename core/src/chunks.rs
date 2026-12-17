@@ -64,11 +64,17 @@ pub fn decode_h5_chunks(
                 )
             },
             |(decoder, raw, tile), (band, inputs)| {
-                for (index, input) in inputs.iter().enumerate() {
-                    if decoder.zlib_decompress(input, raw) != Ok(bytes) {
-                        return Err(Error::Invalid("invalid zlib stream or HDF5 chunk length"));
+                // Adjacent chunks outside a burst often contain identical
+                // padding. Reuse the tile only for byte-identical streams.
+                let mut previous = None;
+                for (index, &input) in inputs.iter().enumerate() {
+                    if previous != Some(input) {
+                        if decoder.zlib_decompress(input, raw) != Ok(bytes) {
+                            return Err(Error::Invalid("invalid zlib stream or HDF5 chunk length"));
+                        }
+                        unshuffle(raw, tile);
+                        previous = Some(input);
                     }
-                    unshuffle(raw, tile);
                     let top = index / nx * h;
                     let left = index % nx * w;
                     let x = left.max(dx);
@@ -119,6 +125,27 @@ mod tests {
         let found = decode_h5_chunks(&refs, [1, 2, 3], [2, 2], [1, 1]).unwrap();
         let expected = [5.25, 6.25, 7.25, 9.25, 10.25, 11.25].map(|x| C::new(x, -x));
         assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn repeated_and_changed_chunks() {
+        let mut encoder = Compressor::new(CompressionLvl::default());
+        let mut encode = |x: f32| {
+            let mut raw = [0; 8];
+            raw[..4].copy_from_slice(&x.to_le_bytes());
+            let mut z = vec![0; encoder.zlib_compress_bound(raw.len())];
+            let len = encoder.zlib_compress(&raw, &mut z).unwrap();
+            z.truncate(len);
+            z
+        };
+        let a = encode(1.25);
+        let b = encode(-3.25);
+        let refs = [a.as_slice(), &a, &b, &b, &b, &a];
+        let found = decode_h5_chunks(&refs, [2, 1, 3], [1, 1], [0, 0]).unwrap();
+        assert_eq!(
+            found,
+            [1.25, 1.25, -3.25, -3.25, -3.25, 1.25].map(|x| C::new(x, 0.0))
+        );
     }
 
     #[test]

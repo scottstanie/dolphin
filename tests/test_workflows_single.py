@@ -254,13 +254,23 @@ def test_read_ahead():
         next(stream)
 
 
-def test_native_direct_output_matches_repacking(tmp_path, slc_file_list, monkeypatch):
+@pytest.mark.parametrize("zstd_level", [None, 1])
+def test_native_direct_output_matches_repacking(
+    tmp_path, slc_file_list, monkeypatch, zstd_level
+):
     """Round linked and closure phases once and honor supported half-float TIFFs."""
     import numpy as np
 
     from dolphin import io
 
     pytest.importorskip("dolphin_core")
+    from osgeo import gdal
+
+    driver = gdal.GetDriverByName("GTiff")
+    if zstd_level and "<Value>ZSTD</Value>" not in driver.GetMetadataItem(
+        "DMD_CREATIONOPTIONLIST"
+    ):
+        pytest.skip("GDAL lacks ZSTD")
     vrt = _readers.VRTStack(slc_file_list[:5], outfile=tmp_path / "stack.vrt")
     info = stack.MiniStackInfo(
         file_list=vrt.file_list,
@@ -279,6 +289,7 @@ def test_native_direct_output_matches_repacking(tmp_path, slc_file_list, monkeyp
         "nearest_n_coherence": 2,
         "block_shape": (12, 14),
         "backend": "rust",
+        "zstd_level": zstd_level,
     }
 
     def unexpected_repack(*args, **kwargs):
@@ -287,6 +298,11 @@ def test_native_direct_output_matches_repacking(tmp_path, slc_file_list, monkeyp
     monkeypatch.setattr(io, "repack_rasters", unexpected_repack)
     direct = tmp_path / "direct"
     single.run_wrapped_phase_single(**opts, output_folder=direct)
+    for path in [*direct.glob("*.slc.tif"), *direct.glob("compressed_*.tif")]:
+        ds = gdal.Open(str(path))
+        assert ds.GetMetadataItem("COMPRESSION", "IMAGE_STRUCTURE") == (
+            "ZSTD" if zstd_level else "LZW"
+        )
     # Repeating mantissa rounding must leave the stored samples unchanged.
     for pattern, keep_bits in (("*.slc.tif", 12), ("closure_phases/*.tif", 10)):
         paths = list(direct.glob(pattern))

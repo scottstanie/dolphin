@@ -130,19 +130,20 @@ def _create_loop_and_run(
             cubecl_device=cubecl_device,
         )
     _n_ifg, rows, cols = ifg_stack.shape
-    # Mark any nans/all zeros as invalid
-    invalid_mask = np.nan_to_num(ifg_stack).sum(axis=0) == 0
+    # A missing acquisition makes every comparison to this history NaN.
+    # Exclude it before CUDA counts neighbors for its median or maximum.
+    total = np.sum(ifg_stack, axis=0)
+    valid = np.isfinite(total) & (total != 0)
+    if mask is not None:
+        mask = np.asarray(mask, dtype=bool)
+        if mask.shape != (rows, cols):
+            raise ValueError(f"{ifg_stack.shape = }, but {mask.shape = }")
+        valid &= mask
     if not np.iscomplexobj(ifg_stack):
         unit_ifgs = np.exp(1j * ifg_stack)
     else:
         unit_ifgs = np.exp(1j * np.angle(ifg_stack))
     out_similarity = np.full((rows, cols), fill_value=np.nan, dtype="float32")
-    if mask is None:
-        mask = np.ones((rows, cols), dtype="bool")
-    mask[invalid_mask] = False
-
-    if mask.shape != (rows, cols):
-        raise ValueError(f"{ifg_stack.shape = }, but {mask.shape = }")
 
     idxs = get_circle_idxs(search_radius)
 
@@ -150,9 +151,9 @@ def _create_loop_and_run(
     from dolphin.utils import gpu_is_available
 
     if gpu_is_available():
-        return _run_gpu(unit_ifgs, idxs, mask, out_similarity, func)
+        return _run_gpu(unit_ifgs, idxs, valid, out_similarity, func)
     loop_func = _make_loop_function(func)
-    return loop_func(unit_ifgs, idxs, mask, out_similarity)
+    return loop_func(unit_ifgs, idxs, valid, out_similarity)
 
 
 def get_circle_idxs(

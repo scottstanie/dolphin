@@ -294,6 +294,95 @@ def test_synthetic_files_halos_and_reproducibility(tmp_path, noise):
     assert not np.allclose(initial[:, 64], new[:, 64])
 
 
+@pytest.mark.parametrize("noise", ["shared", "independent"])
+@pytest.mark.parametrize("amplitude", ["matched", "observed"])
+def test_cached_draws_match_streamed(tmp_path, noise, amplitude):
+    """Keep the masks, seed sequence and halos identical across multiple blocks."""
+    import rasterio
+
+    data = np.random.default_rng(19).normal(size=(4, 69, 72, 2)).astype("f")
+    data = data.view("complex64")[..., 0]
+    data[:, 10, 0] = 1j
+    data[0, 64, 64] = np.nan
+    data[1, 62, 65] = 0
+    files = [
+        _write(tmp_path / f"2024020{i + 1}.tif", z, nodata=0, units=None)
+        for i, z in enumerate(data)
+    ]
+    cache = ensemble.cache_input_stack(files, tmp_path)
+    assert cache.samples.stat().st_size == data.nbytes
+    opts = EnsembleOptions(
+        n_members=3,
+        seed=2638,
+        noise=noise,
+        amplitude=amplitude,
+        half_window={"y": 2, "x": 1},
+        gaussian_sigma=(2.5, 1.5),
+    )
+    for i in [0, 2]:
+        [baseline] = ensemble.simulate_stacks(
+            files, tmp_path / "old", opts, member_indices=[i]
+        )
+        [candidate] = ensemble.simulate_stacks(
+            files, tmp_path / "new", opts, member_indices=[i], input_cache=cache
+        )
+        for a, b in zip(baseline, candidate, strict=True):
+            with rasterio.open(a) as left, rasterio.open(b) as right:
+                assert left.transform == right.transform
+                assert left.crs == right.crs
+                assert_array_equal(left.read_masks(1), right.read_masks(1))
+                assert_array_equal(left.read(1).view("u1"), right.read(1).view("u1"))
+    with pytest.raises(ValueError, match="ordered SLCs"):
+        ensemble.simulate_stacks(
+            files[::-1], tmp_path / "wrong", opts, input_cache=cache
+        )
+
+
+def test_simulation_cache_survives_batches(tmp_path, monkeypatch):
+    """Cache once per workflow, only if a member actually needs a simulation."""
+    files = [
+        _write(tmp_path / f"2024030{i}.tif", np.ones((4, 5), "complex64"))
+        for i in range(1, 5)
+    ]
+    root = tmp_path / "work"
+    cfg = ParallelDisplacementWorkflow(
+        cslc_file_list=files,
+        work_directory=root,
+        ensemble_options={"n_members": 3, "batch_size": 1, "cache_input": True},
+        timeseries_options={"reference_point": [0, 0]},
+    )
+    dates = [get_dates(p)[0] for p in files]
+    caches = []
+    original = ensemble.simulate_stacks
+
+    def simulate(*args, **kwargs):
+        path = kwargs["input_cache"].samples
+        assert path.is_file()
+        caches.append(path)
+        return original(*args, **kwargs)
+
+    def merge(cfg, _segs, _results, directory):
+        paths = parallel_displacement._product_paths(cfg, dates, directory)
+        for path in paths:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        return paths, parallel_displacement.MergedPaths([], [], [])
+
+    monkeypatch.setattr(ensemble, "simulate_stacks", simulate)
+    monkeypatch.setattr(ensemble, "summarize_ensemble", lambda *a: ([], []))
+    monkeypatch.setattr(parallel_displacement, "_run_segment", lambda *a: None)
+    monkeypatch.setattr(parallel_displacement, "_merge", merge)
+    parallel_displacement.run(cfg)
+    assert len(caches) == 3 and len(set(caches)) == 1
+    assert not caches[0].parent.exists()
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Repeated reads of completed ensemble")
+
+    monkeypatch.setattr(ensemble, "cache_input_stack", unexpected)
+    parallel_displacement.run(cfg)
+
+
 def test_synthetic_sample_spread(tmp_path):
     arrays = [
         [[100, 100, 100], [100, 100, 100]],

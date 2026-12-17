@@ -119,6 +119,70 @@ def test_restore_observed_phase_and_partial_restart(tmp_path):
     result[0].unlink()
     run()
     np.testing.assert_array_equal(first, io.load_gdal(result[0]))
+    settings.keep_pure_imaginary = True
+    with pytest.raises(ValueError, match="settings changed"):
+        run()
+    settings.keep_pure_imaginary = False
     settings.whirlwind_options.height_model = None
     with pytest.raises(ValueError, match="settings changed"):
         run()
+
+
+@pytest.mark.parametrize("keep", [False, True])
+@pytest.mark.parametrize("external", [False, True])
+def test_input_mask_precedes_height_rotation(tmp_path, monkeypatch, keep, external):
+    """Use the original phasors and masks when restoring height and labels."""
+    import rasterio
+
+    whirlwind = pytest.importorskip("whirlwind")
+    data = np.full((48, 53), 1 + 1j, dtype="complex64")
+    data[10, :4] = [0, 1j, -1j, -1]
+    image = tmp_path / "input.int.tif"
+    corr = tmp_path / "input.cor.tif"
+    io.write_arr(arr=data, output_name=image, nodata=0)
+    io.write_arr(arr=np.ones(data.shape, "f4"), output_name=corr)
+    if external:
+        valid = data != 0
+        valid[10, 1] = False
+        valid[10, 4] = False
+        with rasterio.open(image, "r+") as src:
+            src.write_mask(valid)
+    elif keep:
+        valid = data != 0
+    else:
+        with rasterio.open(image) as src:
+            valid = src.read_masks(1).astype(bool)
+
+    height = np.full(data.shape, 32, "f4")
+    sensitivity = 0.25
+
+    def solve(residual, coherence, nlooks, **kwargs):
+        assert nlooks == 8 and coherence.shape == data.shape
+        np.testing.assert_allclose(
+            residual, data * np.exp(-1j * height * sensitivity), atol=1e-6
+        )
+        return np.angle(residual), np.full(data.shape, 7, "u2")
+
+    monkeypatch.setattr(whirlwind, "unwrap", solve)
+    phase, labels = unwrap.unwrap(
+        image,
+        corr,
+        tmp_path / "map.unw.tif",
+        8,
+        unwrap_options=UnwrapOptions(
+            unwrap_method="whirlwind", keep_pure_imaginary=keep
+        ),
+        height_correction=(height, sensitivity),
+        unw_nodata=-99.0,
+        ccl_nodata=321,
+    )
+    with rasterio.open(phase) as src:
+        np.testing.assert_array_equal(src.read_masks(1).astype(bool), valid)
+        values = src.read(1)
+    expected = (
+        np.angle(data * np.exp(-1j * height * sensitivity)) + height * sensitivity
+    )
+    np.testing.assert_allclose(values[valid], expected[valid], atol=1e-5)
+    np.testing.assert_array_equal(values[~valid], -99)
+    with rasterio.open(labels) as src:
+        np.testing.assert_array_equal(src.read(1), np.where(valid, 7, 321))

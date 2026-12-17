@@ -581,6 +581,15 @@ class UnwrapOptions(BaseModel, extra="forbid"):
             "Whether to run the unwrapping step after wrapped phase estimation."
         ),
     )
+    keep_pure_imaginary: bool = Field(
+        False,
+        description=(
+            "For zero-masked complex interferograms, keep samples at phase"
+            " +/- pi/2 during burst mosaic resampling and unwrapping mask"
+            " creation. Explicit masks still apply. The default uses GDAL's"
+            " implicit nodata mask for compatibility with existing results."
+        ),
+    )
     run_burst_align: bool = Field(
         False,
         description=(

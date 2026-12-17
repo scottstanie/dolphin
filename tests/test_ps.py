@@ -55,7 +55,10 @@ def vrt_stack(tmp_path, slc_file_list):
     return io.VRTStack(slc_file_list, outfile=vrt_file)
 
 
-def test_create_ps(tmp_path, vrt_stack):
+@pytest.mark.parametrize("use_native", [False, True])
+def test_create_ps(tmp_path, vrt_stack, use_native):
+    if use_native:
+        pytest.importorskip("dolphin_core")
     ps_mask_file = tmp_path / "ps_pixels.tif"
 
     amp_dispersion_file = tmp_path / "amp_disp.tif"
@@ -66,6 +69,7 @@ def test_create_ps(tmp_path, vrt_stack):
         output_amp_dispersion_file=amp_dispersion_file,
         output_amp_mean_file=amp_mean_file,
         output_file=ps_mask_file,
+        use_native=use_native,
     )
     assert io.get_raster_dtype(ps_mask_file) == np.uint8
     assert io.get_raster_dtype(amp_mean_file) == np.float32

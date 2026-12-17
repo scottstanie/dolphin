@@ -349,9 +349,7 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
     )
     backend: TimeseriesBackend = Field(
         "jax",
-        description=(
-            "Use JAX for inversion and velocity, or Rust CPU for L1 and velocity."
-        ),
+        description="Select JAX or Rust CPU for L1 or L2 inversion and velocity.",
     )
     method: Literal["L1", "L2"] = Field(
         "L1", description="Norm to use during timeseries inversion."
@@ -403,20 +401,24 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
         4, description="Number of parallel blocks to process at once."
     )
 
-    @model_validator(mode="after")
-    def _check_solver(self) -> TimeseriesOptions:
-        if self.backend == "rust" and self.method != "L1":
-            raise ValueError("The Rust timeseries backend supports only L1 inversion")
-        return self
-
 
 class WorkerSettings(BaseModel, extra="forbid"):
     """Settings for controlling CPU/GPU settings and parallelism."""
 
+    interferogram_cache_mib: int = Field(
+        1024,
+        ge=0,
+        description=(
+            "Decoded phase tiles retained across date pairs while stitching "
+            "aligned bursts with a native phase backend, in MiB. Shared by all "
+            "merge threads. Set to zero to evaluate all VRTs with GDAL."
+        ),
+    )
     h5_chunk_reader: bool = Field(
         False,
         description=(
-            "Use Dolphin Core to decode HDF5 chunks for phase linking. Requires "
+            "Use Dolphin Core to decode HDF5 chunks for phase linking and "
+            "share the SLC read with new amplitude-dispersion PS runs. Requires "
             "one local ministack of shuffled, gzip-compressed complex64 SLCs "
             "with the same chunk shape. The default uses GDAL."
         ),
@@ -546,7 +548,11 @@ class OutputOptions(BaseModel, extra="forbid"):
     )
     gtiff_creation_options: list[str] = Field(
         list(DEFAULT_TIFF_OPTIONS),
-        description="GDAL creation options for GeoTIFF files",
+        description=(
+            "GDAL GeoTIFF options. COMPRESS=ZSTD and ZSTD_LEVEL opt into lossless "
+            "Zstandard compression for phase products and stitched interferograms. "
+            "The workflow keeps its per-product tiling and numerical precision."
+        ),
     )
     add_overviews: bool = Field(
         True,
@@ -574,6 +580,27 @@ class OutputOptions(BaseModel, extra="forbid"):
     )
 
     # validators
+    @property
+    def phase_zstd_level(self) -> int | None:
+        """Extract an explicit lossless ZSTD request from the GDAL options."""
+        options = {}
+        for opt in self.gtiff_creation_options:
+            name, _, value = opt.upper().partition("=")
+            options[name.strip()] = value.strip()
+        if options.get("COMPRESS") != "ZSTD":
+            return None
+        from osgeo import gdal
+
+        level = int(options.get("ZSTD_LEVEL", "9"))
+        if not 1 <= level <= 22:
+            raise ValueError("ZSTD_LEVEL must be between 1 and 22")
+        driver = gdal.GetDriverByName("GTiff")
+        if "<Value>ZSTD</Value>" not in driver.GetMetadataItem(
+            "DMD_CREATIONOPTIONLIST"
+        ):
+            raise ValueError("This GDAL build does not support ZSTD GeoTIFFs")
+        return level
+
     @field_validator("bounds_wkt", mode="after")
     @classmethod
     def _read_wkt_file(cls, bounds_wkt: str):

@@ -31,8 +31,17 @@ def main() -> None:
     parser.add_argument("--crlb", action="store_true", help="Also write Fisher bounds.")
     parser.add_argument("--emi", action="store_true", help="Request EMI.")
     parser.add_argument("--shp-backend", choices=["jax", "rust"])
+    parser.add_argument("--keep-pure-imaginary", action="store_true")
     parser.add_argument("--timeseries-backend", choices=["jax", "rust"])
+    parser.add_argument(
+        "--method", choices=["L1", "L2"], help="Override the study's inversion method."
+    )
     parser.add_argument("--members", type=int, default=0)
+    parser.add_argument(
+        "--cache-ensemble-input",
+        action="store_true",
+        help="Share one decoded observed stack across all simulation workers.",
+    )
     parser.add_argument("--groups", type=int, default=0)
     args = parser.parse_args()
     cfg = yaml.safe_load(args.config.read_text())
@@ -50,6 +59,10 @@ def main() -> None:
             parser.error(f"{field} must be zero or at least two")
         else:
             cfg[name] = {**(cfg.get(name) or {}), field: count}
+    if args.cache_ensemble_input:
+        if not args.members:
+            parser.error("--cache-ensemble-input requires --members")
+        cfg["ensemble_options"]["cache_input"] = True
     if cfg.get("segment_options") is None and not (args.members or args.groups):
         cfg.pop("n_workers", None)
     else:
@@ -61,8 +74,18 @@ def main() -> None:
         cfg["phase_linking"]["backend"] = args.backend
     if args.shp_backend:
         cfg["phase_linking"]["shp_backend"] = args.shp_backend
+    if args.keep_pure_imaginary:
+        cfg["unwrap_options"] = {
+            **(cfg.get("unwrap_options") or {}),
+            "keep_pure_imaginary": True,
+        }
+    timeseries = cfg.get("timeseries_options") or {}
     if args.timeseries_backend:
-        cfg.setdefault("timeseries_options", {})["backend"] = args.timeseries_backend
+        timeseries["backend"] = args.timeseries_backend
+    if args.method:
+        timeseries["method"] = args.method
+    if timeseries:
+        cfg["timeseries_options"] = timeseries
     if args.grid:
         cfg["phase_linking"]["uncertainty_block_grid"] = args.grid
     if args.crlb:
@@ -95,8 +118,15 @@ def main() -> None:
         "backend": args.backend,
         "elapsed_s": seconds,
         "phase_linking": cfg["phase_linking"],
-        "timeseries_backend": cfg.get("timeseries_options", {}).get("backend", "jax"),
+        "keep_pure_imaginary": (
+            (cfg.get("unwrap_options") or {}).get("keep_pure_imaginary", False)
+        ),
+        "timeseries_backend": timeseries.get("backend", "jax"),
+        "method": timeseries.get("method", "L1"),
         "members": args.members,
+        "cache_ensemble_input": (
+            (cfg.get("ensemble_options") or {}).get("cache_input", False)
+        ),
         "groups": args.groups,
     }
     (out / "timing.json").write_text(json.dumps(summary) + "\n")

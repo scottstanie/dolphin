@@ -59,6 +59,39 @@ def test_create_combined_mask(corr_raster, mask_raster):
     assert (mask[20:, 20:] == 1).all()
 
 
+@pytest.mark.parametrize("explicit_mask", [False, True])
+@pytest.mark.parametrize("keep", [False, True])
+def test_complex_mask_preserves_quadrature(
+    corr_raster, mask_raster, explicit_mask, keep
+):
+    """Keep purely imaginary phasors unless an explicit raster mask rejects them."""
+    import rasterio
+
+    image = corr_raster.with_name("phase.int.tif")
+    data = np.full((100, 200), 1j, dtype=np.complex64)
+    data[20, 20:24] = [0, 1j, -1j, 1]
+    io.write_arr(arr=data, output_name=image, like_filename=mask_raster, nodata=0)
+    if explicit_mask:
+        good = data != 0
+        good[20, 21] = False
+        with rasterio.open(image, "r+") as dst:
+            dst.write_mask(good)
+
+    with rasterio.open(image) as src:
+        implicit = src.read_masks(1).astype(bool)[20, 20:24]
+    output = _utils.create_combined_mask(mask_raster, image, keep_pure_imaginary=keep)
+    combined = io.load_gdal(output)
+    assert not combined[:, :20].any()
+    valid = [False, not explicit_mask, True, True] if keep else implicit
+    np.testing.assert_array_equal(combined[20, 20:24], valid)
+    _utils.set_nodata_values(
+        filename=corr_raster, like_filename=image, keep_pure_imaginary=keep
+    )
+    arr = io.load_gdal(corr_raster)
+    assert np.isnan(arr[:20]).all()
+    np.testing.assert_array_equal(np.isfinite(arr[20, 20:24]), valid)
+
+
 def test_set_nodata_values(corr_raster):
     import rasterio
 

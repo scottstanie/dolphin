@@ -133,6 +133,17 @@ fn clustered_two_date_influence() {
     };
     let out = sandwich(&slcs, [2, 1, 3], None, options, observed, [1, 3]).unwrap();
     assert_eq!(out.count, [3]);
+    let linked = link(&slcs, [2, 1, 3], None, options, Backend::Cpu).unwrap();
+    let from_link = linked
+        .sampling_factors(&slcs, None, &[false], [1, 3])
+        .unwrap();
+    assert_eq!(from_link.count, out.count);
+    assert_eq!(from_link.factor, out.factor);
+    let masked = linked
+        .sampling_factors(&slcs, None, &[true], [1, 3])
+        .unwrap();
+    assert!(masked.factor.iter().all(|v| v.is_nan()));
+    assert!(linked.sampling_factors(&slcs, None, &[], [1, 3]).is_err());
     let s = 1.5f32.sqrt();
     for (value, expected) in out.factor.iter().zip([0., 0., 0., s, 0., -s]) {
         assert!((value - expected).abs() < 1e-6);
@@ -177,4 +188,36 @@ fn spatial_correlation_masks_and_constant_phase() {
     assert_eq!(b[256 * 19 - 19], b[512 * 19 - 19]);
     assert!(b[256 * 19 - 19] < 1.);
     assert!(dolphin_core::phase_correlation(&ifg, [700, 19], [11, 11]).is_err());
+}
+
+#[test]
+fn glrt_resolves_close_thresholds_without_subtracting_logs() {
+    use dolphin_core::spatial::glrt;
+    // Two observed look windows. Rounding the three logs separately
+    // changes the classification on opposite sides of the cutoff.
+    for (a, b, dates, expected) in [
+        (5528.537_f32, 2032.1509_f32, 45., true),
+        (969.542, 2476.855, 51., false),
+    ] {
+        for factor in [1.0_f32, 2.0_f32.powi(-80), 2.0_f32.powi(80)] {
+            let mut scale = [b * factor; 9];
+            scale[4] = a * factor;
+            let cutoff = 10.827_566_170_662_733 / dates;
+            let mask = glrt(&scale, [3, 3], [1, 1], [3, 3], cutoff).unwrap();
+            assert!(!mask[4]);
+            assert_eq!(mask[0], expected);
+        }
+    }
+}
+
+#[test]
+fn glrt_excludes_invalid_scales_and_uses_a_strict_cutoff() {
+    use dolphin_core::spatial::glrt;
+    let scales = [0., f32::NAN, -1., f32::INFINITY, 1., 1., 0., 0., 0.];
+    let run = |threshold| glrt(&scales, [3, 3], [1, 1], [3, 3], threshold).unwrap();
+    assert_eq!(run(0.), vec![false; 9]);
+    assert_eq!(
+        run(1.),
+        [false, false, false, false, false, true, false, false, false]
+    );
 }

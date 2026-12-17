@@ -5,8 +5,9 @@ with CubeCL on Metal and CUDA. This experimental library has a Rust API and
 an optional Python wheel whose only Python dependency is NumPy. The parent
 Dolphin project supplies the tiled raster workflow, masking, PS substitution,
 temporal segmentation, unwrapping and inversion orchestration. The crate
-also exposes compressed chunk decoding, spatial searches, compression,
-interferogram correlation, L1 network inversion and velocity fitting.
+also exposes compressed chunk decoding, amplitude statistics, spatial searches,
+compression, interferogram formation and correlation, network inversion
+and velocity fitting.
 
 ## Try the Rust library
 
@@ -20,6 +21,20 @@ cargo run --release --locked --example link -- --gpu
 cargo test --release --locked
 ```
 
+For an application in a sibling directory, add this to its `Cargo.toml`.
+Replace the path with your checkout. The GPU feature is on by default.
+Set `default-features = false` for a CPU-only application.
+
+```toml
+[dependencies]
+dolphin-core = { path = "../dolphin/core" }
+num-complex = "0.4"
+```
+
+Use `examples/link.rs` as a minimal `src/main.rs`. The path dependency
+pins Sarlet's CubeCL revision directly. This keeps the CUDA code that
+loads CUBIN when the application's workspace owns the lockfile.
+
 The example links a synthetic phase ramp and checks every output pixel.
 `link` takes a contiguous `Complex32` slice in acquisition, row, column
 order. Use NaNs for missing samples. Optional nonnegative window weights
@@ -32,12 +47,45 @@ the edges. Add halos before processing adjacent tiles.
 temporal coherence, a Rayleigh quotient, estimator choice, optional Fisher
 standard deviations, closure diagnostics and requested coherence diagonals.
 The library also exposes `spatial` for GLRT and KS neighbor selection,
-PS searches and similarity, `compress` for projections, and `sandwich` for
-clustered phase-error factors.
+PS searches and similarity, `compress` for projections, and
+`Output::sampling_factors` for clustered phase-error factors. Supply the
+original samples and weights to this method. Use `sandwich` for observations
+from another solver.
+
+For aligned linked SLCs, `conjugate_product(reference, secondary)` computes
+the reference times the complex conjugate of the secondary. The Rust
+function accepts equally sized slices. The Python function takes two
+arrays of the same two-dimensional shape. Both use double-precision
+intermediates and round the result once to complex64, matching GDAL's
+`cmul`. Pass the result to `phase_correlation` to estimate local coherence.
+
+### Try a real chip
+
+The `observed` example accepts a small, dense stack as little-endian
+complex64 in date, row, column order without a header. For an existing
+NumPy stack use `np.asarray(slcs, dtype="<c8", order="C").tofile("chip.c8")`.
+Pass the three dimensions to the Rust binary. For example, for 25 dates
+with 144 rows and 180 columns per date, run
+
+```sh
+cargo run --release --locked --example observed -- chip.c8 25 144 180
+cargo run --release --locked --example observed -- chip.c8 25 144 180 --gpu
+```
+
+This example computes amplitude statistics, selects GLRT neighbors in
+11 by 23 windows with strides 3 by 6, links with weighted EVD and computes
+3 by 3 sampling factors. It prints the number of supported cells and the
+median last-date standard deviation. The single timed call includes solver
+startup. File loading, support selection and uncertainty run outside the
+timer. Use the raster workflow for georeferencing, masks and PS substitution.
 
 ## Try the Python wheel
 
-Run in a fresh Python environment. Building from source requires Rust.
+Use a fresh Python environment with NumPy 1.23 or newer. Building from
+source requires Rust. Maturin targets the CPython stable ABI starting at
+3.10. Standard CPython 3.10 through 3.14 can use the same wheel for a
+given platform, architecture and device backend. The CPU-only wheel and
+the GPU build have the same distribution name. Install one per environment.
 
 ```sh
 python -m pip install .
@@ -85,7 +133,11 @@ bound disabled.
   spectral solve on CPU. Use `flatten=False` with sampling factors.
   An unavailable bound or unsupported factor is represented by NaN.
 * `Network::new` prepares a connected reduced incidence matrix for repeated
-  L1 solves. The Python functions `invert_l1` and `velocity` run on Rayon.
+  L1 and L2 solves. `invert_l1`, `invert_l2` and `velocity` run on Rayon.
+  In `invert_l2` the weights multiply squared residuals. If removing edges
+  disconnects a pixel, the minimum-norm solution does not establish a
+  physical reference for the detached dates. Inspect the weights before
+  interpreting that result.
   The example below removes the reference column for date zero and fits
   three interferograms on a one-pixel spatial grid.
 * Arrays stay borrowed during native calls that release the GIL. Do not
@@ -94,12 +146,15 @@ bound disabled.
 
 ```python
 import numpy as np
-from dolphin_core import invert_l1, velocity
+from dolphin_core import invert_l1, invert_l2, velocity
 
 a = np.array([[1, 0], [0, 1], [-1, 1]], dtype=np.float32)
 b = np.array([1, 2, 1], dtype=np.float32)[:, None, None]
 fit = invert_l1(a, b)
 np.testing.assert_allclose(fit.phase[:, 0, 0], [1, 2], atol=1e-5)
+weights = np.array([1, 1, 0], dtype=np.float32)[:, None, None]
+filtered = invert_l2(a, b, weights)
+np.testing.assert_allclose(filtered.phase, fit.phase, atol=1e-5)
 rate = velocity([0, 12, 24], np.concatenate((np.zeros_like(b[:1]), fit.phase)))
 np.testing.assert_allclose(rate, 365.25 / 12, atol=1e-4)
 ```

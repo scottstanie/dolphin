@@ -178,6 +178,26 @@ class TestInvert:
         npt.assert_allclose(phi2, sar_phases[1:], atol=1e-5)
         npt.assert_allclose(residuals2, residuals, atol=1e-5)
 
+    @pytest.mark.parametrize("weighted", [False, True])
+    def test_conncomp_removes_outlier_without_explicit_weights(self, weighted):
+        """Ignore excluded edges even when there is no correlation stack."""
+        # The first and third observations fix both dates. Exclude the
+        # inconsistent connecting edge at the first pixel only.
+        a = np.array([[1, 0], [-1, 1], [0, 1]], dtype="f4")
+        b = np.array([[1, 1], [10, 4], [2, 2]], dtype="f4")[:, None, :]
+        valid = np.ones(b.shape, dtype=bool)
+        valid[1, 0, 0] = False
+        weights = np.ones_like(b) if weighted else None
+        result, cost = timeseries.invert_stack(a, b, weights, valid)
+        npt.assert_allclose(result[:, 0, 0], [1, 2], atol=1e-6)
+        npt.assert_allclose(result[:, 0, 1], [0, 3], atol=1e-6)
+        npt.assert_allclose(cost, [[0, 3]], atol=1e-5)
+        # One pixel also needs a stable leading axis inside jax.jit.
+        w = None if weights is None else weights[:, :, :1]
+        x, residual = timeseries.invert_stack(a, b[:, :, :1], w, valid[:, :, :1])
+        npt.assert_allclose(x[:, 0, 0], [1, 2], atol=1e-6)
+        npt.assert_allclose(residual, [[0]], atol=1e-5)
+
     def test_remove_row_vs_weighted(self, data, A):
         """Check that removing a row/data point is equivalent to zero-weighting it."""
         _sar_dates, _sar_phases, _ifg_date_pairs, ifgs = data
@@ -220,8 +240,9 @@ class TestInvert:
         output_dir = tmp_path / "output"
         output_dir.mkdir()
         ref_point = (0, 0)
+        # The reduced incidence matrix and VRT must keep the same edge order.
         out_files, out_residuals = timeseries.invert_unw_network(
-            unw_file_list=unw_files,
+            unw_file_list=unw_files[::-1],
             reference=ref_point,
             output_dir=output_dir,
             method=method,
@@ -353,3 +374,28 @@ if __name__ == "__main__":
     sar_phases = make_sar_phases(sar_dates)
     ifg_date_pairs = make_ifg_date_pairs(sar_dates)
     ifgs = make_ifgs(sar_phases)
+
+
+def test_component_counts_keep_pair_order(tmp_path):
+    """Attach every mask to the dates of its own interferogram."""
+    files = []
+    for name, valid in [
+        ("20240313_20240325", True),
+        ("20240301_20240313", False),
+        ("20240301_20240325", True),
+    ]:
+        path = tmp_path / f"{name}.conncomp.tif"
+        io.write_arr(
+            arr=np.full((2, 4), valid, dtype="uint8"),
+            output_name=path,
+            geotransform=(500000, 5, 0, 3500000, 0, -5),
+            projection=32611,
+            nodata=0,
+        )
+        files.append(path)
+    out = tmp_path / "counts"
+    out.mkdir()
+    paths = timeseries.create_nonzero_conncomp_counts(files, out, num_threads=1)
+    assert len(paths) == 3
+    for path, expected in zip(paths, [1, 1, 2], strict=True):
+        npt.assert_array_equal(io.load_gdal(path), expected)

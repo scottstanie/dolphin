@@ -198,7 +198,7 @@ def run(
     height_prior = None
     height_path = output_path / "whirlwind_height_prior.tif"
     record = height_path.with_suffix(".json")
-    signature = None
+    signature: dict[str, object] | None = None
     if height_options is not None:
         if temporal_coherence_filename is None:
             raise ValueError("Wrapped height estimation requires temporal coherence")
@@ -209,6 +209,8 @@ def run(
             "mask": str(mask_filename),
             "temporal_coherence": str(temporal_coherence_filename),
         }
+        if unwrap_options.keep_pure_imaginary:
+            signature["keep_pure_imaginary"] = True
     if len(out_files) < len(all_out_files):
         previous = json.loads(record.read_text()) if record.exists() else None
         if signature != previous:
@@ -379,7 +381,7 @@ def unwrap(
         Path(scratchdir).mkdir(parents=True, exist_ok=True)
 
     # Check for a nodata mask
-    if io.get_raster_nodata(ifg_filename) is None or mask_filename is None:
+    if mask_filename is None or io.get_raster_nodata(ifg_filename) is None:
         # With no marked `nodata`, just use the passed in mask
         combined_mask_file = mask_filename
     else:
@@ -388,6 +390,7 @@ def unwrap(
             mask_filename=mask_filename,
             image_filename=ifg_filename,
             output_filename=combined_mask_file,
+            keep_pure_imaginary=unwrap_options.keep_pure_imaginary,
         )
 
     unwrapper_ifg_filename = Path(ifg_filename)
@@ -395,7 +398,10 @@ def unwrap(
     unwrapper_corr_filename = Path(corr_filename)
     name_change = "."
 
-    ifg = io.load_gdal(ifg_filename, masked=True)
+    # Only external preprocessing needs the original phase for ambiguity
+    # transfer. Whirlwind reads the interferogram itself.
+    if run_goldstein or run_interpolation:
+        ifg = io.load_gdal(ifg_filename, masked=True)
     if run_goldstein:
         suf = Path(unw_filename).suffix
         if suf == ".tif":
@@ -493,10 +499,11 @@ def unwrap(
         unwrapper_ifg_filename = interp_ifg_filename
         unwrapper_unw_filename = interp_unw_filename
 
+    restored_on_write = False
     if unwrap_method == UnwrapMethod.SNAPHU:
         snaphu_opts = unwrap_options.snaphu_options
         # Pass everything to snaphu-py
-        unw_path, conncomp_path = unwrap_snaphu_py(
+        _, conncomp_path = unwrap_snaphu_py(
             unwrapper_ifg_filename,
             unwrapper_corr_filename,
             unwrapper_unw_filename,
@@ -526,7 +533,13 @@ def unwrap(
             if unwrap_options.run_goldstein
             else ww_opts.goldstein_alpha
         )
-        unw_path, conncomp_path = unwrap_whirlwind(
+        # The zeroed-file workflow masks a separate pair of output rasters.
+        restored_on_write = (
+            not (unwrap_options.zero_where_masked and combined_mask_file is not None)
+            and unw_nodata is not None
+            and ccl_nodata is not None
+        )
+        _, conncomp_path = unwrap_whirlwind(
             unwrapper_ifg_filename,
             corr_filename,
             unwrapper_unw_filename,
@@ -551,10 +564,15 @@ def unwrap(
             goldstein_alpha=ww_goldstein_alpha,
             goldstein_psize=ww_opts.goldstein_psize,
             height_correction=height_correction,
+            restore_input_mask=(
+                ("complex" if unwrap_options.keep_pure_imaginary else "gdal")
+                if restored_on_write
+                else None
+            ),
         )
     elif (unwrap_method == UnwrapMethod.ICU) or (unwrap_method == UnwrapMethod.PHASS):
         tophu_opts = unwrap_options.tophu_options
-        unw_path, conncomp_path = multiscale_unwrap(
+        _, conncomp_path = multiscale_unwrap(
             unwrapper_ifg_filename,
             corr_filename,
             unwrapper_unw_filename,
@@ -615,15 +633,15 @@ def unwrap(
         if scratchdir is not None:
             shutil.move(unwrapper_unw_filename, scratchdir)
 
-    # Reset the input nodata values to be nodata in the unwrapped and CCL
-    logger.info(f"Setting nodata values of {unw_path} file")
-    set_nodata_values(
-        filename=unw_filename, output_nodata=unw_nodata, like_filename=ifg_filename
-    )
-    logger.info(f"Setting nodata values of {conncomp_path} file")
-    set_nodata_values(
-        filename=conncomp_path, output_nodata=ccl_nodata, like_filename=ifg_filename
-    )
+    if not restored_on_write:
+        for output, nodata in ((unw_filename, unw_nodata), (conncomp_path, ccl_nodata)):
+            logger.info(f"Setting nodata values of {output} file")
+            set_nodata_values(
+                filename=output,
+                output_nodata=nodata,
+                like_filename=ifg_filename,
+                keep_pure_imaginary=unwrap_options.keep_pure_imaginary,
+            )
 
     if delete_scratch:
         assert scratchdir is not None

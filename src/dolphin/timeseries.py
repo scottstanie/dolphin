@@ -80,8 +80,8 @@ def run(
         Path to the output directory.
     method : str, choices = "L1", "L2"
         Inversion method to use when solving Ax = b.
-        Default is L2, which uses least squares to solve Ax = b (faster).
-        "L1" minimizes |Ax - b|_1 at each pixel.
+        The default L1 minimizes absolute residuals at each pixel.
+        L2 minimizes squared residuals.
     reference_candidate_threshold: float
         The threshold for the quality metric to be considered a candidate
         reference point pixel.
@@ -128,7 +128,7 @@ def run(
         for all dates later than it.
     backend : {"jax", "rust"}, optional
         Choose the reference implementation or Dolphin Core on CPU.
-        The native inversion implements the unweighted L1 method.
+        Both support unweighted L1 and ordinary or weighted L2.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -158,8 +158,7 @@ def run(
     """
     if backend not in ("jax", "rust"):
         raise ValueError(f"Unknown timeseries backend {backend!r}")
-    if backend == "rust" and method != "L1":
-        raise ValueError("The Rust timeseries backend supports only L1 inversion")
+    method = InversionMethod(method.upper())
     unwrapped_paths = sorted(unwrapped_paths, key=str)
     output_path = Path(output_dir)
     output_path.mkdir(exist_ok=True, parents=True)
@@ -476,7 +475,7 @@ def _jit_on_demand(func: Callable[P, T]) -> Callable[P, T]:
 
 @_jit_on_demand
 def censored_lstsq(A, B, M):
-    """Solves least squares problem subject to missing data in the right hand side.
+    """Solve least squares with a separate validity mask for each column.
 
     Parameters
     ----------
@@ -485,14 +484,14 @@ def censored_lstsq(A, B, M):
     B : ndarray
         m x k matrix representing the k right hand side data vectors of size m.
     M : ndarray
-        m x k boolean matrix of missing data (`False` indicate missing values)
+        m x k validity flags or weights, with zero for missing values.
 
     Returns
     -------
     X : ndarray
-        n x k matrix that minimizes norm(M*(AX - B))
+        n x k matrix that minimizes the sum of weighted squared residuals.
     residuals : np.array 1D
-        Sums of (k,) squared residuals: squared Euclidean 2-norm for `b - A @ x`
+        Sum of weighted squared residuals in each of the k columns.
 
     Reference
     ---------
@@ -500,17 +499,20 @@ def censored_lstsq(A, B, M):
 
     """
     import jax.numpy as jnp
+    from jax import lax
 
-    # if B is a vector, simply drop out corresponding rows in A
-    if B.ndim == 1 or B.shape[1] == 1:
-        return jnp.linalg.lstsq(A[M], B[M])[0]
+    def fit(pair):
+        b, w = pair
+        x, cost = weighted_lstsq_single(A, jnp.where(w > 0, b, 0), w)
+        return x, cost[0]
 
-    # else solve via tensor representation
-    rhs = jnp.dot(A.T, M * B).T[:, :, None]  # k x n x 1 tensor
-    T = jnp.matmul(A.T[None, :, :], M.T[:, :, None] * A[None, :, :])  # k x n x n tensor
-    x = jnp.squeeze(jnp.linalg.solve(T, rhs)).T  # transpose to get n x k
-    residuals = jnp.linalg.norm(A @ x - (B * M.astype(int)), axis=0)
-    return x, residuals
+    # A per-pixel SVD handles disconnected subsets. Bound the number of
+    # design matrices live at once, including for long time series.
+    b = B.reshape(A.shape[0], -1)
+    w = jnp.asarray(M, dtype=jnp.result_type(B, jnp.float32)).reshape(b.shape)
+    batch = min(b.shape[1], max(1, 2**20 // A.size))
+    x, cost = lax.map(fit, (b.T, w.T), batch_size=batch)
+    return x.T, cost
 
 
 @_jit_on_demand
@@ -585,10 +587,9 @@ def invert_stack(
         Same shape as `dphi`.
         If not provided, all weights are set to 1 (ordinary least squares).
     missing_data_flags : ArrayLike, optional
-        Boolean matrix, same shape as `dphi`, indicating a missing value in `dphi`.
-        If provided, the least squares result will ignore these entries.
-        Example may come from having connected component masks indicate unreliable
-        values in `dphi` for certain interferograms.
+        Boolean validity mask, the same shape as `dphi`. A `False` entry
+        excludes that observation, matching a zero connected-component label.
+        The mask also applies when no other weights are supplied.
 
     Returns
     -------
@@ -611,18 +612,18 @@ def invert_stack(
 
     n_ifgs, n_rows, n_cols = dphi.shape
 
-    if weights is None:
+    if missing_data_flags is not None:
+        b = dphi.reshape(n_ifgs, -1)
+        w = jnp.where(missing_data_flags, 1 if weights is None else weights, 0)
+        phase_cols, residuals_cols = censored_lstsq(A, b, w.reshape(b.shape))
+        phase = phase_cols.reshape(-1, n_rows, n_cols)
+        residuals = residuals_cols.reshape(n_rows, n_cols)
+    elif weights is None:
         # Can use ordinary least squares with no weights
         # Reshape to be size (M, K) instead of 3D
         b = dphi.reshape(n_ifgs, -1)
         phase_cols, residuals_cols, _, _ = jnp.linalg.lstsq(A, b)
         # Reshape the phase and residuals to be 3D
-        phase = phase_cols.reshape(-1, n_rows, n_cols)
-        residuals = residuals_cols.reshape(n_rows, n_cols)
-    elif missing_data_flags is not None:
-        b = dphi.reshape(n_ifgs, -1)
-        missing_data = missing_data_flags.reshape(n_ifgs, -1)
-        phase_cols, residuals_cols = censored_lstsq(A, b, missing_data)
         phase = phase_cols.reshape(-1, n_rows, n_cols)
         residuals = residuals_cols.reshape(n_rows, n_cols)
     else:
@@ -846,7 +847,7 @@ def create_velocity(
         Default is True.
     backend : {"jax", "rust"}, optional
         Choose the reference implementation or Dolphin Core on CPU.
-        The native inversion implements the unweighted L1 method.
+        Both support weighted velocity fits.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -1099,7 +1100,7 @@ def invert_unw_network(
         Default is 4.
     backend : {"jax", "rust"}, optional
         Choose the reference implementation or Dolphin Core on CPU.
-        The native inversion implements the unweighted L1 method.
+        Both support unweighted L1 and ordinary or weighted L2.
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
@@ -1114,8 +1115,7 @@ def invert_unw_network(
     """
     if backend not in ("jax", "rust"):
         raise ValueError(f"Unknown timeseries backend {backend!r}")
-    if backend == "rust" and method.upper() != "L1":
-        raise ValueError("The Rust timeseries backend supports only L1 inversion")
+    method = InversionMethod(method.upper())
     core = dolphin_core() if backend == "rust" else None
     if ifg_date_pairs is None:
         ifg_date_pairs = [get_dates(f, fmt=file_date_fmt)[:2] for f in unw_file_list]
@@ -1151,11 +1151,14 @@ def invert_unw_network(
 
     A = get_incidence_matrix(ifg_pairs=ifg_tuples, sar_idxs=sar_dates)
 
+    # Each input position is a row of A. Sorting the VRT bands by
+    # filename here would silently assign samples to different edges.
     unw_nodataval = io.get_raster_nodata(unw_file_list[0])
     out_vrt_name = Path(output_dir) / "unw_network.vrt"
     unw_reader = io.VRTStack(
         file_list=unw_file_list,
         outfile=out_vrt_name,
+        sort_files=False,
         skip_size_check=True,
         read_masked=True,
     )
@@ -1169,6 +1172,7 @@ def invert_unw_network(
         conncomp_reader = io.VRTStack(
             file_list=conncomp_file_list,
             outfile=conncomp_vrt_name,
+            sort_files=False,
             skip_size_check=True,
             read_masked=True,
         )
@@ -1176,7 +1180,10 @@ def invert_unw_network(
         logger.info("Masking unw pixels during inversion using connected components.")
     elif cor_file_list is not None and method == "L2":
         cor_reader = io.VRTStack(
-            file_list=cor_file_list, outfile=cor_vrt_name, skip_size_check=True
+            file_list=cor_file_list,
+            outfile=cor_vrt_name,
+            sort_files=False,
+            skip_size_check=True,
         )
         readers = [unw_reader, cor_reader]
         logger.info("Using correlation to weight unw inversion")
@@ -1219,8 +1226,8 @@ def invert_unw_network(
         # where a single nodata-matching unw value (e.g., a pixel that happened
         # to unwrap to 0.0, which equals the nodata sentinel) would otherwise
         # invalidate the entire time series at that pixel. The L1 solver is
-        # robust to isolated outlier rows (breakdown point ~50%); the L2 path
-        # with correlation weights or conncomp flags already censors properly.
+        # robust to isolated outlier rows. The L2 path also checks the
+        # number of supported edges after applying weights or labels.
         n_ifgs_total = stack.shape[0]
         n_unknowns = A.shape[1]
         masked_pixels = (n_ifgs_total - masked_pixel_sum) < n_unknowns
@@ -1228,13 +1235,16 @@ def invert_unw_network(
         if len(readers) == 2 and method == "L2":
             if conncomp_file_list is not None:
                 # Use censored least squares based on the conncomp labels
-                missing_data_flags = readers[1][:, rows, cols].filled(0) != 0
+                valid = (readers[1][:, rows, cols].filled(0) != 0) & ~stack.mask
+                masked_pixels |= valid.sum(axis=0) < n_unknowns
+                missing_data_flags = None if valid.all() else valid
                 weights = None
             else:
                 # Weight the inversion by correlation-derived variance
                 cor = readers[1][:, rows, cols]
                 weights = correlation_to_variance(cor, n_cor_looks)
-                weights[cor < cor_threshold] = 0
+                weights[(cor < cor_threshold) | stack.mask | ~np.isfinite(cor)] = 0
+                masked_pixels |= (weights > 0).sum(axis=0) < n_unknowns
                 missing_data_flags = None
         else:
             weights = missing_data_flags = None
@@ -1245,10 +1255,15 @@ def invert_unw_network(
         # TODO: do i want to write residuals too? Do i need
         # to have multiple writers then, or a StackWriter?
         if core is not None:
-            phases, residuals_per_date, residual_sum = core.invert_l1(A, stack)
+            if method == InversionMethod.L1:
+                fit = core.invert_l1(A, stack)
+            else:
+                w = weights if missing_data_flags is None else missing_data_flags
+                fit = core.invert_l2(A, stack, w)
+            phases, residuals_per_date, residual_sum = fit
             residuals_per_date[:, masked_pixels] = np.nan
         else:
-            if method.upper() == "L1":
+            if method == InversionMethod.L1:
                 phases, residual_sum = invert_stack_l1(A, stack)
             else:
                 phases, residual_sum = invert_stack(
@@ -1296,10 +1311,12 @@ def invert_unw_network(
 
         io.set_raster_units(p, units)
 
-    # Residuals are always radians
+    # Per-date absolute misfits are in radians for both objectives.
     for p in out_residuals_paths:
         io.set_raster_units(p, "radians")
-    io.set_raster_units(summed_residuals_path, "radians")
+    io.set_raster_units(
+        summed_residuals_path, "radians" if method == "L1" else "radians^2"
+    )
 
     logger.info("Completed invert_unw_network")
     return out_paths, out_residuals_paths
@@ -1935,6 +1952,7 @@ def create_nonzero_conncomp_counts(
     conncomp_reader = io.VRTStack(
         file_list=conncomp_file_list,
         outfile=vrt_name,
+        sort_files=False,
         skip_size_check=True,
         read_masked=True,
     )

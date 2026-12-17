@@ -13,6 +13,7 @@ from numpy.typing import ArrayLike
 from osgeo import gdal
 
 from dolphin import io, utils
+from dolphin._native import dolphin_core
 from dolphin._types import Filename
 from dolphin.io import EagerLoader, StackReader, repack_raster
 
@@ -53,6 +54,7 @@ def create_ps(
     scr_window_size: int = 11,
     scr_model: Literal["constant", "gaussian", "coherence"] = "constant",
     scr_reference_idx: int | None = None,
+    use_native: bool = False,
     **tqdm_kwargs,
 ):
     """Create the PS mask file using the specified method.
@@ -102,6 +104,8 @@ def create_ps(
         "constant".
     scr_reference_idx : int or None, optional
         Index of the reference SLC for SCR interferograms. If None, uses N // 2.
+    use_native : bool, optional
+        Calculate amplitude statistics with Dolphin Core on the CPU.
     **tqdm_kwargs : optional
         Arguments to pass to `tqdm`, (e.g. `position=n` for n parallel bars)
         See https://tqdm.github.io/docs/tqdm/#tqdm-objects for all options.
@@ -166,12 +170,17 @@ def create_ps(
 
         if not (np.all(cur_data == 0) or np.all(np.isnan(cur_data))):
             magnitude_cur = np.abs(cur_data, out=magnitude[:, :cur_rows, :cur_cols])
-            mean, amp_disp, ps = calc_ps_block(
-                # use min_count == size of stack so that ALL need to be not Nan
-                magnitude_cur,
-                amp_dispersion_threshold,
-                min_count=len(magnitude_cur),
-            )
+            # Both paths require every date for PS selection.
+            if use_native:
+                mean, amp_disp, ps = dolphin_core().calc_ps_block(
+                    magnitude_cur, amp_dispersion_threshold
+                )
+            else:
+                mean, amp_disp, ps = calc_ps_block(
+                    magnitude_cur,
+                    amp_dispersion_threshold,
+                    min_count=len(magnitude_cur),
+                )
 
             # Use the UInt8 type for the PS to save.
             # For invalid pixels, set to max Byte value

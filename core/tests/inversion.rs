@@ -53,3 +53,34 @@ fn weighted_fit_uses_elapsed_days_and_detects_rank_loss() {
     assert!(velocity(&[0.; 3], &y, None).is_err());
     assert!(velocity(&t, &y, Some(&w[..2])).is_err());
 }
+
+#[test]
+fn l2_returns_squared_cost_and_per_date_absolute_residuals() {
+    let net = Network::new(&[1., 0., -1., 1., 0., 1.], [3, 2]).unwrap();
+    let data = [1., 1., 4., 10., 2., 2.];
+    let plain = net.invert_l2(&data, None).unwrap();
+    assert!(plain.phase[0].abs() < 1e-6);
+    assert_eq!(plain.phase[2], 3.);
+    assert_eq!(plain.total, [3., 27.]);
+    assert_eq!(plain.residuals, [2., 6., 2., 6.]);
+    let w = [1., 1., 1., 0., 1., 1.];
+    let weighted = net.invert_l2(&data, Some(&w)).unwrap();
+    assert_eq!(weighted.total, [3., 0.]);
+    assert_eq!(weighted.phase[1], 1.);
+    assert_eq!(weighted.phase[3], 2.);
+    assert_eq!(weighted.residuals, [2., 9., 2., 9.]);
+    assert!(net.invert_l2(&data, Some(&w[..3])).is_err());
+    for bad in [-1., f32::NAN, f32::INFINITY] {
+        assert!(net.invert_l2(&data, Some(&[bad; 6])).is_err());
+    }
+}
+
+#[test]
+fn lost_anchor_gives_a_minimum_norm_solution() {
+    let net = Network::new(&[1., 0., -1., 1., 0., 1.], [3, 2]).unwrap();
+    let data = [1., 1., 8., 10., 2., 2.];
+    let w = [0., 0., 0.5, 0., 0., 0.];
+    let result = net.invert_l2(&data, Some(&w)).unwrap();
+    assert_eq!(result.phase, [-4., 0., 4., 0.]);
+    assert!(result.total.iter().all(|s| s.abs() < 1e-10));
+}

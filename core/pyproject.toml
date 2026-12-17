@@ -12,7 +12,7 @@ license = { text = "BSD-3-Clause OR Apache-2.0" }
 dependencies = ["numpy>=1.23"]
 
 [tool.maturin]
-features = ["python", "pyo3/extension-module"]
+features = ["python", "pyo3/extension-module", "pyo3/abi3-py310"]
 exclude = ["**/__pycache__/*", "python/dolphin_core/*.so"]
 python-source = "python"
 module-name = "dolphin_core._dolphin_core"

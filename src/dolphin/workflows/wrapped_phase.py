@@ -113,7 +113,10 @@ def run(
     """
     t0 = time.perf_counter()
     setup_logging(debug=debug, filename=cfg.log_file)
-    if cfg.phase_linking.backend != "jax" or cfg.worker_settings.h5_chunk_reader:
+    native_io = (
+        cfg.phase_linking.backend != "jax" or cfg.worker_settings.h5_chunk_reader
+    )
+    if native_io:
         core = configure_native_threads(cfg.worker_settings.threads_per_worker)
         if cfg.phase_linking.backend == "cubecl":
             logger.info("Using CubeCL on %s", core.gpu_backend())
@@ -171,7 +174,7 @@ def run(
     if ps_output.exists():
         logger.info(f"Skipping making existing PS file {ps_output}")
     elif (
-        cfg.phase_linking.backend != "jax"
+        native_io
         and not any(is_compressed)
         and len(input_file_list) <= cfg.phase_linking.ministack_size
         and cfg.ps_options.method.value == "amplitude_dispersion"
@@ -207,6 +210,7 @@ def run(
             scr_window_size=scr_opts.window_size,
             scr_model=scr_opts.model,
             scr_reference_idx=scr_opts.reference_idx,
+            use_native=native_io,
             **kwargs,
         )
 
@@ -301,6 +305,7 @@ def run(
             shp_backend=cfg.phase_linking.shp_backend,
             inline_ps=inline_ps,
             h5_chunk_reader=cfg.worker_settings.h5_chunk_reader,
+            zstd_level=cfg.output_options.phase_zstd_level,
             flatten=cfg.phase_linking.flatten,
             block_shape=cfg.worker_settings.block_shape,
             max_workers=max_workers,

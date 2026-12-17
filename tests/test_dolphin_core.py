@@ -5,7 +5,7 @@ import os
 import numpy as np
 import pytest
 
-from dolphin import HalfWindow, Strides, shp, similarity
+from dolphin import HalfWindow, Strides, ps, shp, similarity
 from dolphin.phase_link import run_phase_linking
 from dolphin.phase_link._core import PhaseLinkRuntimeError, run_cpl
 from dolphin.phase_link._ps_filling import get_max_idxs
@@ -13,6 +13,28 @@ from dolphin.phase_link._ps_filling import get_max_idxs
 core = pytest.importorskip("dolphin_core")
 HALF = HalfWindow(2, 3)
 STEP = Strides(3, 2)
+
+
+@pytest.mark.parametrize("dates", [2, 25, 45, 78])
+def test_amplitude_dispersion(dates):
+    """Round mean, dispersion and threshold decisions exactly as the PS pass."""
+    rng = np.random.default_rng(196)
+    data = rng.uniform(0.5, 1.5, (dates, 83, 119)).astype("f4")
+    data[:, :2] = 0
+    data[:, 2] = 1
+    data[:, 3] = np.nan
+    data[0, 4, :3] = [np.nan, np.inf, 0]
+    for block in (data, data[:, 1::2, 2::3], data[:, -1:, -1:], data[:, 3:4, :1]):
+        expected = ps.calc_ps_block(block, min_count=dates)
+        for ref, actual in zip(expected, core.calc_ps_block(block), strict=True):
+            np.testing.assert_array_equal(ref, actual)
+
+
+def test_amplitude_input():
+    """Reject complex SLCs, missing axes and empty amplitude stacks."""
+    for arr in (np.empty((2, 3, 3), "c8"), np.empty((3, 3)), np.empty((0, 2, 3))):
+        with pytest.raises(ValueError, match="amplitude"):
+            core.calc_ps_block(arr)
 
 
 @pytest.fixture(
@@ -149,6 +171,40 @@ def test_public_masks_ps_and_sandwich(backend, use_evd):
     assert np.isnan(unc.factor[2, 3]).all()
     np.testing.assert_array_equal(unc.block_count, expected.uncertainty.block_count)
     np.testing.assert_allclose(unc.factor, expected.uncertainty.factor, atol=1e-6)
+
+
+@pytest.mark.parametrize("flatten", [False, True])
+def test_missing_date_masks_whole_sample(backend, flatten):
+    """Keep nodata and PS handling identical when an input contains NaNs."""
+    slcs = stack()
+    slcs[1, 3, 4] = complex(1, np.nan)
+    slcs[:, 5, 4] = 0
+    slcs.flags.writeable = False
+    ps_mask = np.zeros(slcs.shape[1:], dtype=bool)
+    ps_mask[3, 4] = ps_mask[6, 8] = True
+    nodata = np.zeros_like(ps_mask)
+    nodata[:, :3] = True
+    options = {
+        "half_window": HALF,
+        "strides": STEP,
+        "ps_mask": ps_mask,
+        "mask_input_ps": True,
+        "nodata_mask": nodata,
+        "use_evd": True,
+        "compute_crlb": False,
+        "flatten": flatten,
+        "uncertainty_block_grid": None if flatten else (2, 3),
+    }
+    expected = run_phase_linking(slcs, **options)
+    result = run_phase_linking(slcs, backend=backend, **options)
+    check_fields(result, expected)
+    if not flatten:
+        np.testing.assert_array_equal(
+            result.uncertainty.block_count, expected.uncertainty.block_count
+        )
+        np.testing.assert_allclose(
+            result.uncertainty.factor, expected.uncertainty.factor, atol=1e-6
+        )
 
 
 @pytest.mark.parametrize("method", ["glrt", "ks", "gaussian"])
@@ -342,6 +398,27 @@ def test_odd_pixel_stride():
 
 
 @pytest.mark.skipif(os.environ.get("DOLPHIN_TEST_GPU") != "1", reason="GPU only")
+@pytest.mark.parametrize("n", [16, 17, 33])
+def test_gpu_weighted_covariance_tiles(n):
+    """Cover the final sample, off-diagonal date tiles and both tile tails."""
+    slcs = stack(n)
+    weights = np.zeros((4, 7, 5, 7), dtype="f4")
+    weights[..., ::2, ::2] = 0.5
+    weights[..., -1, -1] = 2
+    options = {
+        "half_window": HALF,
+        "strides": STEP,
+        "neighbor_arrays": weights,
+        "reference_idx": n - 1,
+        "use_evd": True,
+        "compute_crlb": False,
+        "flatten": False,
+    }
+    cpu = core.run_cpl(slcs, **options)
+    check_fields(core.run_cpl(slcs, backend="cubecl", **options), cpu)
+
+
+@pytest.mark.skipif(os.environ.get("DOLPHIN_TEST_GPU") != "1", reason="GPU only")
 @pytest.mark.parametrize("n", [25, 48, 49])
 def test_batched_solver(n):
     """Exercise sparse host retries and the workgroup memory limit."""
@@ -404,6 +481,39 @@ def test_phase_correlation(shape, window):
     assert actual.dtype == np.float32
     np.testing.assert_allclose(actual, expected, atol=3e-7, rtol=3e-7)
     assert np.all(actual[a[:, ::-1] == 0] == 0)
+
+
+def test_conjugate_product():
+    """Round the two products only after addition, even for strided SLCs."""
+    a, b = stack(2)[:, ::-1]
+    expected = (a.astype("c16") * b.conj()).astype("c8")
+    assert not np.array_equal(expected, a * b.conj())
+    actual = core.conjugate_product(a, b)
+    assert actual.dtype == np.complex64
+    np.testing.assert_array_equal(expected, actual)
+    for bad in (a.real, a.T, a[None], a.ravel()):
+        with pytest.raises(ValueError, match="aligned"):
+            core.conjugate_product(a, bad)
+    with pytest.raises(ValueError, match="nonempty"):
+        core.conjugate_product(a[:0], b[:0])
+
+
+def test_correlation_sparse_stripes():
+    """Retain the full Gaussian halo near irregular zero and NaN borders."""
+    from dolphin.interferogram import estimate_correlation_from_phase
+
+    rng = np.random.default_rng(22)
+    phase = np.zeros((650, 537), dtype="c8")
+    phase[:, 350:] = np.nan
+    phase[200:320, 115:246] = np.exp(1j * rng.random((120, 131)))
+    phase[317, -1] = -1j
+    phase[329, 320] = 1j
+    phase[112, 0] = complex(0, np.nan)
+    phase[116, 4] = complex(-0.0, 0.0)
+    phase[117, 8] = -1.0
+    actual = core.phase_correlation(phase)
+    expected = estimate_correlation_from_phase(phase, (11, 11))
+    np.testing.assert_allclose(actual, expected, atol=3e-7, rtol=3e-7)
 
 
 def test_correlation_validation():
@@ -499,7 +609,7 @@ def test_native_velocity(weighted):
 
 
 def test_native_inversion_validation():
-    """Reject a disconnected graph and unsupported weighted inversion early."""
+    """Reject disconnected graphs and invalid weight stacks early."""
     from dolphin.workflows.config import TimeseriesOptions
 
     with pytest.raises(ValueError, match="disconnected"):
@@ -510,5 +620,94 @@ def test_native_inversion_validation():
         core.velocity([1.0, 2.0], np.ones((3, 1, 1)))
     with pytest.raises(ValueError, match="matching"):
         core.velocity([1.0, 2.0], np.ones((2, 1, 1)), np.ones((2, 3, 4)))
-    with pytest.raises(ValueError, match="supports only L1"):
-        TimeseriesOptions(method="L2", backend="rust")
+    with pytest.raises(ValueError, match="matching"):
+        core.invert_l2([[1.0]], np.ones((1, 2, 3)), weights=np.ones((1, 3, 2)))
+    bad = np.full((1, 2, 3), -1.0)
+    with pytest.raises(ValueError, match="nonnegative"):
+        core.invert_l2([[1.0]], np.ones_like(bad), weights=bad)
+    assert TimeseriesOptions(method="L2", backend="rust").method == "L2"
+
+
+@pytest.mark.parametrize("weighted", [False, True])
+def test_native_least_squares(weighted):
+    """Check non-contiguous input, a missing anchor and uneven final batches."""
+    from dolphin import timeseries as ts
+
+    rng = np.random.default_rng(114)
+    pairs = [(i, j) for i in range(9) for j in range(i + 1, min(i + 4, 9))]
+    a = ts.get_incidence_matrix(pairs)
+    stack = rng.standard_normal((len(a), 3, 11), dtype="f4")[:, :, ::-1]
+    weights = rng.uniform(0.05, 1, stack.shape).astype("f4") if weighted else None
+    if weights is not None:
+        weights[:3, 1, 3] = 0
+        weights[4::5, 2] = 0
+    result = core.invert_l2(a, stack, weights)
+    phase, cost = ts.invert_stack(a, stack, weights)
+    np.testing.assert_allclose(result.phase, phase, atol=1e-5)
+    np.testing.assert_allclose(result.total, cost, atol=2e-5)
+    resids = ts._get_residuals_per_date(a, stack, phase)
+    np.testing.assert_allclose(result.residuals, resids, atol=3e-5)
+    for i, j in np.ndindex(stack.shape[1:]):
+        b = stack[:, i, j]
+        scale = 1 if weights is None else np.sqrt(weights[:, i, j, None])
+        expected = np.linalg.lstsq(a * scale, b[:, None] * scale, rcond=None)[0]
+        np.testing.assert_allclose(
+            result.phase[:, i, j], expected[:, 0], rtol=1e-6, atol=1e-6
+        )
+
+
+@pytest.mark.parametrize("backend", ["jax", "rust"])
+@pytest.mark.parametrize("aux", ["labels", "correlation", "none"])
+def test_l2_raster_inversion(tmp_path, backend, aux):
+    """Reference a network and exclude an outlier using labels or low coherence."""
+    from dolphin import io, timeseries
+
+    dates = ["20240301", "20240313", "20240325"]
+
+    def write(i, j, image, suffix, nodata):
+        path = tmp_path / f"{dates[i]}_{dates[j]}.{suffix}.tif"
+        io.write_arr(
+            arr=image,
+            output_name=path,
+            geotransform=(500000, 5, 0, 3500000, 0, -5),
+            projection=32611,
+            nodata=nodata,
+        )
+        return path
+
+    unw, labels, cor = [], [], []
+    for i, j in [(0, 1), (1, 2), (0, 2)]:
+        phase = np.full((3, 5), 2 + j - i, dtype="f4")
+        phase[0, 0] = 2
+        valid = np.ones_like(phase, dtype="uint8")
+        if i == 1:
+            phase[1, 2] += 9
+            valid[1, 2] = 0
+        if j == 2:
+            valid[2, 4] = 0
+        unw.append(write(i, j, phase, "unw", np.nan))
+        labels.append(write(i, j, valid, "conncomp", 0))
+        cor.append(write(i, j, np.where(valid, 0.8, 0.1).astype("f4"), "cor", 0))
+    out = tmp_path / "results"
+    out.mkdir()
+    paths, _ = timeseries.invert_unw_network(
+        unw,
+        reference=(0, 0),
+        output_dir=out,
+        method="L2",
+        backend=backend,
+        conncomp_file_list=labels if aux == "labels" else None,
+        cor_file_list=cor if aux == "correlation" else None,
+        cor_threshold=0.5,
+        num_threads=1,
+    )
+    result = np.stack([io.load_gdal(p) for p in paths])
+    # Dolphin flips the interferometric phase for the LOS convention.
+    np.testing.assert_allclose(result[:, 1, 1], [-1, -2], atol=1e-5)
+    if aux == "none":
+        np.testing.assert_allclose(result[:, 1, 2], [2, -5], atol=1e-5)
+    else:
+        np.testing.assert_allclose(result[:, 1, 2], [-1, -2], atol=1e-5)
+        assert np.isnan(result[:, 2, 4]).all()
+    total = io.load_gdal(out / "unw_inversion_residuals.tif")
+    np.testing.assert_allclose(total[1, 2], 27 if aux == "none" else 0, atol=1e-5)

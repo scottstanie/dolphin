@@ -12,7 +12,7 @@ pub fn glrt(
     [rows, cols]: [usize; 2],
     half_window: [usize; 2],
     strides: [usize; 2],
-    threshold: f32,
+    threshold: f64,
 ) -> Result<Vec<bool>, Error> {
     if rows.checked_mul(cols) != Some(scale.len()) || !threshold.is_finite() || threshold < 0. {
         return Err(Error::Invalid("invalid scale dimensions or GLRT threshold"));
@@ -27,23 +27,27 @@ pub fn glrt(
     )?;
     let [sy, sx] = g.opt.strides;
     let [hy, hx] = g.opt.half_window;
+    // log((a+b)^2/(4ab)) < t is equivalent for positive a,b. Moving
+    // expm1(t) outside the search avoids three rounded logarithms per
+    // comparison. Use f64 so squaring any finite f32 scale stays finite.
+    let limit = 4. * threshold.exp_m1();
     let mut mask = vec![false; g.pixels() * g.h * g.w];
     mask.par_chunks_mut(g.h * g.w)
         .enumerate()
         .for_each(|(p, window)| {
             let y = p / g.out_cols * sy + sy / 2;
             let x = p % g.out_cols * sx + sx / 2;
-            let a = scale[y * g.cols + x];
-            if a <= 0. {
+            let a = f64::from(scale[y * g.cols + x]);
+            if !a.is_finite() || a <= 0. {
                 return;
             }
-            let log_a = a.ln();
+            let bound = limit * a;
             let top = y.checked_sub(hy).unwrap_or(g.rows).min(g.rows - g.h);
             let left = x.checked_sub(hx).unwrap_or(g.cols).min(g.cols - g.w);
             for r in hy.saturating_sub(y)..g.h.min(g.rows + hy - y) {
                 for c in hx.saturating_sub(x)..g.w.min(g.cols + hx - x) {
-                    let b = scale[(top + r) * g.cols + left + c];
-                    window[r * g.w + c] = 2. * ((a + b) * 0.5).ln() - log_a - b.ln() < threshold;
+                    let b = f64::from(scale[(top + r) * g.cols + left + c]);
+                    window[r * g.w + c] = (a - b).powi(2) < bound * b;
                 }
             }
             window[hy * g.w + hx] = false;

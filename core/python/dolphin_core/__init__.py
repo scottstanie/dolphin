@@ -10,12 +10,14 @@ from numpy.typing import ArrayLike
 
 from ._dolphin_core import (
     __version__,
+    _amplitude_statistics,
     _brightest,
     _compress,
+    _conjugate_product,
     _correlation,
     _glrt,
     _has_nan,
-    _invert_l1,
+    _invert_network,
     _ks,
     _link,
     _sandwich,
@@ -35,12 +37,15 @@ __all__ = [
     "LinkOutput",
     "__version__",
     "brightest",
+    "calc_ps_block",
     "compress_block",
+    "conjugate_product",
     "decode_h5_chunks",
     "glrt_neighbors",
     "gpu_backend",
     "has_nan",
     "invert_l1",
+    "invert_l2",
     "ks_neighbors",
     "phase_correlation",
     "run_cpl",
@@ -264,6 +269,58 @@ def ks_neighbors(
     )
 
 
+def calc_ps_block(
+    amplitudes: ArrayLike, amp_dispersion_threshold: float = 0.25
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Select persistent scatterers from a stack of real amplitudes.
+
+    Accept float32 (date, row, column) magnitudes. Return mean amplitude,
+    population standard deviation divided by the mean, and a boolean mask.
+    The mean ignores NaNs. Dispersion requires all dates. Zero dispersion
+    indicates missing data and never selects a scatterer.
+    """
+    values = np.asarray(amplitudes)
+    if values.ndim != 3 or np.iscomplexobj(values):
+        raise ValueError("Expected real amplitudes with shape (dates, rows, cols)")
+    values = np.ascontiguousarray(values, dtype=np.float32)
+    shape = values.shape[1:]
+    if shape == (1, 1) and len(values):
+        # NumPy uses a pairwise reduction when time is contiguous.
+        # Keep that ordering for the last pixel of a ragged tile.
+        count = np.count_nonzero(~np.isnan(values), axis=0)
+        with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+            mean = np.nansum(values, axis=0)
+            np.divide(mean, count, out=mean)
+            dispersion = np.std(values, axis=0) / mean
+        mean[~np.isfinite(mean)] = 0
+        dispersion[~np.isfinite(dispersion)] = 0
+    else:
+        mean, dispersion = _amplitude_statistics(values)
+        dispersion = dispersion.reshape(shape)
+    selected = (dispersion != 0) & (dispersion < amp_dispersion_threshold)
+    return mean.reshape(shape), dispersion, selected
+
+
+def conjugate_product(reference: ArrayLike, secondary: ArrayLike) -> np.ndarray:
+    """Return `reference * conj(secondary)` for two aligned complex SLCs.
+
+    Convert inputs to complex64. Accumulate in double precision before
+    rounding to complex64 as GDAL does for the `cmul` pixel function.
+    """
+    a, b = np.asarray(reference), np.asarray(secondary)
+    if (
+        a.ndim != 2
+        or a.shape != b.shape
+        or not np.iscomplexobj(a)
+        or not np.iscomplexobj(b)
+    ):
+        raise ValueError("Expected two aligned 2D complex SLCs")
+    return _conjugate_product(
+        np.ascontiguousarray(a, dtype=np.complex64),
+        np.ascontiguousarray(b, dtype=np.complex64),
+    ).reshape(a.shape)
+
+
 def phase_correlation(
     ifg: ArrayLike,
     window_size: tuple[int, int] = (11, 11),
@@ -407,7 +464,7 @@ def sampling_factors(
 
 
 class Inversion(NamedTuple):
-    """Return the L1 fit, incident residuals per date and total per pixel."""
+    """Return the fit, absolute incident misfits per date and cost per pixel."""
 
     phase: np.ndarray
     residuals: np.ndarray
@@ -422,13 +479,38 @@ def invert_l1(incidence: ArrayLike, stack: ArrayLike, max_iter: int = 20) -> Inv
     referenced samples and apply the workflow's missing-data policy before
     solving. The solver uses the same fixed ADMM budget as Dolphin.
     """
+    if max_iter < 1:
+        raise ValueError("max_iter must be positive")
+    return _fit_network(incidence, stack, max_iter, None)
+
+
+def invert_l2(
+    incidence: ArrayLike, stack: ArrayLike, weights: ArrayLike | None = None
+) -> Inversion:
+    """Fit a reduced incidence matrix by least squares on CPU.
+
+    Pass one spatially referenced image per edge as in `invert_l1`. Optional
+    finite, nonnegative weights must match the stack and multiply the squared
+    residuals. The objective sums these terms, while the per-date diagnostics
+    sum absolute misfits on all incident edges. The input network must be
+    connected. If zero weights disconnect the network at one pixel, the fit
+    there is the minimum-norm solution. Check support before interpreting it.
+    """
+    return _fit_network(incidence, stack, None, weights)
+
+
+def _fit_network(
+    incidence: ArrayLike,
+    stack: ArrayLike,
+    iterations: int | None,
+    weights: ArrayLike | None,
+) -> Inversion:
     a = np.ascontiguousarray(incidence, dtype=np.float32)
     b = np.ascontiguousarray(stack, dtype=np.float32)
     if a.ndim != 2 or b.ndim != 3 or a.shape[0] != b.shape[0]:
         raise ValueError("Expected a matrix and a stack with one image per row")
-    if max_iter < 1:
-        raise ValueError("max_iter must be positive")
-    phase, residuals, total = _invert_l1(a, b, max_iter)
+    w = None if weights is None else np.ascontiguousarray(weights, dtype=np.float32)
+    phase, residuals, total = _invert_network(a, b, iterations, w)
     shape = (a.shape[1], *b.shape[1:])
     return Inversion(
         phase.reshape(shape), residuals.reshape(shape), total.reshape(b.shape[1:])

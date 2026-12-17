@@ -91,7 +91,8 @@ def get_gtiff_options(
         "compress": compression_type,
     }
     if zlevel is not None:
-        options["zlevel"] = str(zlevel)
+        key = "zstd_level" if compression_type.lower() == "zstd" else "zlevel"
+        options[key] = str(zlevel)
     if predictor is not None:
         options["predictor"] = str(predictor)
     if compression_type.lower().startswith("lerc") and max_error is not None:

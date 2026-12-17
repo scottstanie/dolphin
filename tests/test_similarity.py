@@ -80,6 +80,24 @@ def test_block_similarity_zero_nan():
     assert np.isnan(out).all()
 
 
+@pytest.mark.parametrize(
+    "func", [similarity.median_similarity, similarity.max_similarity]
+)
+def test_incomplete_histories(func):
+    """Exclude an incomplete neighbor on CPU and CUDA without modifying the mask."""
+    stack = np.ones((4, 5, 7), dtype="complex64")
+    stack[:, 1, 1] = 0
+    stack[2, 2, 3] = np.nan
+    mask = np.ones(stack.shape[1:], dtype=bool)
+    mask[3, 4] = False
+    before = mask.copy()
+    expected = np.ones(mask.shape)
+    expected[~mask] = np.nan
+    expected[1, 1] = expected[2, 3] = np.nan
+    np.testing.assert_allclose(func(stack, 3, mask=mask), expected, atol=1e-6)
+    np.testing.assert_array_equal(mask, before)
+
+
 class TestStackSimilarity:
     @pytest.fixture
     def ifg_stack(self, slc_stack):

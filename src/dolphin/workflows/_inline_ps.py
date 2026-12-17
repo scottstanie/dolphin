@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from itertools import product
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
 
 from dolphin import io, ps
+from dolphin._native import dolphin_core
 from dolphin.ps._amp_dispersion import FILE_DTYPES, REPACK_OPTIONS
 
 if TYPE_CHECKING:
@@ -31,6 +34,7 @@ class InlinePS:
     ) -> None:
         opts = cfg.ps_options
         self.threshold = opts.amp_dispersion_threshold
+        self.zstd_level = cfg.output_options.phase_zstd_level
         self.outputs = {
             "ps": opts._output_file,
             "amp_dispersion": opts._amp_dispersion_file,
@@ -65,6 +69,7 @@ class InlinePS:
                 nbands=1,
                 dtype=FILE_DTYPES[k],
                 nodata=ps.NODATA_VALUES[k],
+                options=io.zstd_options(self.zstd_level),
             )
 
     def read_slices(self, rows: slice, cols: slice) -> tuple[slice, slice]:
@@ -75,6 +80,23 @@ class InlinePS:
             cols = slice(cols.start, self.shape[1])
         return rows, cols
 
+    def _ps_tiles(self, rows: slice, cols: slice) -> Iterator[tuple[int, int]]:
+        h, w = self.block
+        return product(
+            range(rows.start // h * h, rows.stop, h),
+            range(cols.start // w * w, cols.stop, w),
+        )
+
+    def can_skip(self, rows: slice, cols: slice) -> bool:
+        """Skip SLC I/O only when the full window intersects skipped PS tiles alone."""
+        # A phase mask can end partway through an original PS tile. Its
+        # remaining amplitude samples must still be published, even at the
+        # unlooked edges. Untouched GTiff pixels default to the band nodata.
+        return bool(self.skipped) and all(
+            tile in self.skipped
+            for tile in self._ps_tiles(*self.read_slices(rows, cols))
+        )
+
     def process(
         self,
         data: np.ndarray,
@@ -83,22 +105,21 @@ class InlinePS:
         writer: io.BackgroundBlockWriter,
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Write non-overlapping PS tiles and return the haloed phase inputs."""
-        mean, dispersion, selected = ps.calc_ps_block(
-            np.abs(data), self.threshold, min_count=len(data)
+        mean, dispersion, selected = dolphin_core().calc_ps_block(
+            np.abs(data), self.threshold
         )
         y, x = rows.start, cols.start
         ny, nx = data.shape[1:]
         if self.skipped:
             h, w = self.block
-            for i in range(y // h * h, y + ny, h):
-                for j in range(x // w * w, x + nx, w):
-                    if (i, j) in self.skipped:
-                        key = (
-                            slice(max(i - y, 0), i + h - y),
-                            slice(max(j - x, 0), j + w - x),
-                        )
-                        mean[key] = dispersion[key] = 0
-                        selected[key] = False
+            for i, j in self._ps_tiles(*self.read_slices(rows, cols)):
+                if (i, j) in self.skipped:
+                    key = (
+                        slice(max(i - y, 0), i + h - y),
+                        slice(max(j - x, 0), j + w - x),
+                    )
+                    mean[key] = dispersion[key] = 0
+                    selected[key] = False
 
         # Preserve the original selection before rounding. The next stage
         # normally reads both amplitude rasters after TIFF mantissa rounding.
@@ -120,5 +141,11 @@ class InlinePS:
         """Publish the mask last so it can safely signal a finished PS pass."""
         for name in ("amp_mean", "amp_dispersion", "ps"):
             path = self.files[name]
-            io.repack_raster(path, output_dir=None, **REPACK_OPTIONS[name])
+            io.repack_raster(
+                path,
+                output_dir=None,
+                compression_type="zstd" if self.zstd_level is not None else "lzw",
+                zlevel=self.zstd_level or 1,
+                **REPACK_OPTIONS[name],
+            )
             path.replace(self.outputs[name])

@@ -5,6 +5,44 @@ from pathlib import Path
 import pytest
 
 
+def test_replay_phase_outliers(monkeypatch):
+    """Separate the iteration error from perturbations of the linked phase."""
+    import numpy as np
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks.phase_link_core import replay_outliers
+
+    phases = np.exp(1j * np.array([0.0, 0.25, -0.5]))
+    stack = np.broadcast_to(phases[:, None, None], (3, 6, 10))
+    expected = np.broadcast_to(phases[:, None, None], (3, 3, 5))
+    actual = expected.copy()
+    actual[1:, 2, 4] *= np.exp(0.01j)
+    actual[:, 0, 0] = np.nan
+    options = {
+        "half_window": (1, 2),
+        "strides": (2, 2),
+        "reference_idx": 0,
+        "use_evd": True,
+        "beta": 0.0,
+        "flatten": False,
+        "neighbor_arrays": np.ones((3, 5, 3, 5), dtype=bool),
+    }
+    options["neighbor_arrays"][2, 4, 0, 0] = False
+    (hit,) = replay_outliers(stack, options, actual, expected)
+    assert hit["row"] == 2 and hit["col"] == 4 and hit["samples"] == 14
+    assert hit["dates"] == [1, 2]
+    assert hit["estimator"] == "EVD"
+    for error in hit["errors"]:
+        assert error["iter_error_rad"] < 1e-12
+        assert error["ref_error_rad"] < 1e-12
+        assert error["other_error_rad"] == pytest.approx(0.01)
+    options["ps_mask"] = np.ones((6, 10), dtype=bool)
+    (hit,) = replay_outliers(stack, options, actual, expected)
+    assert hit["status"] == "ps-substitution"
+    with pytest.raises(ValueError, match="unflattened"):
+        replay_outliers(stack, dict(options, flatten=True), actual, expected)
+
+
 @pytest.mark.parametrize("method", [None, "L1", "L2"])
 def test_replay_method(tmp_path, monkeypatch, method):
     """Keep the study's solver and reference unless the method is overridden."""

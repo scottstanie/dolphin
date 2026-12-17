@@ -125,6 +125,106 @@ def compare(actual: dict, expected: dict) -> dict:
     return report
 
 
+def _phase_error(a: complex, b: complex) -> float:
+    return float(abs(np.angle(a * np.conj(b))))
+
+
+def _iterate(matrix: np.ndarray, emi: bool) -> tuple[np.ndarray, int, np.ndarray]:
+    """Replay Dolphin's stopping rule and a longer run in double precision."""
+    from dolphin.phase_link._constants import EMI_SHIFT
+
+    n = len(matrix)
+    if emi:
+        matrix = np.linalg.inv(matrix - EMI_SHIFT * np.eye(n))
+    v = np.full(n, 1 / np.sqrt(n), dtype=np.complex128)
+    # Both production solvers start the counter at one and stop before 50.
+    step = 0
+    while step < 49:
+        step += 1
+        previous = v
+        v = matrix @ v
+        v /= np.linalg.norm(v)
+        if np.linalg.norm(v - previous) <= 1e-5:
+            break
+    longer = v
+    for _ in range(step, 1000):
+        longer = matrix @ longer
+        longer /= np.linalg.norm(longer)
+    return v, step, longer
+
+
+def replay_outliers(
+    stack: np.ndarray, options: dict, actual: np.ndarray, expected: np.ndarray
+) -> list[dict[str, Any]]:
+    """Compare phases differing by over 1 mrad to the direct eigenvector.
+
+    This is a diagnostic for unflattened benchmark blocks with fixed support.
+    The direct solution uses the same double-precision model as the sampling
+    factors. It measures numerical convergence, without implying physical accuracy.
+    """
+    from dolphin.phase_link._constants import GAMMA_JITTER
+    from dolphin.phase_link.uncertainty import _solve
+
+    if options["flatten"]:
+        raise ValueError("The outlier replay requires an unflattened block")
+    _, rows, cols = stack.shape
+    sy, sx = options["strides"]
+    hy, hx = options["half_window"]
+    h, w = 2 * hy + 1, 2 * hx + 1
+    ref = options["reference_idx"]
+    delta = np.abs(np.angle(np.multiply(actual, expected.conj(), dtype=np.complex128)))
+    records: list[dict[str, Any]] = []
+    for y, x in np.argwhere((delta > 1e-3).any(axis=0)).tolist():
+        dates = np.flatnonzero(delta[:, y, x] > 1e-3).tolist()
+        window: dict[str, Any] = {"row": y, "col": x, "dates": dates}
+        records.append(window)
+        if "ps_mask" in options and np.any(
+            options["ps_mask"][y * sy : (y + 1) * sy, x * sx : (x + 1) * sx]
+        ):
+            window["status"] = "ps-substitution"
+            continue
+        top = min(max(y * sy + sy // 2 - hy, 0), rows - h)
+        left = min(max(x * sx + sx // 2 - hx, 0), cols - w)
+        z = stack[:, top : top + h, left : left + w]
+        valid = np.isfinite(z).all(axis=0)
+        if "neighbor_arrays" in options:
+            valid &= options["neighbor_arrays"][y, x].astype(bool)
+        samples = z[:, valid].astype(np.complex128)
+        window["samples"] = samples.shape[1]
+        scatter = samples @ samples.conj().T
+        power = scatter.diagonal().real
+        if np.any(power <= 1e-6):
+            window["status"] = "no-support"
+            continue
+        c = scatter / np.sqrt(power[:, None] * power[None, :])
+        sol = _solve(c, options["use_evd"], options["beta"], 0, ref, GAMMA_JITTER)
+        if not sol.valid:
+            window["status"] = "indeterminate"
+            continue
+        v, steps, longer = _iterate(c * sol.weights, bool(sol.emi))
+        window.update(status="ok", estimator="EMI" if sol.emi else "EVD", steps=steps)
+        details = []
+        for date in dates:
+            a, b = complex(actual[date, y, x]), complex(expected[date, y, x])
+            target = sol.vector[date] * sol.vector[ref].conjugate()
+            short = v[date] * v[ref].conjugate()
+            long = longer[date] * longer[ref].conjugate()
+            details.append(
+                {
+                    "date": date,
+                    "delta_rad": float(delta[date, y, x]),
+                    "ref_error_rad": _phase_error(b, target),
+                    "other_error_rad": _phase_error(a, target),
+                    "iter_error_rad": _phase_error(short, target),
+                    "extended_error_rad": _phase_error(long, target),
+                    "ref_to_iter_rad": _phase_error(b, short),
+                    "other_to_iter_rad": _phase_error(a, short),
+                }
+            )
+        window["errors"] = details
+    return records
+
+
 def main() -> None:
     """Benchmark a single backend on a fixed set of inputs."""
     p = argparse.ArgumentParser(description=__doc__)
@@ -153,7 +253,14 @@ def main() -> None:
     p.add_argument("--repeats", type=int, default=5)
     p.add_argument("--save", type=Path)
     p.add_argument("--compare", type=Path)
+    p.add_argument(
+        "--diagnose",
+        action="store_true",
+        help="Replay differences above 1 mrad against a direct eigendecomposition.",
+    )
     args = p.parse_args()
+    if args.diagnose and (args.flatten or not args.compare):
+        p.error("--diagnose requires --compare and an unflattened block")
     if args.repeats < 1:
         p.error("--repeats must be positive")
     stack, kwargs = inputs(args)
@@ -206,7 +313,7 @@ def main() -> None:
         "settings": {
             k: v
             for k, v in vars(args).items()
-            if k not in {"save", "compare", "slcs", "shape", "backend"}
+            if k not in {"save", "compare", "slcs", "shape", "backend", "diagnose"}
         },
         "sha256": digest.hexdigest(),
         "first_s": first,
@@ -225,6 +332,10 @@ def main() -> None:
             report["errors"] = compare(
                 result, {k: ref[k] for k in ref if k != "sha256"}
             )
+            if args.diagnose:
+                report["outliers"] = replay_outliers(
+                    stack, kwargs, result["cpx_phase"], ref["cpx_phase"]
+                )
     print(json.dumps(report, allow_nan=False))
 
 

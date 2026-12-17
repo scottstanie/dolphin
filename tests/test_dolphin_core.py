@@ -270,6 +270,7 @@ def test_compress_block(reference):
     slcs = stack(14)[:, :, ::-1]
     slcs[2:4, 3, 2] = np.nan
     slcs[3:, 6, 1] = np.nan
+    slcs[:, 3, 4] = 5.0
     phase = np.exp(1j * np.angle(slcs[:, :12:3, :14:2]))
     phase[:, 0, 0] = 0
     mean, dispersion, _ = calc_ps_block(np.abs(slcs[2:]))
@@ -277,6 +278,7 @@ def test_compress_block(reference):
     actual, disp = core.compress_block(slcs, phase, 2, reference)
     np.testing.assert_allclose(actual, expected, atol=2e-6)
     np.testing.assert_allclose(disp, dispersion, atol=1e-6)
+    assert actual[3, 4] == 5.0
 
 
 @pytest.mark.parametrize("radius", [2, 7, 10])

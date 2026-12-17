@@ -41,3 +41,31 @@ def test_compression(slc_samples, strides):
     )
     assert np.isnan(np.abs(comp_slc)[valid_rows:, :]).all()
     assert np.isnan(np.abs(comp_slc)[:, valid_cols:]).all()
+
+
+def test_zero_angle_and_zero_projection():
+    # Only the third pixel cancels and the fourth lacks a phase estimate.
+    slcs = np.array([[[3, -3, 3, 3]], [[5, -5, -3, 5]]], dtype="c8")
+    linked = np.ones_like(slcs)
+    linked[:, 0, 3] = np.nan
+    mean = np.abs(slcs).mean(axis=0)
+    expected = np.array([[4, -4, np.nan, np.nan]], dtype="c8")
+    for value in [None, mean]:
+        result = _compress.compress(slcs, linked, slc_mean=value)
+        npt.assert_allclose(result, expected, atol=1e-6)
+    npt.assert_array_equal(mean, [[4, 4, 3, 4]])
+
+
+def test_zero_angle_compression_derivative():
+    from dolphin.phase_link._sequential_uncertainty import _compress_with_derivative
+
+    slcs = np.array([[[3]], [[5]]], dtype="c8")
+    phases = np.zeros((1, 1, 2))
+    scores = np.eye(2)[None, None]
+    result, derivative = _compress_with_derivative(slcs, phases, scores, (1, 1))
+    npt.assert_allclose(result, [[4]])
+    npt.assert_allclose(derivative, [[[-1.5j, -2.5j]]])
+
+    slcs[1] = -3
+    with pytest.raises(ValueError, match="Undefined"):
+        _compress_with_derivative(slcs, phases, scores, (1, 1))

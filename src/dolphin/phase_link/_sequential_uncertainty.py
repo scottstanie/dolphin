@@ -23,10 +23,9 @@ def _compress_with_derivative(
     )
     projection = aligned.sum(axis=-1)
     amplitude = np.abs(slcs).mean(axis=0)
-    if np.any(np.abs(projection) <= 1e-7 * amplitude * len(slcs)) or np.any(
-        np.angle(projection) == 0
+    if not np.isfinite(projection).all() or np.any(
+        np.abs(projection) <= 1e-7 * amplitude * len(slcs)
     ):
-        # compress() treats exact zero phases as missing.
         raise ValueError("Undefined or masked compressed phase")
     compressed = amplitude * (projection / np.abs(projection))
     # Im(du/u) with du = -i sum_t aligned_t dphi_t. Contract the real

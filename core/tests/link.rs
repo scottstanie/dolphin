@@ -84,6 +84,14 @@ fn missing_and_disconnected_observations() {
 }
 
 #[test]
+fn compression_distinguishes_zero_angle_from_cancellation() {
+    let z = [C::ONE, C::ONE, C::ONE, -C::ONE];
+    let compressed = compress(&z, [2, 1, 2], &[C::ONE; 4], [1, 2], 0, None).unwrap();
+    assert_eq!(compressed.slc[0], C::ONE);
+    assert!(compressed.slc[1].is_nan());
+}
+
+#[test]
 fn compression_skips_synthetic_layers_after_referencing() {
     let z = [C::new(1e3, 0.), C::ONE, C::new(0., 2.)];
     let v = [C::I, C::ONE, C::I];

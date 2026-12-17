@@ -336,8 +336,15 @@ def test_verify_products_reports_unreadable_tile(tmp_path, monkeypatch, capsys):
     assert unopened["path"] == "truncated.tif"
 
 
-def test_verify_linked_phases(tmp_path, monkeypatch, capsys):
-    """Check finite damage as well as imaginary samples with a zero real part."""
+@pytest.mark.parametrize(
+    ("option", "name", "invalid"),
+    [
+        ("--check-linked", "20240320.slc.tif", 6),
+        ("--check-interferograms", "20240401_20240425.int.tif", 4),
+    ],
+)
+def test_verify_linked_phases(tmp_path, monkeypatch, capsys, option, name, invalid):
+    """Detect damaged phasors and accept attenuated interpolated interferograms."""
     import json
     import sys
 
@@ -350,9 +357,9 @@ def test_verify_linked_phases(tmp_path, monkeypatch, capsys):
 
     data = np.ones((16, 32), dtype="complex64")
     data[0, :5] = [0, 1j, -1j, -1, 0.7071533 + 0.7071533j]
-    data[2, 16:21] = [5j, 0.7, np.inf, complex(1, np.nan), 1.01]
-    name = "20240320.slc.tif"
-    for product in (name, "velocity.tif"):
+    # Two rounded phasors can accumulate more error than a single packed SLC.
+    data[2, 16:22] = [5j, 0.7, np.inf, complex(1, np.nan), 1.01, 1.0008]
+    for product in (name, "velocity.tif", "20240401_20240425.int.cor.tif"):
         with rasterio.open(
             tmp_path / product,
             "w",
@@ -369,13 +376,14 @@ def test_verify_linked_phases(tmp_path, monkeypatch, capsys):
         ) as f:
             f.write(data, 1)
     assert not verify_products(tmp_path)["failures"]
-    monkeypatch.setattr(sys, "argv", ["verify", str(tmp_path), "--check-linked"])
+    monkeypatch.setattr(sys, "argv", ["verify", str(tmp_path), option])
     with pytest.raises(SystemExit) as error:
         main()
     assert error.value.code == 1
     (tile,) = json.loads(capsys.readouterr().out)["failures"]
     assert tile["path"] == name
-    assert (tile["block_row"], tile["block_col"], tile["invalid_phases"]) == (0, 1, 5)
+    assert (tile["block_row"], tile["block_col"]) == (0, 1)
+    assert tile["invalid_phases"] == invalid
 
 
 def test_verify_decodable_nonfinite_slc(tmp_path, monkeypatch, capsys):

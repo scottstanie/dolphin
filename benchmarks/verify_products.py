@@ -7,6 +7,8 @@ and compare both bands against the writer's CRC32 values when present.
 Use --require-checksums to also reject compressed SLCs without checksums.
 Use --check-ps to look for missing amplitudes where dispersion was computed.
 Use --check-linked to check packed unit phases in workflow *.slc.tif outputs.
+Use --check-interferograms for normalized *.int.tif products with magnitude
+at most one, allowing for packing error and attenuation during interpolation.
 Use compare_workflows.py to compare with a reference.
 """
 
@@ -88,16 +90,21 @@ def _check_stripes(
     return failures
 
 
-def _invalid_linked(data: np.ndarray) -> int:
-    """Count invalid unit phases, with zero reserved for missing pixels."""
+def _invalid_phases(data: np.ndarray, *, interferogram: bool) -> int:
+    """Count implausible phasors before applying the scalar nodata mask."""
     # GDAL's scalar nodata comparison can also hide pure imaginary samples.
     # Inspect both components, allowing for 12-bit mantissa packing.
     if not np.iscomplexobj(data):
         return data.size
-    magnitude = np.abs(data)
-    invalid = ~np.isfinite(magnitude) | (
-        (magnitude != 0) & (np.abs(magnitude - 1) > 2**-11)
-    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        magnitude = np.abs(data)
+    invalid = ~np.isfinite(magnitude)
+    if interferogram:
+        # The product of two packed unit phases can reach (1 + 2**-11)**2.
+        # A spatial average can have any smaller magnitude, including zero.
+        invalid |= magnitude > 1.001
+    else:
+        invalid |= (magnitude != 0) & (np.abs(magnitude - 1) > 2**-11)
     return int(np.count_nonzero(invalid))
 
 
@@ -107,6 +114,7 @@ def verify_products(
     check_compressed: bool = False,
     check_ps: bool = False,
     check_linked: bool = False,
+    check_interferograms: bool = False,
     require_checksums: bool = False,
 ) -> dict:
     """Decode products in bounded windows and locate bad blocks.
@@ -122,6 +130,8 @@ def verify_products(
     positive mean. Missing dates can invalidate dispersion alone.
     Limit `check_linked` to workflow products with unit-amplitude linked
     phases. Raw SLCs can have arbitrary amplitudes.
+    Use `check_interferograms` only for normalized interferograms. Omit it
+    for amplitude-bearing products or interpolation that can overshoot.
     """
     files = sorted(root.rglob("*.tif"))
     if not files:
@@ -152,6 +162,7 @@ def verify_products(
                 "compressed_*.tif"
             )
             linked = check_linked and path.match("*.slc.tif")
+            interferogram = check_interferograms and path.match("*.int.tif")
             if check_slc:
                 compressed += 1
                 failures.extend(
@@ -192,14 +203,20 @@ def verify_products(
                         continue
                     blocks += 1
                     samples += data.size
-                    if linked and (bad := _invalid_linked(data.data)):
+                    if (linked or interferogram) and (
+                        bad := _invalid_phases(data.data, interferogram=interferogram)
+                    ):
                         failures.append(
                             {
                                 "path": relative,
                                 "band": band,
                                 "block_row": row,
                                 "block_col": col,
-                                "error": "Expected unit phase or zero",
+                                "error": (
+                                    "Expected finite interferogram magnitude <= 1.001"
+                                    if interferogram
+                                    else "Expected unit phase or zero"
+                                ),
                                 "invalid_phases": bad,
                             }
                         )
@@ -256,12 +273,18 @@ def main() -> None:
         action="store_true",
         help="Require unit amplitude or zero for linked *.slc.tif outputs.",
     )
+    parser.add_argument(
+        "--check-interferograms",
+        action="store_true",
+        help="Require normalized *.int.tif magnitudes to be finite and <= 1.001.",
+    )
     args = parser.parse_args()
     report = verify_products(
         args.products,
         check_compressed=args.check_compressed,
         check_ps=args.check_ps,
         check_linked=args.check_linked,
+        check_interferograms=args.check_interferograms,
         require_checksums=args.require_checksums,
     )
     print(json.dumps(report))

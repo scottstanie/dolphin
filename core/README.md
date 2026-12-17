@@ -4,13 +4,15 @@ Link a block of coregistered complex SAR images on a Rust CPU thread pool or
 with CubeCL on Metal and CUDA. This experimental library has a Rust API and
 an optional Python wheel whose only Python dependency is NumPy. The parent
 Dolphin project supplies the tiled raster workflow, masking, PS substitution,
-temporal segmentation, unwrapping, and time-series inversion.
+temporal segmentation, unwrapping and inversion orchestration. The crate
+also exposes compressed chunk decoding, spatial searches, compression,
+interferogram correlation, L1 network inversion and velocity fitting.
 
 ## Try the Rust library
 
 Run these commands from the `core` directory with Rust 1.92 or newer. The
 lockfile pins the same CubeCL fork as Sarlet. The first dependency fetch
-requires access to GitHub and crates.io.
+requires access to GitHub and crates.io. A C compiler builds libdeflate.
 
 ```sh
 cargo run --release --locked --no-default-features --example link
@@ -82,9 +84,25 @@ bound disabled.
 * The clustered uncertainty calculation uses a separate double-precision
   spectral solve on CPU. Use `flatten=False` with sampling factors.
   An unavailable bound or unsupported factor is represented by NaN.
+* `Network::new` prepares a connected reduced incidence matrix for repeated
+  L1 solves. The Python functions `invert_l1` and `velocity` run on Rayon.
+  The example below removes the reference column for date zero and fits
+  three interferograms on a one-pixel spatial grid.
 * Arrays stay borrowed during native calls that release the GIL. Do not
   modify inputs concurrently. The Python bridge converts to contiguous
   complex64 or float32 buffers as needed.
+
+```python
+import numpy as np
+from dolphin_core import invert_l1, velocity
+
+a = np.array([[1, 0], [0, 1], [-1, 1]], dtype=np.float32)
+b = np.array([1, 2, 1], dtype=np.float32)[:, None, None]
+fit = invert_l1(a, b)
+np.testing.assert_allclose(fit.phase[:, 0, 0], [1, 2], atol=1e-5)
+rate = velocity([0, 12, 24], np.concatenate((np.zeros_like(b[:1]), fit.phase)))
+np.testing.assert_allclose(rate, 365.25 / 12, atol=1e-4)
+```
 
 See the parent checkout's `docs/dolphin-core.md` for workflow configuration
 and `docs/dolphin-core-benchmarks.md` for timing and numerical comparisons.

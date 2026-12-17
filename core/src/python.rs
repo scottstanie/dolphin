@@ -100,6 +100,7 @@ fn _link<'py>(
 #[pymodule]
 fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    module.add_function(wrap_pyfunction!(_decode_h5_chunks, module)?)?;
     module.add_function(wrap_pyfunction!(_link, module)?)?;
     module.add_function(wrap_pyfunction!(_invert_l1, module)?)?;
     module.add_function(wrap_pyfunction!(_velocity, module)?)?;
@@ -115,6 +116,21 @@ fn _dolphin_core(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(gpu_backend, module)?)?;
     module.add_function(wrap_pyfunction!(set_num_threads, module)?)?;
     Ok(())
+}
+
+#[pyfunction]
+fn _decode_h5_chunks<'py>(
+    py: Python<'py>,
+    chunks: Vec<Bound<'py, pyo3::types::PyBytes>>,
+    shape: [usize; 3],
+    chunk_shape: [usize; 2],
+    offset: [usize; 2],
+) -> PyResult<Bound<'py, PyArray1<Complex32>>> {
+    let data: Vec<_> = chunks.iter().map(|b| b.as_bytes()).collect();
+    let out = py
+        .allow_threads(|| decode_h5_chunks(&data, shape, chunk_shape, offset))
+        .map_err(exception)?;
+    Ok(PyArray1::from_vec(py, out))
 }
 
 #[pyfunction]

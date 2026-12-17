@@ -66,6 +66,7 @@ def run_wrapped_phase_sequential(
     cubecl_device: int = 0,
     shp_backend: ShpBackend | None = None,
     inline_ps: InlinePS | None = None,
+    h5_chunk_reader: bool = False,
     **tqdm_kwargs,
 ) -> tuple[
     list[Path],
@@ -108,6 +109,8 @@ def run_wrapped_phase_sequential(
 
     if inline_ps is not None and len(ministacks) != 1:
         raise ValueError("Inline PS selection requires a single ministack")
+    if h5_chunk_reader and len(ministacks) != 1:
+        raise ValueError("HDF5 chunk reading requires a single ministack")
     logger.info(f"File range start: {Path(slc_vrt_stack.file_list[0]).name}")
     logger.info(f"File range end: {Path(slc_vrt_stack.file_list[-1]).name}")
     logger.info(f"Output folder: {output_folder}")
@@ -179,6 +182,7 @@ def run_wrapped_phase_sequential(
                 cubecl_device=cubecl_device,
                 shp_backend=shp_backend,
                 inline_ps=inline_ps,
+                h5_chunk_reader=h5_chunk_reader,
                 flatten=flatten,
                 max_workers=max_workers,
                 **tqdm_kwargs,

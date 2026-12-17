@@ -31,6 +31,7 @@ def create_test_nc(
     write_mode="w",
     dx=1.0,
     dy=1.0,
+    dataset_options: dict | None = None,
 ):
     if isinstance(subdir, list):
         # Create groups in the same file to make multiple SubDatasets
@@ -48,6 +49,7 @@ def create_test_nc(
                 "a",
                 dx=dx,
                 dy=dy,
+                dataset_options=dataset_options,
             )
             for s in subdir
         ]
@@ -76,7 +78,9 @@ def create_test_nc(
     if dtype == np.complex64:
         _add_complex_type(hf)
 
-    datads = hf.create_dataset(os.path.join(subdir, data_ds_name), data=data)
+    datads = hf.create_dataset(
+        os.path.join(subdir, data_ds_name), data=data, **(dataset_options or {})
+    )
 
     #  Mapping of dimension scales to datasets is not done automatically in HDF5
     #  We should label appropriate arrays as scales and attach them to datasets

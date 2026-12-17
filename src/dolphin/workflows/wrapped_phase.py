@@ -113,7 +113,7 @@ def run(
     """
     t0 = time.perf_counter()
     setup_logging(debug=debug, filename=cfg.log_file)
-    if cfg.phase_linking.backend != "jax":
+    if cfg.phase_linking.backend != "jax" or cfg.worker_settings.h5_chunk_reader:
         core = configure_native_threads(cfg.worker_settings.threads_per_worker)
         if cfg.phase_linking.backend == "cubecl":
             logger.info("Using CubeCL on %s", core.gpu_backend())
@@ -300,6 +300,7 @@ def run(
             cubecl_device=cfg.phase_linking.cubecl_device,
             shp_backend=cfg.phase_linking.shp_backend,
             inline_ps=inline_ps,
+            h5_chunk_reader=cfg.worker_settings.h5_chunk_reader,
             flatten=cfg.phase_linking.flatten,
             block_shape=cfg.worker_settings.block_shape,
             max_workers=max_workers,

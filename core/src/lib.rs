@@ -2,7 +2,9 @@
 //!
 //! The caller owns the raster grid, halos, PS mask and the temporal plan.
 //! This crate never opens datasets or initializes a Python interpreter.
+mod chunks;
 mod compression;
+pub use chunks::decode_h5_chunks;
 mod correlation;
 pub use correlation::phase_correlation;
 mod cpu;

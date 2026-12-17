@@ -36,6 +36,7 @@ __all__ = [
     "__version__",
     "brightest",
     "compress_block",
+    "decode_h5_chunks",
     "glrt_neighbors",
     "gpu_backend",
     "has_nan",
@@ -49,6 +50,24 @@ __all__ = [
     "unit_phases",
     "velocity",
 ]
+
+
+def decode_h5_chunks(
+    chunks: list[bytes],
+    shape: tuple[int, int, int],
+    chunk_shape: tuple[int, int],
+    offset: tuple[int, int],
+) -> np.ndarray:
+    """Decode a window from shuffled, zlib-compressed complex64 HDF5 chunks.
+
+    Supply raw little-endian chunks in date, chunk row, chunk column order.
+    The output `shape` gives the number of dates, rows and columns. `offset`
+    locates the window's first sample within its top-left chunk. The caller
+    checks filter masks and metadata before passing HDF5 payloads.
+    """
+    from ._dolphin_core import _decode_h5_chunks
+
+    return _decode_h5_chunks(chunks, shape, chunk_shape, offset).reshape(shape)
 
 
 def gpu_backend() -> Literal["cuda", "metal"]:

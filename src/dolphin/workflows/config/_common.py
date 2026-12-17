@@ -405,6 +405,14 @@ class TimeseriesOptions(BaseModel, extra="forbid"):
 class WorkerSettings(BaseModel, extra="forbid"):
     """Settings for controlling CPU/GPU settings and parallelism."""
 
+    h5_chunk_reader: bool = Field(
+        False,
+        description=(
+            "Use Dolphin Core to decode HDF5 chunks for phase linking. Requires "
+            "one local ministack of shuffled, gzip-compressed complex64 SLCs "
+            "with the same chunk shape. The default uses GDAL."
+        ),
+    )
     gpu_enabled: bool = Field(
         False,
         description="Whether to use GPU for processing (if available)",

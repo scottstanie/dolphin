@@ -6,6 +6,7 @@ import logging
 from collections import deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -21,6 +22,7 @@ from dolphin._decorators import atomic_output
 from dolphin._native import dolphin_core
 from dolphin._types import Filename, HalfWindow, PhaseLinkBackend, ShpBackend, Strides
 from dolphin.io import BlockIndices, StridedBlockManager, VRTStack
+from dolphin.io._h5_chunks import open_h5_windows
 from dolphin.phase_link import PhaseLinkRuntimeError, compress, run_phase_linking
 from dolphin.ps import calc_ps_block
 from dolphin.stack import MiniStackInfo
@@ -43,14 +45,15 @@ def _read_blocks(
     blocks: list[_Block],
     block_shape: tuple[int, int],
     inline_ps: InlinePS | None = None,
+    h5_read: Callable[[slice, slice], np.ndarray] | None = None,
 ) -> Iterator[tuple[_Block, np.ndarray]]:
-    """Read at most one haloed block ahead on a single, dedicated GDAL thread."""
+    """Read at most one haloed block ahead on a single reader thread."""
 
     def read(block: _Block) -> np.ndarray:
         rows, cols = block[2]
         if inline_ps is not None:
             rows, cols = inline_ps.read_slices(rows, cols)
-        return reader[..., rows, cols]
+        return reader[..., rows, cols] if h5_read is None else h5_read(rows, cols)
 
     # Avoid an extra large allocation per burst for unusually deep stacks.
     size = reader.shape[0] * block_shape[0] * block_shape[1] * np.dtype("c8").itemsize
@@ -109,6 +112,7 @@ def run_wrapped_phase_single(
     cubecl_device: int = 0,
     shp_backend: ShpBackend | None = None,
     inline_ps: InlinePS | None = None,
+    h5_chunk_reader: bool = False,
     **tqdm_kwargs,
 ):
     """Estimate wrapped phase for one ministack.
@@ -521,13 +525,16 @@ def run_wrapped_phase_single(
                 )
             pbar.update()
 
+    windows = open_h5_windows(vrt_stack) if h5_chunk_reader else nullcontext()
     writer = io.BackgroundBlockWriter(max_open_files=64)
     try:
-        with Executor(max_workers) as exc:
+        with windows as h5_read, Executor(max_workers) as exc:
             # Executor.map eagerly schedules the entire iterable on Python
             # <= 3.13. Limit the number of live SLC blocks to the worker count.
             active: deque[Future[None]] = deque()
-            for block, data in _read_blocks(vrt_stack, blocks, block_shape, inline_ps):
+            for block, data in _read_blocks(
+                vrt_stack, blocks, block_shape, inline_ps, h5_read
+            ):
                 active.append(exc.submit(_process_block, block, data))
                 if len(active) >= max_workers:
                     active.popleft().result()

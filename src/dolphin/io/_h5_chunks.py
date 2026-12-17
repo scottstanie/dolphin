@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack, contextmanager
+from hashlib import sha256
+from itertools import product
 from math import ceil
 from pathlib import Path
 
@@ -49,7 +51,10 @@ def _read_payloads(datasets: list[h5py.Dataset], ys: range, xs: range) -> list[b
             for x in xs:
                 mask, chunk = ds.id.read_direct_chunk((y, x))
                 if mask:
-                    raise ValueError("This HDF5 chunk skipped a required filter")
+                    raise ValueError(
+                        f"HDF5 chunk skipped a required filter in {ds.file.filename} "
+                        f"{ds.name} at row {y}, column {x}"
+                    )
                 chunks.append(chunk)
     return chunks
 
@@ -87,10 +92,24 @@ def open_h5_windows(
             if sy != 1 or sx != 1 or y1 <= y0 or x1 <= x0:
                 raise ValueError("A nonempty contiguous HDF5 window is required")
             dy, dx = y0 % h, x0 % w
-            chunks = _read_payloads(
-                datasets, range(y0 - dy, y1, h), range(x0 - dx, x1, w)
-            )
-            return decode(chunks, (n, y1 - y0, x1 - x0), (h, w), (dy, dx))
+            ys, xs = range(y0 - dy, y1, h), range(x0 - dx, x1, w)
+            chunks = _read_payloads(datasets, ys, xs)
+            try:
+                return decode(chunks, (n, y1 - y0, x1 - x0), (h, w), (dy, dx))
+            except ValueError:
+                # A later read can return different bytes. Isolate the failure
+                # in the original batch, requesting only one output sample.
+                origins = product(datasets, ys, xs)
+                for (ds, y, x), payload in zip(origins, chunks, strict=True):
+                    try:
+                        decode([payload], (1, 1, 1), (h, w), (0, 0))
+                    except ValueError as exc:
+                        raise ValueError(
+                            f"{exc} in {ds.file.filename} {ds.name} at row {y}, "
+                            f"column {x} ({len(payload)} bytes, "
+                            f"SHA-256 {sha256(payload).hexdigest()})"
+                        ) from exc
+                raise
 
         # Detect a different GDAL band interpretation or an axis reversal
         # before writing products. Check each date away from the nodata rim.

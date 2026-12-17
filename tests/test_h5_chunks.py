@@ -108,3 +108,32 @@ def test_invalid_chunk():
         core.decode_h5_chunks([b"bad"], (1, 2, 3), (2, 3), (0, 0))
     with pytest.raises(ValueError, match="inconsistent chunk"):
         core.decode_h5_chunks([b"bad"], (1, 2, 3), (2, 3), (1, 1))
+
+
+def test_report_corrupt_input_chunk(tmp_path, monkeypatch):
+    """Locate the original payload on a later date without rereading it."""
+    import hashlib
+
+    from dolphin.io import _h5_chunks
+
+    stack, _ = _stack(tmp_path, chunks=(16, 20), shuffle=True, compression="gzip")
+    with open_h5_windows(stack) as read:
+        original = _h5_chunks._read_payloads
+        calls = 0
+
+        def damage(datasets, ys, xs):
+            nonlocal calls
+            calls += 1
+            chunks = original(datasets, ys, xs)
+            # Second date, second chunk row, last chunk column.
+            chunks[len(ys) * len(xs) + 2 * len(xs) - 1] = b"truncated"
+            return chunks
+
+        monkeypatch.setattr(_h5_chunks, "_read_payloads", damage)
+        with pytest.raises(ValueError, match="invalid zlib") as error:
+            read(slice(21, 48), slice(22, 71))
+        message = str(error.value)
+        assert "20240102.h5" in message and "/data/VV" in message
+        assert "row 32, column 60" in message
+        assert hashlib.sha256(b"truncated").hexdigest() in message
+        assert calls == 1

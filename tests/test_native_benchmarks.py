@@ -171,3 +171,47 @@ def test_cross_check_unwrap_cycles(tmp_path, monkeypatch):
     assert row["reproduced_with_correlation"] == 1
     with pytest.raises(ValueError, match="both"):
         unwrap_cycles.diagnose(left, right, (0, 0), 25)
+
+
+def test_replay_glrt(tmp_path, monkeypatch):
+    """Verify the score, offsets and saved counts at a known support change."""
+    import numpy as np
+
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    from benchmarks import replay_glrt
+
+    with pytest.raises(ValueError, match="segmented"):
+        replay_glrt.replay(tmp_path)
+    ref, native = tmp_path / "jax", tmp_path / "rust"
+    (ref / "observed/segment_0000_0045").mkdir(parents=True)
+    mean = np.full((15, 36), 92.125, dtype="f4")
+    disp = np.full_like(mean, 0.55029296875)
+    mean[4, 12] = 57.46875
+    disp[4, 12] = 0.480224609375
+    counts = np.zeros((5, 6), dtype=int)
+    counts[2, 2] = 2
+
+    def read(folder, _pattern):
+        result = counts.copy()
+        if native in folder.parents:
+            result[2, 2] -= 1
+        return result
+
+    def neighbors(backend, **kwargs):
+        mask = np.zeros((5, 6, 11, 23), dtype=bool)
+        mask[2, 2, 4, 10] = True
+        mask[2, 2, 2, 8] = backend == "jax"
+        return mask
+
+    monkeypatch.setattr(replay_glrt, "_moments", lambda _: (mean, disp))
+    monkeypatch.setattr(replay_glrt, "_read", read)
+    monkeypatch.setattr(replay_glrt.shp, "estimate_neighbors", neighbors)
+    (seg,) = replay_glrt.replay(ref, native, ref)
+    assert seg["valid"] == seg["stored_changes"] == seg["changed_neighbors"] == 1
+    (row,) = seg["changes"]
+    assert (row["neighbor_y"], row["neighbor_x"]) == (-3, -3)
+    assert row["double"] and row["jax"] and not row["rust"]
+    assert row["threshold_margin"] == pytest.approx(-2.7361e-5, abs=1e-9)
+    counts[2, 2] += 1
+    with pytest.raises(AssertionError):
+        replay_glrt.replay(ref, native)

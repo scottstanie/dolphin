@@ -472,8 +472,6 @@ def create_similarities(
     else:
         raise ValueError(f"Unrecognized {sim_type = }")
 
-    nodata_block = np.full(block_shape, fill_value=np.nan, dtype="float32")
-
     if nearest_n is not None:
         incidence_matrix = get_incidence_matrix(
             _create_nearest_n_pairs(len(ifg_file_list) + 1, n=nearest_n)
@@ -484,8 +482,9 @@ def create_similarities(
 
     def calc_sim(readers, rows, cols):
         block = readers[0][:, rows, cols]
-        if np.sum(block) == 0 or np.isnan(block).all():
-            return nodata_block[rows, cols], rows, cols
+        # Valid samples can sum to zero, so test each sample for data.
+        if not np.any(block) or np.isnan(block).all():
+            return np.full(block.shape[-2:], np.nan, dtype="float32"), rows, cols
 
         if incidence_matrix is not None:
             block = _calc_nearest_diffs(block, incidence_matrix)

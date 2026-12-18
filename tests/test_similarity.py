@@ -125,3 +125,46 @@ class TestStackSimilarity:
         similarity.create_similarities(
             slc_file_list, output_file=outfile, num_threads=1, block_shape=(64, 64)
         )
+
+
+def test_create_similarities_cancelling_block(tmp_path):
+    """Compute a block of valid samples whose complex sum is zero."""
+    from dolphin import io
+
+    data = np.ones((3, 6, 8), dtype="complex64")
+    data[:, :, 1::2] = -1
+    files = []
+    for i, layer in enumerate(data, start=1):
+        files.append(tmp_path / f"2022010{i}.int.tif")
+        io.write_arr(arr=layer, output_name=files[-1])
+    outfile = tmp_path / "similarity.tif"
+    similarity.create_similarities(
+        files,
+        outfile,
+        search_radius=2,
+        block_shape=(6, 8),
+        num_threads=1,
+        add_overviews=False,
+    )
+    assert np.isfinite(io.load_gdal(outfile)[2:-2, 2:-2]).all()
+
+
+def test_create_similarities_empty_block_shape(tmp_path, slc_file_list, monkeypatch):
+    """Return a NaN block of the input shape for an empty block off the origin."""
+    from dolphin import io
+
+    empty = np.zeros((2, 5, 10), dtype="complex64")
+    result = []
+
+    def process(_readers, _writer, func, **kwargs):
+        result.append(func([empty], slice(3, 5), slice(8, 10))[0])
+
+    monkeypatch.setattr(io, "process_blocks", process)
+    similarity.create_similarities(
+        slc_file_list[:2],
+        tmp_path / "similarity.tif",
+        search_radius=2,
+        block_shape=(3, 4),
+        add_overviews=False,
+    )
+    np.testing.assert_array_equal(result[0], np.full((2, 2), np.nan))

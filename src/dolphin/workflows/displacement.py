@@ -8,7 +8,7 @@ import multiprocessing as mp
 import os
 from collections import defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,7 @@ from ._block_split import (
     split_frame_into_blocks,
     stitch_compressed_slcs,
 )
+from ._phase_uncertainty import get_phase_uncertainty_files
 from ._utils import _create_burst_cfg, _remove_dir_if_empty
 from .config import DisplacementWorkflow
 
@@ -174,6 +175,12 @@ class OutputPaths:
     timeseries_paths: list[Path] | None
     timeseries_residual_paths: list[Path] | None
     reference_point: ReferencePoint | None
+    phase_uncertainty_files: list[Path] = field(default_factory=list)
+    """Phase uncertainty rasters of each burst and ministack.
+
+    The rasters are on the phase-linking grid of their burst.
+    The workflow does not stitch them.
+    """
 
     @property
     def stitched_temp_coh_file(self) -> Path:
@@ -355,6 +362,15 @@ def run(
             shp_count_file_list.extend(shp_count_files)
             similarity_file_list.extend(similarity_files)
 
+    phase_uncertainty_files = [
+        path
+        for _, burst_cfg in wrapped_phase_cfgs
+        for path in get_phase_uncertainty_files(
+            burst_cfg.phase_linking._directory,
+            burst_cfg.phase_linking.uncertainty_block_grid,
+        )
+    ]
+
     # When the frame was split into azimuth blocks, the per-block compressed
     # SLCs overlap in their halos and there is one file per block per date.
     # Mosaic them (like the interferograms) into a single frame-sized
@@ -423,6 +439,7 @@ def run(
             timeseries_paths=None,
             timeseries_residual_paths=None,
             reference_point=None,
+            phase_uncertainty_files=phase_uncertainty_files,
         )
 
     row_looks, col_looks = cfg.phase_linking.half_window.to_looks()
@@ -509,6 +526,7 @@ def run(
         timeseries_paths=timeseries_paths,
         timeseries_residual_paths=timeseries_residual_paths,
         reference_point=reference_point,
+        phase_uncertainty_files=phase_uncertainty_files,
     )
 
 

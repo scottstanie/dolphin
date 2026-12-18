@@ -63,6 +63,28 @@ def test_phase_linking_options_bad_size():
         config.PhaseLinkingOptions(ministack_size=-1)
 
 
+def test_phase_linking_options_uncertainty_block_grid():
+    assert config.PhaseLinkingOptions().uncertainty_block_grid is None
+    opts = config.PhaseLinkingOptions(uncertainty_block_grid=[3, 2])
+    assert opts.uncertainty_block_grid == (3, 2)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"uncertainty_block_grid": (2, 2), "flatten": True},
+        {"uncertainty_block_grid": (0, 2)},
+        {"uncertainty_block_grid": (1, 1)},
+        # The default window has 15 rows and 29 columns
+        {"uncertainty_block_grid": (16, 1)},
+        {"uncertainty_block_grid": (1, 30)},
+    ],
+)
+def test_phase_linking_options_bad_uncertainty_block_grid(kwargs):
+    with pytest.raises(pydantic.ValidationError):
+        config.PhaseLinkingOptions(**kwargs)
+
+
 def test_interferogram_network_defaults():
     # Check that defaults are None
     # The overwriting has moved to `DisplacementWorkflow` post init

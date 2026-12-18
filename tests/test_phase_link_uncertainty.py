@@ -2,7 +2,12 @@ import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
-from dolphin.phase_link import phase_link_sandwich
+from dolphin._types import HalfWindow, Strides
+from dolphin.phase_link import (
+    estimate_phase_uncertainty,
+    phase_link_sandwich,
+    run_phase_linking,
+)
 from dolphin.phase_link._core import process_coherence_matrices
 from dolphin.phase_link._eigenvalues import EMI_SHIFT, GAMMA_JITTER
 from dolphin.phase_link.crlb import compute_crlb
@@ -325,3 +330,111 @@ def test_invalid_samples():
         phase_link_sandwich(np.abs(_window()))
     with pytest.raises(ValueError, match="complex SLCs"):
         phase_link_sandwich(_window()[0])
+
+
+def _stack_inputs(use_evd, mask_input_ps=True):
+    """Make a stack with nodata, a PS, SHP weights and a window with no SHP."""
+    slcs = _window().astype("complex64")
+    rng = np.random.default_rng(315)
+    weights = rng.uniform(0.1, 1.2, (3, 6, 7, 9)).astype("float32")
+    weights[0, 3] = 0
+    ps = np.zeros(slcs.shape[1:], dtype=bool)
+    ps[3, 3] = True
+    nodata = np.zeros_like(ps)
+    nodata[-5:-2, -3:-1] = True
+    options = {
+        "half_window": HalfWindow(3, 4),
+        "strides": Strides(3, 2),
+        "use_evd": use_evd,
+        "beta": 0.2,
+        "reference_idx": 3,
+        "neighbor_arrays": weights,
+        "ps_mask": ps,
+        "nodata_mask": nodata,
+        "mask_input_ps": mask_input_ps,
+    }
+    return slcs, options
+
+
+@pytest.mark.parametrize("mask_input_ps", [True, False])
+@pytest.mark.parametrize("use_evd", [True, False])
+def test_stack_factor_matches_window_factor(use_evd, mask_input_ps):
+    slcs, options = _stack_inputs(use_evd, mask_input_ps)
+    linked = run_phase_linking(slcs, flatten=False, **options)
+    result = estimate_phase_uncertainty(
+        slcs, linked.cpx_phase, linked.estimator, block_grid=(2, 3), **options
+    )
+
+    assert result.factor.shape == (3, 6, 7, 6)
+    assert result.factor.dtype == np.float32
+    assert_array_equal(result.estimator, linked.estimator)
+    assert_allclose(result.phase, np.moveaxis(np.angle(linked.cpx_phase), 0, -1))
+    # Output pixel (1, 1) contains the PS, the looks of (2, 5) are all nodata
+    # and (0, 3) has no SHP neighbors.
+    for pixel in [(1, 1), (2, 5), (0, 3)]:
+        assert np.isnan(result.std[pixel]).all()
+    assert result.block_count[1, 1] == 0
+    assert result.block_count[2, 5] == 0
+
+    weights, ps, nodata = (
+        options[k] for k in ("neighbor_arrays", "ps_mask", "nodata_mask")
+    )
+    slcs[:, (nodata | ps) if mask_input_ps else nodata] = np.nan
+    num_equal = 0
+    for i, j in np.ndindex(3, 6):
+        if (i, j) in [(1, 1), (2, 5), (0, 3)]:
+            continue
+        # Stride (3, 2), half window (3, 4): the first window center is (1, 1).
+        # The 7 x 9 window stays inside the 11 x 13 stack.
+        row = np.clip(3 * i + 1 - 3, 0, 4)
+        col = np.clip(2 * j + 1 - 4, 0, 4)
+        single = phase_link_sandwich(
+            slcs[:, row : row + 7, col : col + 9],
+            block_grid=(2, 3),
+            weights=weights[i, j],
+            use_evd=use_evd,
+            beta=0.2,
+            reference_idx=3,
+        )
+        assert result.block_count[i, j] == single.block_count
+        difference = np.angle(linked.cpx_phase[:, i, j] * np.exp(-1j * single.phase))
+        if np.max(np.abs(difference)) > 1e-3:
+            # The iteration of the phase linking step did not converge
+            assert np.isnan(result.factor[i, j]).all()
+        else:
+            num_equal += 1
+            assert_allclose(result.factor[i, j], single.factor, atol=2e-7)
+    assert num_equal >= 5
+
+
+def test_stack_factor_needs_same_phase_and_estimator():
+    slcs, options = _stack_inputs(use_evd=True)
+    linked = run_phase_linking(slcs, flatten=False, **options)
+    kwargs = {"block_grid": (2, 3)} | options
+    result = estimate_phase_uncertainty(
+        slcs, linked.cpx_phase, linked.estimator, **kwargs
+    )
+    assert np.isfinite(result.std[0, 0]).all()
+
+    # Rotate one date by more than the tolerance of 0.001 radians
+    different_phase = linked.cpx_phase.copy()
+    different_phase[5] *= np.exp(0.002j)
+    rotated = estimate_phase_uncertainty(
+        slcs, different_phase, linked.estimator, **kwargs
+    )
+    assert np.isnan(rotated.factor).all()
+    assert_array_equal(rotated.block_count, result.block_count)
+
+    other_estimator = estimate_phase_uncertainty(
+        slcs, linked.cpx_phase, 1 - linked.estimator, **kwargs
+    )
+    assert np.isnan(other_estimator.factor).all()
+
+
+def test_stack_invalid_block_grid():
+    slcs, options = _stack_inputs(use_evd=True)
+    linked = run_phase_linking(slcs, flatten=False, **options)
+    with pytest.raises(ValueError, match="block_grid"):
+        estimate_phase_uncertainty(
+            slcs, linked.cpx_phase, linked.estimator, block_grid=(8, 1), **options
+        )

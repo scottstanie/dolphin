@@ -186,43 +186,10 @@ def run_phase_linking(
         A Named tuple with results from phase linking.
 
     """
-    _, rows, cols = slc_stack.shape
-    # Common pre-processing for both CPU and GPU versions:
-
-    # Mask nodata pixels if given
-    if nodata_mask is None:
-        nodata_mask = np.zeros((rows, cols), dtype=bool)
-    else:
-        nodata_mask = nodata_mask.astype(bool)
-
-    # Track the PS pixels, if given, and remove them from the stack
-    # This will prevent the large amplitude PS pixels from dominating
-    # the covariance estimation.
-    if ps_mask is None:
-        ps_mask = np.zeros((rows, cols), dtype=bool)
-    else:
-        ps_mask = ps_mask.astype(bool)
     _raise_if_all_nan(slc_stack)
-
-    # Make sure we also are ignoring pixels which are nans for all SLCs
-    if nodata_mask.shape != (rows, cols) or ps_mask.shape != (rows, cols):
-        msg = (
-            f"nodata_mask.shape={nodata_mask.shape}, ps_mask.shape={ps_mask.shape},"
-            f" but != SLC (rows, cols) {rows, cols}"
-        )
-        raise ValueError(msg)
-    # for any area that has nans in the SLC stack, mark it as nodata
-    nodata_mask |= np.any(np.isnan(slc_stack), axis=0)
-    # Make sure the PS mask didn't have extra burst borders that are nodata here
-    ps_mask[nodata_mask] = False
-
-    # Make a copy, and set the masked pixels to np.nan
-    slc_stack_masked = slc_stack.copy()
-    if mask_input_ps:
-        ignore_mask = np.logical_or.reduce((nodata_mask, ps_mask))
-        slc_stack_masked[:, ignore_mask] = np.nan
-    else:
-        slc_stack_masked[:, nodata_mask] = np.nan
+    slc_stack_masked, nodata_mask, ps_mask = _mask_stack(
+        slc_stack, nodata_mask, ps_mask, mask_input_ps
+    )
 
     cpl_out = run_cpl(
         slc_stack=slc_stack_masked,
@@ -290,6 +257,58 @@ def run_phase_linking(
         closure_phase_coh=closure_phase_coh,
         multilooked_coherence=np.asarray(cpl_out.multilooked_coherence),
     )
+
+
+def _mask_stack(
+    slc_stack: np.ndarray,
+    nodata_mask: ArrayLike | None,
+    ps_mask: ArrayLike | None,
+    mask_input_ps: bool,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Set the pixels which the covariance estimation must not use to NaN.
+
+    Returns
+    -------
+    slc_stack_masked : np.ndarray
+        Copy of `slc_stack` with NaN at the nodata pixels, and also at the PS
+        pixels if `mask_input_ps` is True.
+    nodata_mask : np.ndarray
+        Boolean nodata mask. Also True where one or more SLCs are NaN.
+    ps_mask : np.ndarray
+        Boolean PS mask. False at the nodata pixels.
+
+    """
+    _, rows, cols = slc_stack.shape
+    if nodata_mask is None:
+        nodata_mask = np.zeros((rows, cols), dtype=bool)
+    else:
+        nodata_mask = np.asarray(nodata_mask).astype(bool)
+
+    # Track the PS pixels, if given, and remove them from the stack
+    # This will prevent the large amplitude PS pixels from dominating
+    # the covariance estimation.
+    if ps_mask is None:
+        ps_mask = np.zeros((rows, cols), dtype=bool)
+    else:
+        ps_mask = np.asarray(ps_mask).astype(bool)
+
+    if nodata_mask.shape != (rows, cols) or ps_mask.shape != (rows, cols):
+        msg = (
+            f"nodata_mask.shape={nodata_mask.shape}, ps_mask.shape={ps_mask.shape},"
+            f" but != SLC (rows, cols) {rows, cols}"
+        )
+        raise ValueError(msg)
+    # for any area that has nans in the SLC stack, mark it as nodata
+    nodata_mask |= np.any(np.isnan(slc_stack), axis=0)
+    # Make sure the PS mask didn't have extra burst borders that are nodata here
+    ps_mask[nodata_mask] = False
+
+    slc_stack_masked = slc_stack.copy()
+    if mask_input_ps:
+        slc_stack_masked[:, nodata_mask | ps_mask] = np.nan
+    else:
+        slc_stack_masked[:, nodata_mask] = np.nan
+    return slc_stack_masked, nodata_mask, ps_mask
 
 
 def run_cpl(

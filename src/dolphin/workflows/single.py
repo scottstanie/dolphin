@@ -19,11 +19,17 @@ from dolphin import io, shp, similarity
 from dolphin._decorators import atomic_output
 from dolphin._types import Filename, HalfWindow, Strides
 from dolphin.io import BlockIndices, EagerLoader, StridedBlockManager, VRTStack
-from dolphin.phase_link import PhaseLinkRuntimeError, compress, run_phase_linking
+from dolphin.phase_link import (
+    PhaseLinkRuntimeError,
+    compress,
+    estimate_phase_uncertainty,
+    run_phase_linking,
+)
 from dolphin.ps import calc_ps_block
 from dolphin.stack import MiniStackInfo
 from dolphin.utils import DummyProcessPoolExecutor, grow_nodata_region
 
+from ._phase_uncertainty import PHASE_UNCERTAINTY_DIRNAME, PhaseUncertaintyFiles
 from .config import ShpMethod
 
 logger = logging.getLogger("dolphin")
@@ -66,6 +72,7 @@ def run_wrapped_phase_single(
     block_shape: tuple[int, int] = (512, 512),
     baseline_lag: Optional[int] = None,
     flatten: bool = True,
+    uncertainty_block_grid: tuple[int, int] | None = None,
     max_workers: int = 1,
     **tqdm_kwargs,
 ):
@@ -73,6 +80,10 @@ def run_wrapped_phase_single(
 
     Output files will all be placed in the provided `output_folder`.
     """
+    if uncertainty_block_grid is not None and flatten:
+        # The covariance factor is the derivative of the estimator with no
+        # flattening step
+        raise ValueError("uncertainty_block_grid requires flatten=False")
     if strides is None:
         strides = {"x": 1, "y": 1}
     # TODO: extract common stuff between here and sequential
@@ -122,6 +133,16 @@ def run_wrapped_phase_single(
         output_folder=output_folder,
         like_filename=like_filename,
     )
+
+    uncertainty_files = None
+    if uncertainty_block_grid is not None:
+        uncertainty_files = PhaseUncertaintyFiles.create(
+            ministack,
+            output_folder / PHASE_UNCERTAINTY_DIRNAME,
+            like_filename,
+            strides,
+            uncertainty_block_grid,
+        )
 
     crlb_output_folder = output_folder / "crlb"
     crlb_output_folder.mkdir(exist_ok=True)
@@ -306,6 +327,34 @@ def run_wrapped_phase_single(
             else:
                 logger.warning(msg)
             return block, None, None, None
+
+        if uncertainty_files is not None:
+            # This step needs the NaN values of the linked phase
+            uncertainty = estimate_phase_uncertainty(
+                cur_data,
+                pl_output.cpx_phase,
+                pl_output.estimator,
+                half_window=half_window_tup,
+                strides=strides_tup,
+                block_grid=uncertainty_files.block_grid,
+                use_evd=use_evd,
+                beta=beta,
+                zero_correlation_threshold=zero_correlation_threshold,
+                reference_idx=ministack.output_reference_idx,
+                nodata_mask=nodata_mask[in_rows, in_cols],
+                mask_input_ps=mask_input_ps,
+                ps_mask=ps_mask[in_rows, in_cols],
+                neighbor_arrays=neighbor_arrays,
+                baseline_lag=baseline_lag,
+            )
+            with write_lock:
+                uncertainty_files.queue_write(
+                    writer,
+                    uncertainty,
+                    (out_trim_rows, out_trim_cols),
+                    out_rows.start,
+                    out_cols.start,
+                )
 
         # Fill in the nan values with 0
         np.nan_to_num(pl_output.cpx_phase, copy=False)

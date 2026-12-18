@@ -287,6 +287,7 @@ def run(
             write_closure_phase=cfg.phase_linking.write_closure_phase,
             nearest_n_coherence=cfg.phase_linking.nearest_n_coherence,
             flatten=cfg.phase_linking.flatten,
+            uncertainty_block_grid=cfg.phase_linking.uncertainty_block_grid,
             block_shape=cfg.worker_settings.block_shape,
             max_workers=max_workers,
             **kwargs,

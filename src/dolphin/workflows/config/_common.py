@@ -14,6 +14,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     field_validator,
+    model_validator,
 )
 
 from dolphin import __version__ as _dolphin_version
@@ -244,6 +245,32 @@ class PhaseLinkingOptions(BaseModel, extra="forbid"):
             " in areas with strong fringes."
         ),
     )
+    uncertainty_block_grid: Optional[tuple[int, int]] = Field(
+        None,
+        description=(
+            "Number of spatial blocks (rows, columns) in each multilook window for"
+            " the estimate of the phase sampling covariance between dates, for"
+            " example [3, 3]. If set, writes the covariance factor and the standard"
+            " deviation of the linked phase for each ministack. Requires"
+            " `flatten: false`. The default (None) writes no estimate."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _check_uncertainty_block_grid(self) -> PhaseLinkingOptions:
+        if self.uncertainty_block_grid is None:
+            return self
+        if self.flatten:
+            raise ValueError("uncertainty_block_grid requires flatten=False")
+        ny, nx = self.uncertainty_block_grid
+        rows, cols = self.half_window.to_looks()
+        if not (1 <= ny <= rows and 1 <= nx <= cols and ny * nx >= 2):
+            msg = (
+                "uncertainty_block_grid must fit the multilook window and contain"
+                " at least two blocks"
+            )
+            raise ValueError(msg)
+        return self
 
 
 class InterferogramNetwork(BaseModel, extra="forbid"):

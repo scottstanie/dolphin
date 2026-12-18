@@ -266,6 +266,42 @@ def test_add_overviews_reaches_unwrapping(
     assert received == [add_overviews]
 
 
+def test_phase_uncertainty_files_in_output_paths(slc_file_list, tmp_path):
+    """List the phase uncertainty rasters, and check them in a second run."""
+
+    def run(block_grid) -> displacement.OutputPaths:
+        cfg = config.DisplacementWorkflow(
+            cslc_file_list=slc_file_list,
+            work_directory=tmp_path,
+            phase_linking={
+                "ministack_size": 10,
+                # The default window is larger than the test rasters.
+                "half_window": {"x": 1, "y": 1},
+                "uncertainty_block_grid": block_grid,
+            },
+            interferogram_network={"reference_idx": 0},
+            unwrap_options={"run_unwrap": False},
+        )
+        return displacement.run(cfg)
+
+    files = run((1, 3)).phase_uncertainty_files
+    linked_phase_dir = tmp_path / "phase_linking/linked_phase"
+    assert files == sorted(linked_phase_dir.glob("*/phase_uncertainty/*.tif"))
+    ministacks = {p.parent.parent.name for p in files}
+    assert ministacks == {"20220101_20220110", "20220111_20220120", "20220121_20220130"}
+    factor_dates = [
+        p.stem.removeprefix("phase_factor_")
+        for p in files
+        if p.name.startswith("phase_factor_")
+    ]
+    assert sorted(factor_dates) == sorted(p.name[:8] for p in slc_file_list)
+
+    # The second run uses the linked phase rasters of the first run
+    with pytest.raises(ValueError, match="fresh work directory"):
+        run((3, 1))
+    assert run(None).phase_uncertainty_files == []
+
+
 @pytest.mark.parametrize("unwrap_method", ["phass", "spurt"])
 def test_displacement_run_extra_reference_date(
     opera_slc_files: list[Path], tmpdir, unwrap_method: str

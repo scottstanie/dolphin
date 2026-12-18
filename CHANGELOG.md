@@ -6,6 +6,8 @@
 
 - `compute_crlb`, `compute_lower_bound_std`: add the `reference_idx` argument. `compute_crlb_jax` accepts a negative `reference_idx`.
 - `phase_link.phase_link_sandwich`: estimate the sampling covariance of the linked phase between the dates of one window. See `docs/phase-link-uncertainty.md`.
+- `phase_link.estimate_phase_uncertainty`: apply `phase_link_sandwich` to each output pixel of `run_phase_linking`.
+- `phase_linking.uncertainty_block_grid` configuration option: write the covariance factor, the standard deviation and the number of blocks of the linked phase for each ministack to `linked_phase/<start>_<end>/phase_uncertainty/`. `displacement.OutputPaths.phase_uncertainty_files` lists the rasters. The default writes no rasters.
 
 ### Changed
 

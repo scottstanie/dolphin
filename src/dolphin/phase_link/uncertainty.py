@@ -15,14 +15,31 @@ from typing import NamedTuple
 import numpy as np
 from numpy.typing import ArrayLike
 
+from dolphin._types import HalfWindow, Strides
+from dolphin.utils import take_looks
+
+from ._core import DEFAULT_STRIDES, _mask_stack
 from ._eigenvalues import EMI_SHIFT, GAMMA_JITTER
 
-__all__ = ["PhaseUncertainty", "phase_link_sandwich"]
+__all__ = ["PhaseUncertainty", "estimate_phase_uncertainty", "phase_link_sandwich"]
 
 # Relative resolution of the complex64 phase linking solver. The checks which
 # use it find singular cases only: a result that passes them can still be
 # outside the range where a linear approximation is accurate.
 _TOL = 1e-7
+
+# Largest difference in radians between the linked phase and the phase from
+# `numpy.linalg.eigh` for which the factor is given. The phase linking step
+# uses float32 and stops its iteration at a tolerance, so a small difference
+# is usual. A larger difference shows that the iteration did not converge, or
+# that it found a different eigenvector: the factor is then not the
+# uncertainty of the linked phase.
+_PHASE_AGREEMENT = 1e-3
+
+# Limits for one batch of windows: the approximate memory of the complex128
+# temporary arrays, and the number of windows.
+_BATCH_BYTES = 64 * 1024**2
+_MAX_BATCH = 1024
 
 
 class PhaseUncertainty(NamedTuple):
@@ -396,3 +413,133 @@ def phase_link_sandwich(
     )
     scale = np.sqrt(count / np.where(count > 1, count - 1, np.nan))
     return PhaseUncertainty(phase, scores * scale[..., None, None], count, estimator)
+
+
+def estimate_phase_uncertainty(
+    slc_stack: ArrayLike,
+    cpx_phase: ArrayLike,
+    estimator: ArrayLike,
+    half_window: HalfWindow,
+    strides: Strides = DEFAULT_STRIDES,
+    block_grid: tuple[int, int] = (3, 3),
+    *,
+    use_evd: bool = False,
+    beta: float = 0.0,
+    zero_correlation_threshold: float = 0.0,
+    reference_idx: int = 0,
+    nodata_mask: ArrayLike | None = None,
+    mask_input_ps: bool = False,
+    ps_mask: ArrayLike | None = None,
+    neighbor_arrays: ArrayLike | None = None,
+    baseline_lag: int | None = None,
+) -> PhaseUncertainty:
+    """Estimate the sampling covariance of the linked phase for a stack of SLCs.
+
+    Apply `phase_link_sandwich` to the window of each output pixel of
+    `run_phase_linking`. Call `run_phase_linking` with `flatten=False` first.
+    Then call this function with the same SLC stack, masks and options.
+
+    Parameters
+    ----------
+    slc_stack : ArrayLike
+        The SLC stack, with shape (dates, rows, cols).
+    cpx_phase : ArrayLike
+        The `cpx_phase` output of `run_phase_linking`, with shape
+        (dates, rows_out, cols_out).
+    estimator : ArrayLike
+        The `estimator` output of `run_phase_linking`, with shape
+        (rows_out, cols_out).
+    half_window : HalfWindow, or tuple[int, int]
+        The (y, x) half window of `run_phase_linking`.
+    strides : tuple[int, int], optional
+        The (y, x) strides of `run_phase_linking`. By default (1, 1).
+    block_grid : tuple[int, int]
+        Number of blocks along the rows and the columns of each window.
+    use_evd, beta, zero_correlation_threshold, reference_idx, baseline_lag
+        The estimator options of `run_phase_linking`.
+    nodata_mask, mask_input_ps, ps_mask, neighbor_arrays
+        The mask and neighbor inputs of `run_phase_linking`.
+
+    Returns
+    -------
+    PhaseUncertainty
+        `phase` is the angle of `cpx_phase`, with shape
+        (rows_out, cols_out, dates). `factor` is a float32 array with shape
+        (rows_out, cols_out, dates, blocks). `block_count` and `estimator`
+        have the shape (rows_out, cols_out).
+
+    Notes
+    -----
+    The factor is NaN at an output pixel in these conditions:
+
+    - The linked phase is not finite.
+    - The pixel contains a PS: its phase is the phase of the PS, not the
+      linked phase.
+    - `phase_link_sandwich` gives NaN for the window.
+    - The estimator of `phase_link_sandwich` is different from `estimator`,
+      or its phase is different from the linked phase by more than 0.001
+      radians.
+
+    `block_count` is zero where the function makes no estimate (the first two
+    conditions).
+
+    """
+    linked = np.asarray(cpx_phase)
+    estimator = np.asarray(estimator)
+    num_dates, rows, cols = linked.shape
+    half_y, half_x = half_window
+    stride_y, stride_x = strides
+    window_shape = (2 * half_y + 1, 2 * half_x + 1)
+    _check_grid(*window_shape, block_grid)
+
+    slc_stack_masked, nodata, ps = _mask_stack(
+        np.asarray(slc_stack), nodata_mask, ps_mask, mask_input_ps
+    )
+    excluded = take_looks(nodata, stride_y, stride_x, func_type="all") | take_looks(
+        ps, stride_y, stride_x, func_type="any"
+    )
+    phase = np.moveaxis(np.angle(linked), 0, -1)
+    candidates = np.argwhere(~excluded & np.all(np.isfinite(phase), axis=-1))
+
+    windows = np.lib.stride_tricks.sliding_window_view(
+        slc_stack_masked, window_shape, axis=(1, 2)
+    )
+    # The window origins of `covariance.estimate_stack_covariance`: a window
+    # at the edge of the stack moves inward to stay inside the stack.
+    origins_y = np.clip(
+        stride_y // 2 + np.arange(rows) * stride_y - half_y, 0, windows.shape[1] - 1
+    )
+    origins_x = np.clip(
+        stride_x // 2 + np.arange(cols) * stride_x - half_x, 0, windows.shape[2] - 1
+    )
+
+    num_blocks = block_grid[0] * block_grid[1]
+    factor = np.full((rows, cols, num_dates, num_blocks), np.nan, dtype=np.float32)
+    block_count = np.zeros((rows, cols), dtype=np.int32)
+    # Bytes of complex128 for one window: about three copies of the samples,
+    # and ten arrays with one (dates, dates) matrix for each block.
+    window_bytes = 16 * (
+        3 * num_dates * window_shape[0] * window_shape[1]
+        + 10 * num_blocks * num_dates**2
+    )
+    batch_size = max(1, min(_MAX_BATCH, _BATCH_BYTES // window_bytes))
+    weights = None if neighbor_arrays is None else np.asarray(neighbor_arrays)
+    for start in range(0, len(candidates), batch_size):
+        i, j = candidates[start : start + batch_size].T
+        result = phase_link_sandwich(
+            windows[:, origins_y[i], origins_x[j]].swapaxes(0, 1),
+            block_grid=block_grid,
+            weights=None if weights is None else weights[i, j],
+            use_evd=use_evd,
+            beta=beta,
+            zero_correlation_threshold=zero_correlation_threshold,
+            reference_idx=reference_idx,
+            baseline_lag=baseline_lag,
+        )
+        difference = np.abs(np.angle(np.exp(1j * (phase[i, j] - result.phase))))
+        agree = (estimator[i, j] == result.estimator) & (
+            difference.max(axis=-1) <= _PHASE_AGREEMENT
+        )
+        factor[i[agree], j[agree]] = result.factor[agree]
+        block_count[i, j] = result.block_count
+    return PhaseUncertainty(phase, factor, block_count, estimator)

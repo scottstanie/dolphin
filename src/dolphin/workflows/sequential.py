@@ -58,6 +58,7 @@ def run_wrapped_phase_sequential(
     block_shape: tuple[int, int] = (512, 512),
     baseline_lag: Optional[int] = None,
     flatten: bool = True,
+    uncertainty_block_grid: tuple[int, int] | None = None,
     max_workers: int = 1,
     **tqdm_kwargs,
 ) -> tuple[
@@ -164,6 +165,7 @@ def run_wrapped_phase_sequential(
                 block_shape=block_shape,
                 baseline_lag=baseline_lag,
                 flatten=flatten,
+                uncertainty_block_grid=uncertainty_block_grid,
                 max_workers=max_workers,
                 **tqdm_kwargs,
             )

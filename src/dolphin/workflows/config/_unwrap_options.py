@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import (
     BaseModel,
     Field,
+    FiniteFloat,
     PrivateAttr,
     field_validator,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "SpurtOptions",
     "TophuOptions",
     "UnwrapOptions",
+    "WhirlwindHeightOptions",
     "WhirlwindOptions",
 ]
 
@@ -135,6 +137,73 @@ class SnaphuOptions(BaseModel, extra="forbid"):
     )
 
     _to_tuple = field_validator("ntiles", "tile_overlap", mode="before")(to_tuple)
+
+
+class WhirlwindHeightOptions(BaseModel, extra="forbid"):
+    """Options for the wrapped-phase height model used with whirlwind.
+
+    The model estimates a height for each pixel from the wrapped phase of the
+    interferogram network. Dolphin removes the phase of that height from each
+    interferogram before whirlwind unwraps it, and adds the phase again after.
+    See `docs/whirlwind-height-model.md`.
+    """
+
+    phase_per_meter: dict[str, FiniteFloat] = Field(
+        description=(
+            "Phase of each acquisition in radians per meter of height, keyed by the"
+            " acquisition date written in the date format of the interferogram file"
+            " names. The coefficient of the interferogram ``ref * conj(sec)`` is the"
+            " value of the reference date minus the value of the secondary date."
+        )
+    )
+    max_height: FiniteFloat = Field(
+        gt=0,
+        description=(
+            "Half-width of the height search in meters. The search covers heights"
+            " from ``-max_height`` to ``+max_height`` relative to the local reference."
+        ),
+    )
+    reference_radius: int = Field(
+        default=80,
+        ge=1,
+        description=(
+            "Radius in pixels of the moving average that makes the local phase"
+            " reference. The average runs two times, so the reference at a pixel"
+            " uses pixels up to two radii away."
+        ),
+    )
+    min_coherence: float = Field(
+        default=0.63,
+        ge=0,
+        le=1,
+        description=(
+            "Minimum coherence at the peak of the height search, between 0 and 1."
+            " The coherence is the root mean square, over the lag groups, of the"
+            " length of the mean phasor of each group after removal of the height"
+            " phase. The weight of a group is its number of interferograms. The"
+            " height of a pixel with a smaller coherence is not used."
+        ),
+    )
+    min_temporal_coherence: float = Field(
+        default=0.55,
+        ge=0,
+        le=1,
+        description=(
+            "Estimate a height only for pixels with a phase-linking temporal"
+            " coherence above this value. Increase it to exclude noisy pixels."
+        ),
+    )
+    neighbor_height_tolerance: float = Field(
+        default=3.5,
+        gt=0,
+        description=(
+            "Largest height difference in meters between a pixel and an adjacent"
+            " pixel for the two heights to agree. The height of a pixel that agrees"
+            " with fewer than three of its eight adjacent pixels is not used."
+            " Increase it when the range of ``phase_per_meter`` is small, because"
+            " the height noise is then larger."
+        ),
+    )
 
 
 class WhirlwindOptions(BaseModel, extra="forbid"):
@@ -326,6 +395,20 @@ class WhirlwindOptions(BaseModel, extra="forbid"):
         default=64,
         description="FFT patch size for ww's internal Goldstein filter.",
         ge=1,
+    )
+
+    # --- Wrapped-phase height model ------------------------------------------
+    # Optional. With the default ``None``, dolphin passes each interferogram to
+    # ww without change.
+    height_model: WhirlwindHeightOptions | None = Field(
+        default=None,
+        description=(
+            "Options for the wrapped-phase height model. When set, dolphin"
+            " estimates a height for each pixel from the interferogram network,"
+            " removes the phase of that height before unwrapping and adds it again"
+            " after. The unwrapped outputs include the height phase. ``None``"
+            " (the default) disables the model."
+        ),
     )
 
 

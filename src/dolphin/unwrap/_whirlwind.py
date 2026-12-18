@@ -8,11 +8,12 @@ from typing import Optional
 import numpy as np
 
 from dolphin._types import Filename
+from dolphin.interferogram import estimate_correlation_from_phase
 from dolphin.io._core import DEFAULT_TIFF_OPTIONS_RIO
 from dolphin.utils import full_suffix
 
 from ._constants import CONNCOMP_SUFFIX, DEFAULT_CCL_NODATA, DEFAULT_UNW_NODATA
-from ._utils import _zero_from_mask
+from ._utils import _zero_from_mask, transfer_ambiguities
 
 __all__ = [
     "unwrap_whirlwind",
@@ -20,6 +21,11 @@ __all__ = [
 
 
 logger = logging.getLogger("dolphin")
+
+# Window size, in pixels, of the correlation estimate for an interferogram
+# without its height phase. `estimate_correlation_from_phase` uses a Gaussian
+# window with a standard deviation of one third of this size. Empirical.
+RESIDUAL_CORRELATION_WINDOW = (11, 11)
 
 
 def unwrap_whirlwind(
@@ -46,6 +52,7 @@ def unwrap_whirlwind(
     connect_gaps_max_px: int = 300,
     goldstein_alpha: float = 0.0,
     goldstein_psize: int = 64,
+    height_correction: tuple[np.ndarray, float] | None = None,
 ) -> tuple[Path, Path]:
     """Unwrap an interferogram and grow conncomps using whirlwind.
 
@@ -113,6 +120,13 @@ interp_alpha
         Default 0.0.
     goldstein_psize : int, optional
         FFT patch size for ww's internal Goldstein filter. Default 64.
+    height_correction : tuple[np.ndarray, float], optional
+        Height of each pixel in meters and the phase of this interferogram in
+        radians per meter of height. When given, the phase of the height is
+        removed from the interferogram before unwrapping and added to the
+        unwrapped phase after, and the correlation for the solver is
+        estimated from the interferogram without the height phase. The saved
+        phase includes the height phase. Default None (no change).
 
     Returns
     -------
@@ -149,6 +163,27 @@ interp_alpha
         logger.info("Unwrapping using whirlwind")
         igram_arr = np.ascontiguousarray(igram[:, :], dtype=np.complex64)
         corr_arr = np.ascontiguousarray(corr[:, :], dtype=np.float32)
+        if height_correction is not None:
+            height, coefficient = height_correction
+            if height.shape != igram_arr.shape:
+                raise ValueError(
+                    f"Height shape {height.shape} does not match the interferogram"
+                    f" shape {igram_arr.shape}"
+                )
+            height_phase = height * coefficient
+            original = igram_arr
+            igram_arr = np.ascontiguousarray(
+                original * np.exp(-1j * height_phase), dtype=np.complex64
+            )
+            # The height phase decreases the input correlation where its
+            # gradient is large. The solver costs must describe the
+            # interferogram that the solver gets.
+            corr_arr = np.ascontiguousarray(
+                estimate_correlation_from_phase(
+                    igram_arr, window_size=RESIDUAL_CORRELATION_WINDOW
+                ),
+                dtype=np.float32,
+            )
         # ww.unwrap returns (phase, conncomp). As of whirlwind 2026-06-03 the
         # default phase solver is the verified single-tile linear MCF (ww-orig
         # parity + adaptive PD/SSP fallback);  Goldstein is off by default
@@ -179,6 +214,15 @@ interp_alpha
             goldstein_alpha=goldstein_alpha,
             goldstein_psize=goldstein_psize,
         )
+
+        if height_correction is not None:
+            # Make the result congruent with the input phase, also where the
+            # interpolation or the Goldstein filter changed the phase.
+            valid = np.isfinite(original) & (original != 0) & np.isfinite(unw)
+            if mask_arr is not None:
+                valid &= mask_arr
+            restored = transfer_ambiguities(np.angle(original), unw + height_phase)
+            unw = np.where(valid, restored, unw)
 
         logger.info("Writing unwrapped phase to raster file")
         with snaphu.io.Raster.create(

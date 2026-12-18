@@ -4,6 +4,9 @@ CONNCOMP_SUFFIX = ".unw.conncomp.tif"
 CONNCOMP_SUFFIX_ZEROED = ".unw.conncomp.zeroed.tif"
 UNW_SUFFIX = ".unw.tif"
 UNW_SUFFIX_ZEROED = ".unw.zeroed.tif"
+# Height raster of the whirlwind height model, written to the unwrapping
+# directory. A JSON file with the same stem records the inputs of the raster.
+WHIRLWIND_HEIGHT_FILENAME = "whirlwind_height_prior.tif"
 
 UINT16_MAX: Final = 65535
 

@@ -64,6 +64,7 @@ nav:
 - how-to-guides.md
 - phase-link-uncertainty.md
 - parallel-displacement.md
+- whirlwind-height-model.md
 - faq.md
 # https://mkdocstrings.github.io/recipes/#generate-a-literate-navigation-file
 # trailing slash: that mkdocs-literate-nav knows a summary.md file is in that folder.

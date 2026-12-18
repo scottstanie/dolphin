@@ -429,6 +429,54 @@ class TestWhirlwind:
         assert received_kwargs["connect_gaps_max_px"] == 50
         assert "solve_min_coherence" not in received_kwargs
 
+    def test_run_without_height_model(
+        self, tmp_path, list_of_gtiff_ifgs, corr_raster, monkeypatch
+    ):
+        """Give the input arrays to the solver and save its phase unchanged.
+
+        With `height_model` unset, `run` must not estimate a height and must
+        not write the height raster or its record.
+        """
+        import whirlwind as ww
+
+        solver_inputs = []
+        solver_outputs = []
+        original_unwrap = ww.unwrap
+
+        def _capture_arrays(igram, corr, nlooks, **kwargs):
+            solver_inputs.append((igram.copy(), corr.copy()))
+            unw, conncomp = original_unwrap(igram, corr, nlooks, **kwargs)
+            solver_outputs.append(np.array(unw))
+            return unw, conncomp
+
+        def _fail(*args, **kwargs):
+            raise AssertionError("`run` estimated a height without `height_model`")
+
+        monkeypatch.setattr(ww, "unwrap", _capture_arrays)
+        monkeypatch.setattr("dolphin.unwrap._unwrap.estimate_height", _fail)
+
+        unwrap_options = UnwrapOptions(unwrap_method="whirlwind", n_parallel_jobs=1)
+        assert unwrap_options.whirlwind_options.height_model is None
+        output_path = tmp_path / "unwrapped"
+        output_path.mkdir()
+        unw_paths, _ = dolphin.unwrap.run(
+            ifg_filenames=list_of_gtiff_ifgs,
+            cor_filenames=[corr_raster] * len(list_of_gtiff_ifgs),
+            output_path=output_path,
+            nlooks=1,
+            unwrap_options=unwrap_options,
+        )
+
+        corr = io.load_gdal(corr_raster)
+        for ifg_file, unw_path, (solver_ifg, solver_corr), solver_unw in zip(
+            list_of_gtiff_ifgs, unw_paths, solver_inputs, solver_outputs, strict=True
+        ):
+            ifg = io.load_gdal(ifg_file).astype(np.complex64)
+            np.testing.assert_array_equal(solver_ifg, ifg)
+            np.testing.assert_array_equal(solver_corr, corr)
+            np.testing.assert_array_equal(io.load_gdal(unw_path), solver_unw)
+        assert not list(output_path.glob("*height*"))
+
 
 def test_spurt_conncomps_match_unwrapped_pixels(tmp_path, monkeypatch):
     """Label the pixels selected by coherence or similarity and the input mask."""

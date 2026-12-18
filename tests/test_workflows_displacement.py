@@ -242,6 +242,30 @@ def test_mask_input_ps_reaches_phase_linking(
     assert all(value is mask_input_ps for value in received)
 
 
+@pytest.mark.parametrize("add_overviews", [False, True])
+def test_add_overviews_reaches_unwrapping(
+    slc_file_list, tmp_path, monkeypatch, add_overviews
+):
+    """Pass `output_options.add_overviews` to the unwrapping step."""
+    received = []
+
+    def record(*args, **kwargs):
+        received.append(kwargs.get("add_overviews"))
+        return [], []
+
+    monkeypatch.setattr(displacement.unwrapping, "run", record)
+    cfg = config.DisplacementWorkflow(
+        cslc_file_list=slc_file_list,
+        work_directory=tmp_path,
+        phase_linking={"ministack_size": 500},
+        interferogram_network={"reference_idx": 0},
+        output_options={"add_overviews": add_overviews},
+        timeseries_options={"run_inversion": False, "run_velocity": False},
+    )
+    displacement.run(cfg)
+    assert received == [add_overviews]
+
+
 @pytest.mark.parametrize("unwrap_method", ["phass", "spurt"])
 def test_displacement_run_extra_reference_date(
     opera_slc_files: list[Path], tmpdir, unwrap_method: str

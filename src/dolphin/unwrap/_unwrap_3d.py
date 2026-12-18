@@ -200,6 +200,9 @@ def unwrap_spurt(
     # Return paths to output files
     output_path = Path(output_path)
     unw_filenames = sorted(output_path.glob("*[0-9].unw.tif"))
+    if not unw_filenames:
+        msg = f"spurt wrote no unwrapped interferograms to {output_path}"
+        raise RuntimeError(msg)
     # Label the pixels that spurt unwrapped: the 0/1 mask from the temporal
     # coherence, the similarity and the input mask.
     conncomp_filenames = _create_conncomps_from_mask(

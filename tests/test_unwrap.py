@@ -523,3 +523,10 @@ def test_spurt_default_spatial_costs_are_not_passed(tmp_path, monkeypatch):
     cmd = _run_fake_spurt(tmp_path, monkeypatch, options)
     assert "--s-cost-type" not in cmd
     assert "--s-cost-scale" not in cmd
+
+
+def test_spurt_with_no_output_raises(tmp_path, monkeypatch):
+    """Raise a clear error when spurt exits with success but writes no files."""
+    options = SpurtOptions(run_ambiguity_interpolation=False)
+    with pytest.raises(RuntimeError, match="spurt wrote no unwrapped interferograms"):
+        _run_fake_spurt(tmp_path, monkeypatch, options, write_output=False)

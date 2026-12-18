@@ -13,6 +13,7 @@ from numpy.typing import ArrayLike
 from osgeo import gdal
 
 from dolphin import io, utils
+from dolphin._decorators import atomic_output
 from dolphin._types import Filename
 from dolphin.io import EagerLoader, StackReader, repack_raster
 
@@ -34,6 +35,9 @@ REPACK_OPTIONS = {
 }
 
 
+# The workflow skips this step when the PS file exists. An interrupted run
+# must not leave a part of that file for the next run to use.
+@atomic_output(output_arg="output_file", overwrite=True)
 def create_ps(
     *,
     reader: StackReader,

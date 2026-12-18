@@ -188,9 +188,11 @@ def unwrap_spurt(
     # Return paths to output files
     output_path = Path(output_path)
     unw_filenames = sorted(output_path.glob("*[0-9].unw.tif"))
+    # Label the pixels that spurt unwrapped: the 0/1 mask from the temporal
+    # coherence, the similarity and the input mask.
     conncomp_filenames = _create_conncomps_from_mask(
-        temporal_coherence_filename,
-        options.temporal_coherence_threshold,
+        combined_mask_filename,
+        0.5,
         unw_filenames=unw_filenames,
     )
 

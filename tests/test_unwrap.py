@@ -428,3 +428,49 @@ class TestWhirlwind:
         assert received_kwargs["connect_gaps"] is True
         assert received_kwargs["connect_gaps_max_px"] == 50
         assert "solve_min_coherence" not in received_kwargs
+
+
+def test_spurt_conncomps_match_unwrapped_pixels(tmp_path, monkeypatch):
+    """Label the pixels selected by coherence or similarity and the input mask."""
+    from types import SimpleNamespace
+
+    from dolphin.unwrap import _unwrap_3d
+
+    shape = (20, 30)
+    temp_coh = np.zeros(shape, np.float32)
+    temp_coh[9, 10:12] = 0.97
+    similarity = np.zeros_like(temp_coh)
+    similarity[9, 12] = 1.0
+    mask = np.ones(shape, np.uint8)
+    mask[9, 10] = 0
+    for name, data in [("temp_coh", temp_coh), ("sim", similarity), ("mask", mask)]:
+        io.write_arr(arr=data, output_name=tmp_path / f"{name}.tif")
+    ifg_file = tmp_path / "20220101_20220113.int.tif"
+    io.write_arr(arr=np.ones(shape, np.complex64), output_name=ifg_file)
+    output_path = tmp_path / "unwrapped"
+
+    def write_unwrapped(_cmd, **kwargs):
+        # Stand in for the spurt subprocess
+        io.write_arr(
+            arr=np.ones(shape, np.float32),
+            output_name=output_path / ifg_file.name.replace(".int.", ".unw."),
+        )
+        return SimpleNamespace(stdout=[], wait=lambda: 0)
+
+    monkeypatch.setattr(_unwrap_3d, "Popen", write_unwrapped)
+    options = SpurtOptions(
+        temporal_coherence_threshold=0.85,
+        similarity_threshold=0.93,
+        run_ambiguity_interpolation=False,
+    )
+    _, conncomp_files = _unwrap_3d.unwrap_spurt(
+        [ifg_file],
+        output_path,
+        tmp_path / "temp_coh.tif",
+        mask_filename=tmp_path / "mask.tif",
+        similarity_filename=tmp_path / "sim.tif",
+        options=options,
+    )
+    expected = ((temp_coh > 0.85) | (similarity > 0.93)) & mask.astype(bool)
+    labels = io.load_gdal(conncomp_files[0], masked=True).filled(0)
+    np.testing.assert_array_equal(labels > 0, expected)

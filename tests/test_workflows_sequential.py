@@ -102,3 +102,23 @@ def test_sequential_ministack_sizes(tmp_path, slc_file_list_nc, ministack_size):
         shp_alpha=None,
         shp_nslc=None,
     )
+
+
+def test_full_similarity_uses_all_ministacks(tmp_path, slc_file_list, monkeypatch):
+    """Build the full-span similarity from the linked phase of every ministack."""
+    used: list[str] = []
+
+    def record(ifg_file_list, output_file, **kwargs):
+        used.extend(p.name for p in ifg_file_list)
+        output_file.touch()
+
+    monkeypatch.setattr(sequential, "create_similarities", record)
+    vrt_stack = _readers.VRTStack(slc_file_list, outfile=tmp_path / "slc_stack.vrt")
+    out_files, *_ = sequential.run_wrapped_phase_sequential(
+        slc_vrt_stack=vrt_stack,
+        output_folder=tmp_path / "sequential",
+        ministack_size=10,
+        half_window={"x": 1, "y": 1},
+    )
+    assert len(out_files) == len(slc_file_list) > 10
+    assert used == [p.name for p in out_files]

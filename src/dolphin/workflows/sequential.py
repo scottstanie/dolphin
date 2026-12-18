@@ -224,7 +224,7 @@ def run_wrapped_phase_sequential(
         # Create one phase similarity raster on the whole wrapped time series
         full_similarity_file = output_folder / f"similarity_full_{full_span}.tif"
         create_similarities(
-            ifg_file_list=cur_output_files,
+            ifg_file_list=output_slc_files,
             output_file=full_similarity_file,
             # TODO: any of these configurable?
             search_radius=11,

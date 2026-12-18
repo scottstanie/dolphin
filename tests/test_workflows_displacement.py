@@ -3,10 +3,17 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import numpy as np
 import pytest
 from opera_utils import group_by_burst
 
-from dolphin.io import get_raster_crs, get_raster_nodata, get_raster_units
+from dolphin.io import (
+    get_raster_crs,
+    get_raster_nodata,
+    get_raster_units,
+    load_gdal,
+    write_arr,
+)
 from dolphin.utils import flatten, full_suffix
 from dolphin.workflows import config, displacement
 
@@ -264,6 +271,39 @@ def test_add_overviews_reaches_unwrapping(
     )
     displacement.run(cfg)
     assert received == [add_overviews]
+
+
+def test_unw_nodata(tmp_path):
+    """Use `unw_nodata` as the nodata value of the unwrapped phase rasters."""
+    rng = np.random.default_rng(1)
+    shape = (40, 60)
+    common = rng.normal(size=shape) + 1j * rng.normal(size=shape)
+    columns = np.arange(shape[1])
+    slc_files = []
+    for i in range(4):
+        phase = 0.02 * i * columns + 0.2 * rng.normal(size=shape)
+        slc = (common * np.exp(1j * phase)).astype("complex64")
+        slc[:10, :12] = np.nan
+        slc_files.append(tmp_path / f"2022010{i + 1}.slc.tif")
+        write_arr(arr=slc, output_name=slc_files[-1], nodata=np.nan)
+
+    cfg = config.DisplacementWorkflow(
+        cslc_file_list=slc_files,
+        work_directory=tmp_path / "work",
+        phase_linking={"half_window": {"x": 3, "y": 3}, "shp_method": "rect"},
+        interferogram_network={"reference_idx": 0},
+        output_options={"add_overviews": False},
+        timeseries_options={"run_inversion": False, "run_velocity": False},
+    )
+    paths = displacement.run(cfg, unw_nodata=np.nan)
+
+    assert paths.unwrapped_paths is not None
+    assert len(paths.unwrapped_paths) == 3
+    for path in paths.unwrapped_paths:
+        assert np.isnan(get_raster_nodata(path))
+        unw = load_gdal(path)
+        assert np.isnan(unw[:6, :8]).all()
+        assert np.isfinite(unw[15:-5, 15:-5]).all()
 
 
 def test_phase_uncertainty_files_in_output_paths(slc_file_list, tmp_path):

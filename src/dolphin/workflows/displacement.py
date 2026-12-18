@@ -18,6 +18,7 @@ from tqdm.auto import tqdm
 from dolphin import __version__, timeseries, utils
 from dolphin._log import log_runtime, setup_logging
 from dolphin.timeseries import ReferencePoint
+from dolphin.unwrap import DEFAULT_UNW_NODATA
 
 from . import stitching_bursts, unwrapping, wrapped_phase
 from ._block_split import (
@@ -203,6 +204,8 @@ def run(
     cfg: DisplacementWorkflow,
     debug: bool = False,
     raise_on_empty: bool = True,
+    *,
+    unw_nodata: float = DEFAULT_UNW_NODATA,
 ) -> OutputPaths:
     """Run the displacement workflow on a stack of SLCs.
 
@@ -218,6 +221,9 @@ def run(
         no valid pixels.
         Otherwise, raises a warning.
         Default is True.
+    unw_nodata : float, optional
+        Nodata value of the unwrapped phase rasters. Default is 0.
+        Use NaN to keep a phase of exactly zero as valid data.
 
     """
     if cfg.log_file is None:
@@ -461,6 +467,7 @@ def run(
         mask_file=cfg.mask_file,
         add_overviews=cfg.output_options.add_overviews,
         file_date_fmt=cfg.input_options.cslc_date_fmt,
+        unw_nodata=unw_nodata,
     )
 
     # ##############################################

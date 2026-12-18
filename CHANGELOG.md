@@ -8,6 +8,7 @@
 - `phase_link.phase_link_sandwich`: estimate the sampling covariance of the linked phase between the dates of one window. See `docs/phase-link-uncertainty.md`.
 - `phase_link.estimate_phase_uncertainty`: apply `phase_link_sandwich` to each output pixel of `run_phase_linking`.
 - `phase_linking.uncertainty_block_grid` configuration option: write the covariance factor, the standard deviation and the number of blocks of the linked phase for each ministack to `linked_phase/<start>_<end>/phase_uncertainty/`. `displacement.OutputPaths.phase_uncertainty_files` lists the rasters. The default writes no rasters.
+- `workflows.displacement.run`, `workflows.unwrapping.run`: add the `unw_nodata` argument, the nodata value of the unwrapped phase rasters. The default is 0. With NaN, a phase of exactly zero is valid data.
 
 ### Changed
 

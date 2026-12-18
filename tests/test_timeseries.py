@@ -178,6 +178,16 @@ class TestInvert:
         npt.assert_allclose(phi2, sar_phases[1:], atol=1e-5)
         npt.assert_allclose(residuals2, residuals, atol=1e-5)
 
+    def test_missing_data_flags_without_weights(self, data, A):
+        """Exclude flagged observations when no weights are given."""
+        _sar_dates, sar_phases, _ifg_date_pairs, ifgs = data
+        corrupted = ifgs.copy()
+        corrupted[1] += 10
+        missing_data_flags = np.ones(ifgs.shape, dtype=bool)
+        missing_data_flags[1] = False
+        phi, _ = timeseries.invert_stack(A, corrupted, None, missing_data_flags)
+        npt.assert_allclose(phi, sar_phases[1:], atol=1e-4)
+
     def test_remove_row_vs_weighted(self, data, A):
         """Check that removing a row/data point is equivalent to zero-weighting it."""
         _sar_dates, _sar_phases, _ifg_date_pairs, ifgs = data
@@ -257,6 +267,36 @@ class TestInvert:
         solved_stack = io.RasterStackReader.from_file_list(out_files)[:, :, :]
         sar_phases = data[1]
         npt.assert_allclose(solved_stack, -1 * sar_phases[1:], atol=1e-5)
+
+    def test_run_l2_masks_by_conncomp(self, data, tmp_path):
+        """Exclude samples with connected-component label 0 from an L2 inversion."""
+        _sar_dates, sar_phases, ifg_date_pairs, ifgs = data
+        ref_row, ref_col = 0, SHAPE[1] - 1
+        unw_files, conncomp_files = [], []
+        for i, (pair, ifg) in enumerate(zip(ifg_date_pairs, ifgs, strict=True)):
+            unw = ifg.copy()
+            conncomp = np.ones(SHAPE, dtype="uint16")
+            if i == 3:
+                # One interferogram has an unwrapping error in the left half.
+                unw[:, : SHAPE[1] // 2] += 10
+                conncomp[:, : SHAPE[1] // 2] = 0
+            unw_files.append(tmp_path / f"{format_dates(*pair)}.unw.tif")
+            io.write_arr(arr=unw, output_name=unw_files[-1])
+            conncomp_files.append(tmp_path / f"{format_dates(*pair)}.conncomp.tif")
+            io.write_arr(arr=conncomp, output_name=conncomp_files[-1])
+
+        out_files, _, _ = timeseries.run(
+            unwrapped_paths=unw_files[::-1],
+            conncomp_paths=conncomp_files[::-1],
+            output_dir=tmp_path / "timeseries",
+            method=timeseries.InversionMethod.L2,
+            reference_point=(ref_row, ref_col),
+            num_threads=1,
+            add_overviews=False,
+        )
+        solved_stack = io.RasterStackReader.from_file_list(out_files)[:, :, :]
+        expected = sar_phases[1:] - sar_phases[1:, ref_row, ref_col][:, None, None]
+        npt.assert_allclose(solved_stack, -1 * expected, atol=1e-4)
 
 
 class TestVelocity:

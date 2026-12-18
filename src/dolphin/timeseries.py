@@ -552,8 +552,10 @@ def invert_stack(
         Same shape as `dphi`.
         If not provided, all weights are set to 1 (ordinary least squares).
     missing_data_flags : ArrayLike, optional
-        Boolean matrix, same shape as `dphi`, indicating a missing value in `dphi`.
-        If provided, the least squares result will ignore these entries.
+        Boolean matrix, same shape as `dphi`. `False` indicates a missing value
+        in `dphi`.
+        If provided, the least squares result will ignore the missing entries,
+        with or without `weights`.
         Example may come from having connected component masks indicate unreliable
         values in `dphi` for certain interferograms.
 
@@ -575,18 +577,17 @@ def invert_stack(
     """
     n_ifgs, n_rows, n_cols = dphi.shape
 
+    if missing_data_flags is not None:
+        # A zero weight excludes an observation (see Notes).
+        is_valid = jnp.asarray(missing_data_flags, dtype=dphi.dtype)
+        weights = is_valid if weights is None else weights * is_valid
+
     if weights is None:
         # Can use ordinary least squares with no weights
         # Reshape to be size (M, K) instead of 3D
         b = dphi.reshape(n_ifgs, -1)
         phase_cols, residuals_cols, _, _ = jnp.linalg.lstsq(A, b)
         # Reshape the phase and residuals to be 3D
-        phase = phase_cols.reshape(-1, n_rows, n_cols)
-        residuals = residuals_cols.reshape(n_rows, n_cols)
-    elif missing_data_flags is not None:
-        b = dphi.reshape(n_ifgs, -1)
-        missing_data = missing_data_flags.reshape(n_ifgs, -1)
-        phase_cols, residuals_cols = censored_lstsq(A, b, missing_data)
         phase = phase_cols.reshape(-1, n_rows, n_cols)
         residuals = residuals_cols.reshape(n_rows, n_cols)
     else:

@@ -271,6 +271,34 @@ class TestVelocity:
         assert velocities.shape == (SHAPE[0], SHAPE[1])
         npt.assert_allclose(velocities, expected_velo, atol=1e-5)
 
+    @pytest.mark.parametrize("weighted", [False, True])
+    def test_create_velocity_keeps_file_order(
+        self, data, expected_velo, tmp_path, weighted
+    ):
+        """Fit each raster against its own date for files in any order."""
+        sar_dates, sar_phases, _ifg_date_pairs, _ifgs = data
+        unw_files, cor_files = [], []
+        for i, (d, phase) in enumerate(zip(sar_dates, sar_phases, strict=True)):
+            unw_files.append(tmp_path / f"{format_dates(sar_dates[0], d)}.tif")
+            # The weighted fit must give zero weight to an outlier on the first date.
+            outlier = 100.0 if weighted and i == 0 else 0.0
+            io.write_arr(arr=phase + outlier, output_name=unw_files[-1])
+            # These names sort in the opposite order to the dates.
+            cor_files.append(tmp_path / f"cor_{format_dates(sar_dates[-1 - i])}.tif")
+            cor = np.full(SHAPE, float(i > 0), dtype="float32")
+            io.write_arr(arr=cor, output_name=cor_files[-1])
+
+        velocity_file = tmp_path / "velocity.tif"
+        timeseries.create_velocity(
+            unw_file_list=unw_files[::-1],
+            output_file=velocity_file,
+            date_list=sar_dates[::-1],
+            cor_file_list=cor_files[::-1] if weighted else None,
+            num_threads=1,
+            add_overviews=False,
+        )
+        npt.assert_allclose(io.load_gdal(velocity_file), expected_velo, atol=1e-4)
+
 
 class TestReferencePoint:
     def test_all_ones_center(self, tmp_path):

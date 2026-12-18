@@ -808,12 +808,14 @@ def create_velocity(
         date_list = [get_dates(f, fmt=file_date_fmt)[1] for f in unw_file_list]
     x_arr = datetime_to_float(date_list)
 
-    # Set up the input data readers
+    # Set up the input data readers.
+    # Band `i` must be the raster of `x_arr[i]`, so keep the caller's file order.
     out_dir = Path(output_file).parent
     unw_reader = io.VRTStack(
         file_list=unw_file_list,
         outfile=out_dir / "velocity_inputs.vrt",
         skip_size_check=True,
+        sort_files=False,
     )
     if bad_pixel_mask is None:
         bad_pixel_mask = np.zeros(unw_reader.shape[-2:], dtype=np.bool_)
@@ -829,6 +831,7 @@ def create_velocity(
             file_list=cor_file_list,
             outfile=out_dir / "cor_inputs.vrt",
             skip_size_check=True,
+            sort_files=False,
         )
     else:
         logger.info("Using unweighted fit for velocity.")

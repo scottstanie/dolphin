@@ -62,6 +62,7 @@ nav:
 #   - Notebook page: notebooks/walkthrough-basic.ipynb
 #   # - Notebook page2: notebooks/walkthrough-basic.html
 - how-to-guides.md
+- phase-link-uncertainty.md
 - faq.md
 # https://mkdocstrings.github.io/recipes/#generate-a-literate-navigation-file
 # trailing slash: that mkdocs-literate-nav knows a summary.md file is in that folder.

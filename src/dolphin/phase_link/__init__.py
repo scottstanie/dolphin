@@ -7,3 +7,4 @@ Currently implements the eigenvalue-based maximum likelihood (EMI) algorithm fro
 
 from ._compress import compress
 from ._core import PhaseLinkRuntimeError, run_phase_linking
+from .uncertainty import PhaseUncertainty, phase_link_sandwich

@@ -5,6 +5,7 @@
 ### Added
 
 - `compute_crlb`, `compute_lower_bound_std`: add the `reference_idx` argument. `compute_crlb_jax` accepts a negative `reference_idx`.
+- `phase_link.phase_link_sandwich`: estimate the sampling covariance of the linked phase between the dates of one window. See `docs/phase-link-uncertainty.md`.
 
 ### Changed
 

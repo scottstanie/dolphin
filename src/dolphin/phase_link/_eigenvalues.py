@@ -18,6 +18,11 @@ from jax import Array, jit, vmap
 from jax.lax import while_loop
 from jax.typing import ArrayLike
 
+# Shift for the inverse iteration of EMI: the eigenvalue of interest is near 1
+EMI_SHIFT = 0.99
+# Value added to the diagonal of the coherence magnitude before its inverse
+GAMMA_JITTER = 1e-6
+
 # For both largest and smallest eig, we map over the first two dimensions
 # so now instead of one scalar eigenvalue, we have (rows, cols) eigenvalues
 

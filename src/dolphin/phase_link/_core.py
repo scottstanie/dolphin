@@ -20,7 +20,12 @@ from ._closure_phase import (
     closure_phase_coefficient,
     compute_nearest_closure_phases_batch,
 )
-from ._eigenvalues import eigh_largest_stack, eigh_smallest_stack
+from ._eigenvalues import (
+    EMI_SHIFT,
+    GAMMA_JITTER,
+    eigh_largest_stack,
+    eigh_smallest_stack,
+)
 from ._multilooked_coherence import make_batch_extractor
 from ._ps_filling import fill_ps_pixels
 
@@ -570,8 +575,7 @@ def process_coherence_matrices(
     Gamma = jnp.where(Gamma < zero_correlation_threshold, 0, Gamma)
 
     # Attempt to invert Gamma
-    gamma_jitter = 1e-6
-    cho, is_lower = cho_factor(Gamma + gamma_jitter * Id)
+    cho, is_lower = cho_factor(Gamma + GAMMA_JITTER * Id)
 
     # Check: If it fails the cholesky factor, it's close to singular and
     # we should just fall back to EVD
@@ -586,9 +590,9 @@ def process_coherence_matrices(
         # estimate the wrapped phase based on the EMI paper
         # *smallest* eigenvalue decomposition of the (|Gamma|^-1  *  C) matrix
         # We're looking for the lambda nearest to 1. So shift by 0.99
-        # Also, use the evd vectors as iteration starting point:
-        mu = 0.99
-        emi_eig_vals, emi_eig_vecs = eigh_smallest_stack(Gamma_inv * C_arrays, mu)
+        emi_eig_vals, emi_eig_vecs = eigh_smallest_stack(
+            Gamma_inv * C_arrays, EMI_SHIFT
+        )
         # From the EMI paper, normalize the eigenvectors to have norm sqrt(n)
         emi_eig_vecs = (
             jnp.sqrt(n)

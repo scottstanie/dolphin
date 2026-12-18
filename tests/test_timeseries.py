@@ -433,6 +433,53 @@ class TestReferencePoint:
         # Bottom half => rows [16..30], right half => cols [16..30].
         npt.assert_equal((ref_point.row, ref_point.col), (23, 23))
 
+    def test_below_threshold_skips_nan(self, tmp_path):
+        """Pick the best finite pixel when no pixel passes the threshold."""
+        coh = np.full((31, 31), 0.3, dtype="float32")
+        coh[:5] = np.nan
+        coh[20, 7] = 0.6
+        coh_file = tmp_path / "coh.tif"
+        io.write_arr(arr=coh, output_name=coh_file)
+
+        ref_point = timeseries.select_reference_point(
+            quality_file=coh_file, output_dir=tmp_path, candidate_threshold=0.95
+        )
+        npt.assert_equal((ref_point.row, ref_point.col), (20, 7))
+
+    def test_below_threshold_stays_in_conncomp(self, tmp_path):
+        """Keep the connected-component restriction when no pixel passes."""
+        shape = (31, 31)
+        coh = np.full(shape, 0.3, dtype="float32")
+        # The best pixel has label 0. The second best has label 1.
+        coh[5, 5] = 0.8
+        coh[25, 10] = 0.6
+        coh_file = tmp_path / "coh.tif"
+        io.write_arr(arr=coh, output_name=coh_file)
+        ccl = np.zeros(shape, dtype="uint16")
+        ccl[16:, :] = 1
+        ccl_file = tmp_path / "conncomp_bottom_half.tif"
+        io.write_arr(arr=ccl, output_name=ccl_file)
+
+        ref_point = timeseries.select_reference_point(
+            ccl_file_list=[ccl_file],
+            quality_file=coh_file,
+            output_dir=tmp_path,
+            candidate_threshold=0.95,
+        )
+        npt.assert_equal((ref_point.row, ref_point.col), (25, 10))
+
+    def test_no_valid_pixel(self, tmp_path):
+        """Raise when the quality raster has no finite value."""
+        coh_file = tmp_path / "coh.tif"
+        io.write_arr(
+            arr=np.full((31, 31), np.nan, dtype="float32"), output_name=coh_file
+        )
+
+        with pytest.raises(timeseries.ReferencePointError):
+            timeseries.select_reference_point(
+                quality_file=coh_file, output_dir=tmp_path, candidate_threshold=0.95
+            )
+
 
 if __name__ == "__main__":
     sar_dates = make_sar_dates()

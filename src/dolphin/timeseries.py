@@ -1350,8 +1350,7 @@ def select_reference_point(
     Raises
     ------
     ReferencePointError
-        Raised if no valid region is found in the intersection of the connected
-        component label files
+        Raised if `quality_file` has no finite value in the selected region.
 
     """
     output_file = output_dir / "reference_point.txt"
@@ -1378,11 +1377,18 @@ def select_reference_point(
             msg += f"Proceeding using only {quality_file = }"
             logger.warning(msg, exc_info=True)
 
-    # Find pixels meeting the threshold criteria
-    is_candidate = quality_file_values > candidate_threshold
+    # Restrict candidates to finite quality values in the largest connected
+    # component region. A masked value becomes NaN here, because `ndimage.label`
+    # and `argmax` do not use the mask.
+    quality = np.ma.filled(quality_file_values.astype(float), np.nan)
+    is_valid = np.isfinite(quality) & isin_largest_conncomp
+    if not is_valid.any():
+        raise ReferencePointError(
+            f"No valid pixels in {quality_file} within the connected component region"
+        )
 
-    # Restrict candidates to the largest connected component region
-    is_candidate &= isin_largest_conncomp
+    # Find pixels meeting the threshold criteria
+    is_candidate = is_valid & (quality > candidate_threshold)
 
     # Find connected regions within candidate pixels
     labeled, n_objects = ndimage.label(is_candidate, structure=np.ones((3, 3)))
@@ -1393,7 +1399,7 @@ def select_reference_point(
             f"No pixels above threshold={candidate_threshold}. Choosing best among"
             " available."
         )
-        ref_row, ref_col = argmax_index(quality_file_values)
+        ref_row, ref_col = argmax_index(np.where(is_valid, quality, -np.inf))
     else:
         # Find the largest region of connected candidate pixels
         label_counts = np.bincount(labeled.ravel())

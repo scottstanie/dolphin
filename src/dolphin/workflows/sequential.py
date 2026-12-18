@@ -245,10 +245,19 @@ def run_wrapped_phase_sequential(
         slc_fname.rename(output_folder / slc_fname.name)
         out_pl_slcs.append(output_folder / slc_fname.name)
 
-    comp_slc_outputs = []
-    for p in all_comp_slc_files:
-        p.rename(output_folder / p.name)
-        comp_slc_outputs.append(output_folder / p.name)
+    moved = {p: p.rename(output_folder / p.name) for p in all_comp_slc_files}
+    comp_slc_outputs = list(moved.values())
+    # A later ministack reads the compressed SLCs of the earlier ones. Its
+    # VRT must name the new location of each file that moved.
+    for ms in ministacks:
+        cur_files = [moved.get(Path(f), f) for f in ms.file_list]
+        if cur_files != list(ms.file_list):
+            VRTStack(
+                cur_files,
+                outfile=output_folder / f"{ms.real_slc_date_range_str}.vrt",
+                sort_files=False,
+                subdataset=slc_vrt_stack.subdataset,
+            )
 
     return (
         out_pl_slcs,

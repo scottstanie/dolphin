@@ -9,6 +9,7 @@
 - `phase_link.estimate_phase_uncertainty`: apply `phase_link_sandwich` to each output pixel of `run_phase_linking`.
 - `phase_linking.uncertainty_block_grid` configuration option: write the covariance factor, the standard deviation and the number of blocks of the linked phase for each ministack to `linked_phase/<start>_<end>/phase_uncertainty/`. `displacement.OutputPaths.phase_uncertainty_files` lists the rasters. The default writes no rasters.
 - `workflows.displacement.run`, `workflows.unwrapping.run`: add the `unw_nodata` argument, the nodata value of the unwrapped phase rasters. The default is 0. With NaN, a phase of exactly zero is valid data.
+- `workflows.segment`: `plan_segments` divides the acquisition dates of a stack into overlapping segments. `merge_timeseries` merges the time series of the segments into one time series, and writes the number of ties and the largest tie residual of each join. `workflows.config.SegmentOptions` gives the size of the segments in days or in acquisitions.
 
 ### Changed
 

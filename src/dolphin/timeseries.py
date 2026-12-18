@@ -764,6 +764,7 @@ def create_velocity(
     num_threads: int = 4,
     add_overviews: bool = True,
     file_date_fmt: str = "%Y%m%d",
+    overwrite: bool = False,
 ) -> None:
     """Perform pixel-wise (weighted) linear regression to estimate velocity.
 
@@ -805,9 +806,13 @@ def create_velocity(
     file_date_fmt : str, optional
         The format string to use when parsing the dates from the file names.
         Default is "%Y%m%d".
+    overwrite : bool, optional
+        If True, fit the velocity and replace `output_file` if it exists.
+        If False, do nothing if `output_file` exists.
+        Default is False.
 
     """
-    if Path(output_file).exists():
+    if Path(output_file).exists() and not overwrite:
         logger.info(f"Output file {output_file} already exists, skipping velocity")
         return
 
@@ -1308,6 +1313,7 @@ def select_reference_point(
     ccl_file_list: Sequence[Path | str] | None = None,
     block_shape: tuple[int, int] = (256, 256),
     num_threads: int = 4,
+    require_common_component: bool = False,
 ) -> ReferencePoint:
     """Automatically select a reference point for a stack of unwrapped interferograms.
 
@@ -1341,6 +1347,11 @@ def select_reference_point(
     num_threads: int
         Number of parallel blocks to process.
         Default = 5
+    require_common_component: bool
+        If True, raise `ReferencePointError` if no pixel has a nonzero label
+        in all files of `ccl_file_list`.
+        If False, select the point from `quality_file` only in that case.
+        Default = False
 
     Returns
     -------
@@ -1351,6 +1362,8 @@ def select_reference_point(
     ------
     ReferencePointError
         Raised if `quality_file` has no finite value in the selected region.
+        Raised if `require_common_component` is True and no pixel has a nonzero
+        label in all files of `ccl_file_list`.
 
     """
     output_file = output_dir / "reference_point.txt"
@@ -1373,6 +1386,8 @@ def select_reference_point(
                 num_threads=num_threads,
             )
         except ReferencePointError:
+            if require_common_component:
+                raise
             msg = "Unable to find a connected component intersection."
             msg += f"Proceeding using only {quality_file = }"
             logger.warning(msg, exc_info=True)

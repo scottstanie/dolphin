@@ -10,11 +10,16 @@
 - `phase_linking.uncertainty_block_grid` configuration option: write the covariance factor, the standard deviation and the number of blocks of the linked phase for each ministack to `linked_phase/<start>_<end>/phase_uncertainty/`. `displacement.OutputPaths.phase_uncertainty_files` lists the rasters. The default writes no rasters.
 - `workflows.displacement.run`, `workflows.unwrapping.run`: add the `unw_nodata` argument, the nodata value of the unwrapped phase rasters. The default is 0. With NaN, a phase of exactly zero is valid data.
 - `workflows.segment`: `plan_segments` divides the acquisition dates of a stack into overlapping segments. `merge_timeseries` merges the time series of the segments into one time series, and writes the number of ties and the largest tie residual of each join. `workflows.config.SegmentOptions` gives the size of the segments in days or in acquisitions.
+- `dolphin run`: process a stack as overlapping time segments if the configuration file has `segment_options`. Each segment runs the displacement workflow as one ministack, with one reference point for all segments. The workflow merges the time series of the segments and fits the velocity to the merged time series. `n_workers` is the number of segments to process at the same time. See `docs/parallel-displacement.md`.
+- `workflows.config.ParallelDisplacementWorkflow`, `workflows.config.load_workflow`, `workflows.config.workflow_from_dict`, `workflows.parallel_displacement.run` and `run_workflow`: the configuration and the Python entry points of the workflow with segments.
+- `timeseries.select_reference_point`: add the `require_common_component` argument, to raise `ReferencePointError` if the connected components have no common pixel.
+- `timeseries.create_velocity`: add the `overwrite` argument, to fit an existing velocity raster again.
 
 ### Changed
 
 - CRLB: the Fisher information matrix has no diagonal ridge. The default of `fim_jitter` in `compute_crlb_jax` is 0 (was `1e-6`), and phase linking adds no ridge. The CRLB standard deviation is NaN at every date of a pixel that has no finite bound: the coherence magnitude matrix is not positive definite or not symmetric, or the coherence does not connect every acquisition to the reference (for example, after clipping by `zero_correlation_threshold`). For the same inputs, `compute_crlb` raises `numpy.linalg.LinAlgError` or `ValueError`. The workflow writes these pixels to the `crlb_*.tif` rasters as the nodata value 0. Before, the ridge limited the value to about 1000 radians.
 - `compute_crlb`, `compute_crlb_jax`: raise `ValueError` for a `num_looks` that is not positive, a negative `aps_variance` or jitter, and a `reference_idx` out of range.
+- `DisplacementWorkflow` raises a validation error for the top-level options `segment_options` and `n_workers`. It does not use these options.
 
 ## [0.42.0](https://github.com/isce-framework/dolphin/compare/v0.41.0...v0.42.0) - 2025-08-19
 

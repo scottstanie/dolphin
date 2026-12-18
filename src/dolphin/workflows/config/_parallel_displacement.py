@@ -1,13 +1,24 @@
-"""Options to process one stack as overlapping time segments."""
+"""Configuration to process one stack as overlapping time segments."""
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from collections.abc import Mapping
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
+from ruamel.yaml import YAML
 from typing_extensions import Self
 
-__all__ = ["SegmentOptions"]
+from dolphin._types import PathOrStr
+
+from ._displacement import DisplacementWorkflow
+
+__all__ = [
+    "ParallelDisplacementWorkflow",
+    "SegmentOptions",
+    "load_workflow",
+    "workflow_from_dict",
+]
 
 # One segment has 1.25 years of acquisitions and shares 0.25 years with the
 # next segment. Each segment thus starts one year after the segment before
@@ -83,3 +94,83 @@ class SegmentOptions(BaseModel, extra="forbid"):
         if self.overlap_days >= self.segment_days:
             raise ValueError("overlap_days must be smaller than segment_days")
         return self
+
+
+class ParallelDisplacementWorkflow(DisplacementWorkflow):
+    """Configuration to process a stack as overlapping time segments.
+
+    The workflow runs the displacement workflow on each segment, and merges
+    the time series of the segments into one time series.
+    """
+
+    segment_options: SegmentOptions = Field(default_factory=SegmentOptions)
+    n_workers: int = Field(
+        1,
+        ge=1,
+        description="Maximum number of segments to process at the same time.",
+    )
+
+    @model_validator(mode="after")
+    def _check_inputs(self) -> Self:
+        if not self.unwrap_options.run_unwrap:
+            raise ValueError("The merge of the segments requires run_unwrap")
+        if not self.timeseries_options.run_inversion:
+            raise ValueError("The merge of the segments requires run_inversion")
+        if self.timeseries_options.run_velocity and len(self.cslc_file_list) < 3:
+            raise ValueError("run_velocity requires three or more SLCs")
+        if self.output_options.extra_reference_date is not None:
+            raise ValueError("Segments do not support extra_reference_date")
+        if any("compressed" in str(p).lower() for p in self.cslc_file_list):
+            raise ValueError("Segments do not support compressed SLCs as inputs")
+        return self
+
+
+def load_workflow(
+    yaml_path: PathOrStr,
+) -> DisplacementWorkflow | ParallelDisplacementWorkflow:
+    """Load the workflow configuration that a YAML file selects.
+
+    Parameters
+    ----------
+    yaml_path : PathOrStr
+        Path to the YAML file.
+
+    Returns
+    -------
+    DisplacementWorkflow | ParallelDisplacementWorkflow
+        See `workflow_from_dict`.
+
+    """
+    with open(yaml_path) as f:
+        data = YAML(typ="safe").load(f)
+    return workflow_from_dict(data)
+
+
+def workflow_from_dict(
+    data: Mapping[str, Any],
+) -> DisplacementWorkflow | ParallelDisplacementWorkflow:
+    """Make the workflow configuration that a mapping of options selects.
+
+    Parameters
+    ----------
+    data : Mapping[str, Any]
+        Options of the workflow.
+
+    Returns
+    -------
+    DisplacementWorkflow | ParallelDisplacementWorkflow
+        A `ParallelDisplacementWorkflow` if `data` has `segment_options`.
+        If not, a `DisplacementWorkflow`.
+
+    Raises
+    ------
+    TypeError
+        If `data` is not a mapping.
+
+    """
+    if not isinstance(data, Mapping):
+        msg = f"Expected a mapping of workflow options, got {type(data).__name__}"
+        raise TypeError(msg)
+    if data.get("segment_options") is not None:
+        return ParallelDisplacementWorkflow.model_validate(data)
+    return DisplacementWorkflow.model_validate(data)

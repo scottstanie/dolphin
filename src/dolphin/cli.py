@@ -44,6 +44,9 @@ def run_cli(
 ) -> None:
     """Run the displacement workflow.
 
+    If the file has `segment_options`, process the stack as overlapping time
+    segments and merge the time series of the segments.
+
     Parameters
     ----------
     config_file : str
@@ -52,8 +55,7 @@ def run_cli(
         Enable debug logging, by default False.
 
     """
-    from .workflows import displacement
-    from .workflows.config import DisplacementWorkflow
+    from .workflows.config import load_workflow
+    from .workflows.parallel_displacement import run_workflow
 
-    cfg = DisplacementWorkflow.from_yaml(config_file)
-    displacement.run(cfg, debug=debug)
+    run_workflow(load_workflow(config_file), debug=debug)

@@ -167,6 +167,10 @@ stack. `<start>_<end>` is the date range of the ministack.
 `dolphin.workflows.displacement.run` returns the list of all rasters in
 `OutputPaths.phase_uncertainty_files`.
 
+In a run with [time segments](parallel-displacement.md), each segment writes
+these rasters in the work directory of the segment.
+`ParallelOutputPaths.segment_outputs` has the `OutputPaths` of each segment.
+
 | File | Type | Content |
 | --- | --- | --- |
 | `phase_factor_<date>.tif` | float32, one band for each block, nodata NaN | The row of the factor for this date, in radians. The bands are the blocks in row-major order. The band of a block with no data is zero. |

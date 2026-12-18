@@ -357,6 +357,31 @@ class TestVelocity:
         )
         npt.assert_allclose(io.load_gdal(velocity_file), expected_velo, atol=1e-4)
 
+    def test_create_velocity_overwrite(self, data, expected_velo, tmp_path):
+        """Fit an existing velocity raster again only with `overwrite=True`."""
+        sar_dates, sar_phases, _ifg_date_pairs, _ifgs = data
+        unw_files = [
+            tmp_path / f"{format_dates(sar_dates[0], d)}.tif" for d in sar_dates
+        ]
+        velocity_file = tmp_path / "velocity.tif"
+
+        def fit(scale: float, overwrite: bool) -> np.ndarray:
+            for path, phase in zip(unw_files, sar_phases, strict=True):
+                io.write_arr(arr=scale * phase, output_name=path)
+            timeseries.create_velocity(
+                unw_file_list=unw_files,
+                output_file=velocity_file,
+                date_list=sar_dates,
+                num_threads=1,
+                add_overviews=False,
+                overwrite=overwrite,
+            )
+            return io.load_gdal(velocity_file)
+
+        npt.assert_allclose(fit(1.0, overwrite=False), expected_velo, atol=1e-4)
+        npt.assert_allclose(fit(2.0, overwrite=False), expected_velo, atol=1e-4)
+        npt.assert_allclose(fit(2.0, overwrite=True), 2 * expected_velo, atol=1e-4)
+
 
 class TestReferencePoint:
     def test_all_ones_center(self, tmp_path):
@@ -467,6 +492,37 @@ class TestReferencePoint:
             candidate_threshold=0.95,
         )
         npt.assert_equal((ref_point.row, ref_point.col), (25, 10))
+
+    @pytest.mark.parametrize("require_common_component", [False, True])
+    def test_no_common_component(self, tmp_path, require_common_component):
+        """Use the quality only, or raise, when the labels have no common pixel."""
+        shape = (31, 31)
+        coh = np.full(shape, 0.3, dtype="float32")
+        coh[25, 10] = 0.99
+        coh_file = tmp_path / "coh.tif"
+        io.write_arr(arr=coh, output_name=coh_file)
+        ccl_files = []
+        for name, rows in [("top", slice(None, 15)), ("bottom", slice(16, None))]:
+            ccl = np.zeros(shape, dtype="uint16")
+            ccl[rows] = 1
+            ccl_files.append(tmp_path / f"conncomp_{name}.tif")
+            io.write_arr(arr=ccl, output_name=ccl_files[-1])
+
+        def select() -> timeseries.ReferencePoint:
+            return timeseries.select_reference_point(
+                ccl_file_list=ccl_files,
+                quality_file=coh_file,
+                output_dir=tmp_path,
+                candidate_threshold=0.95,
+                require_common_component=require_common_component,
+            )
+
+        if require_common_component:
+            with pytest.raises(timeseries.ReferencePointError, match="intersection"):
+                select()
+            assert not (tmp_path / "reference_point.txt").exists()
+        else:
+            npt.assert_equal(tuple(select()), (25, 10))
 
     def test_no_valid_pixel(self, tmp_path):
         """Raise when the quality raster has no finite value."""

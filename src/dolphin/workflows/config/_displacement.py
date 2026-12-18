@@ -70,6 +70,10 @@ class CorrectionOptions(BaseModel, extra="forbid"):
         return v if v is not None else []
 
 
+# Top-level options that only `ParallelDisplacementWorkflow` uses.
+PARALLEL_KEYS = ("segment_options", "n_workers")
+
+
 class DisplacementWorkflow(WorkflowBase):
     """Configuration for the workflow."""
 
@@ -133,6 +137,21 @@ class DisplacementWorkflow(WorkflowBase):
     _check_cslc_file_glob = field_validator("cslc_file_list", mode="before")(
         _read_file_list_or_glob
     )
+
+    @model_validator(mode="after")
+    def _check_parallel_options(self) -> Self:
+        # `extra="allow"` accepts these options, and the workflow does not use them.
+        extra = self.model_extra or {}
+        unused = [key for key in PARALLEL_KEYS if extra.get(key) is not None]
+        if unused:
+            msg = (
+                f"DisplacementWorkflow does not use {', '.join(unused)}."
+                " ParallelDisplacementWorkflow uses them: `dolphin run` and"
+                " `dolphin.workflows.config.load_workflow` select it for options"
+                " that have `segment_options`."
+            )
+            raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _check_zero_interferogram_network(self: Self) -> Self:

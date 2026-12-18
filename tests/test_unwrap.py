@@ -474,3 +474,52 @@ def test_spurt_conncomps_match_unwrapped_pixels(tmp_path, monkeypatch):
     expected = ((temp_coh > 0.85) | (similarity > 0.93)) & mask.astype(bool)
     labels = io.load_gdal(conncomp_files[0], masked=True).filled(0)
     np.testing.assert_array_equal(labels > 0, expected)
+
+
+def _run_fake_spurt(tmp_path, monkeypatch, options, write_output=True):
+    """Run `unwrap_spurt` with a stand-in for the spurt subprocess.
+
+    Returns the command that `unwrap_spurt` gave to the subprocess.
+    """
+    from types import SimpleNamespace
+
+    from dolphin.unwrap import _unwrap_3d
+
+    shape = (20, 30)
+    temp_coh_file = tmp_path / "temp_coh.tif"
+    io.write_arr(arr=np.ones(shape, np.float32), output_name=temp_coh_file)
+    ifg_file = tmp_path / "20220101_20220113.int.tif"
+    io.write_arr(arr=np.ones(shape, np.complex64), output_name=ifg_file)
+    output_path = tmp_path / "unwrapped"
+    commands = []
+
+    def fake_popen(cmd, **kwargs):
+        commands.append(cmd)
+        if write_output:
+            io.write_arr(
+                arr=np.ones(shape, np.float32),
+                output_name=output_path / ifg_file.name.replace(".int.", ".unw."),
+            )
+        return SimpleNamespace(stdout=[], wait=lambda: 0)
+
+    monkeypatch.setattr(_unwrap_3d, "Popen", fake_popen)
+    _unwrap_3d.unwrap_spurt([ifg_file], output_path, temp_coh_file, options=options)
+    return commands[0]
+
+
+def test_spurt_spatial_costs_reach_the_command(tmp_path, monkeypatch):
+    """Pass the spatial cost options to spurt when they are not the defaults."""
+    options = SpurtOptions(run_ambiguity_interpolation=False)
+    options.solver_settings.s_cost_type = "distance"
+    options.solver_settings.s_cost_scale = 24.5
+    cmd = _run_fake_spurt(tmp_path, monkeypatch, options)
+    assert cmd[cmd.index("--s-cost-type") + 1] == "distance"
+    assert float(cmd[cmd.index("--s-cost-scale") + 1]) == 24.5
+
+
+def test_spurt_default_spatial_costs_are_not_passed(tmp_path, monkeypatch):
+    """Keep the command valid for a spurt version with no spatial cost arguments."""
+    options = SpurtOptions(run_ambiguity_interpolation=False)
+    cmd = _run_fake_spurt(tmp_path, monkeypatch, options)
+    assert "--s-cost-type" not in cmd
+    assert "--s-cost-scale" not in cmd

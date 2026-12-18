@@ -120,6 +120,18 @@ def unwrap_spurt(
             str(options.solver_settings.num_parallel_tiles),
         ]
     )
+    # Older spurt command lines do not have the spatial cost arguments, so
+    # pass them only when a value is not the default.
+    solver_settings = options.solver_settings
+    if solver_settings.s_cost_type != "constant" or solver_settings.s_cost_scale != 100:
+        cmd.extend(
+            [
+                "--s-cost-type",
+                solver_settings.s_cost_type,
+                "--s-cost-scale",
+                str(solver_settings.s_cost_scale),
+            ]
+        )
 
     # Merger Settings
     cmd.extend(

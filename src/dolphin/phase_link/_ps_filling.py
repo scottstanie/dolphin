@@ -86,8 +86,7 @@ def fill_ps_pixels(
 
     else:
         # Get the average of all PS pixels within each look window
-        # The referencing to SLC 0 is done in _get_avg_ps
-        avg_ps = _get_avg_ps(slc_stack, ps_mask, strides)[
+        avg_ps = _get_avg_ps(slc_stack, ps_mask, strides, reference_idx)[
             :, : cpx_phase.shape[1], : cpx_phase.shape[2]
         ]
         ps_phases = np.angle(avg_ps[:, ps_mask_looked])
@@ -126,14 +125,14 @@ def _amp_or_one(cpx: np.ndarray) -> np.ndarray:
 
 
 def _get_avg_ps(
-    slc_stack: np.ndarray, ps_mask: np.ndarray, strides: Strides
+    slc_stack: np.ndarray, ps_mask: np.ndarray, strides: Strides, reference_idx: int = 0
 ) -> np.ndarray:
     # First, set all non-PS pixels to NaN
     slc_stack_nanned = slc_stack.copy()
     slc_stack_nanned[:, ~ps_mask] = np.nan
-    # Reference all ps pixels in the SLC stack to the first SLC
+    # Use the same reference as the linked pixels.
     slc_stack_nanned[:, ps_mask] *= np.exp(
-        -1j * np.angle(slc_stack_nanned[0, ps_mask])
+        -1j * np.angle(slc_stack_nanned[reference_idx, ps_mask])
     )[None]
     # Then, take the average of all PS pixels within each look window
     return take_looks(

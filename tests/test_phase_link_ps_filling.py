@@ -144,3 +144,22 @@ def test_failing_ps_size():
         ps_mask=ps_mask,
         reference_idx=reference_idx,
     )
+
+
+@pytest.mark.parametrize("ref", [1, -1])
+def test_average_ps_uses_phase_reference(ref):
+    phase = np.array([0.1, -0.25, 0.5])
+    offsets = np.array([[0.2, 0.4], [-0.2, 0.3]])
+    slcs = np.exp(1j * (phase[:, None, None] + offsets))
+    linked = np.ones((len(phase), 1, 1), dtype=complex)
+    fill_ps_pixels(
+        cpx_phase=linked,
+        temp_coh=np.zeros((1, 1)),
+        slc_stack=slcs,
+        ps_mask=np.ones((2, 2), dtype=bool),
+        strides=Strides(2, 2),
+        avg_mag=None,
+        reference_idx=ref,
+        use_max_ps=False,
+    )
+    npt.assert_allclose(np.angle(linked[:, 0, 0]), phase - phase[ref], atol=1e-12)

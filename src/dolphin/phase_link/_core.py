@@ -163,7 +163,7 @@ def run_phase_linking(
         lag for temporal baseline to do short temporal baseline inversion (STBAS)
     first_real_slc_idx : int, optional, default = 0
         The index of the first real SLC in the stack.
-        This is only used for the CRLB computation.
+        Retained for compatibility. The CRLB uses the phase reference.
         By default 0.
     compute_crlb : bool, optional
         Whether to compute the CRLB, by default True
@@ -338,7 +338,7 @@ def run_cpl(
         `baseline_line` must be positive.
     first_real_slc_idx : int, optional, default = 0
         The index of the first real SLC in the stack.
-        This is only used for the CRLB computation.
+        Retained for compatibility. The CRLB uses the phase reference.
         By default 0.
     compute_crlb : bool, optional
         Whether to compute the CRLB, by default True
@@ -426,7 +426,6 @@ def run_cpl(
     # rather than `num_looks = (2 * half_window[0] + 1) * (2 * half_window[1] + 1)`
     num_looks = math.sqrt(half_window[0] * half_window[1])
 
-    reference_idx = ns + reference_idx if reference_idx < 0 else reference_idx
     cpx_phase, eigenvalues, estimator, crlb_std_dev = process_coherence_matrices(
         C_arrays,
         use_evd=use_evd,
@@ -525,7 +524,7 @@ def process_coherence_matrices(
         during CRLB computation.
     first_real_slc_idx : int, optional, default = 0
         The index of the first real SLC in the stack.
-        This is only used for the CRLB computation.
+        Retained for compatibility. The CRLB uses the phase reference.
         By default 0.
     compute_crlb : bool, optional
         Whether to compute the CRLB
@@ -546,6 +545,10 @@ def process_coherence_matrices(
 
     """
     rows, cols, n, _ = C_arrays.shape
+    if not -n <= reference_idx < n:
+        raise ValueError("reference_idx out of range")
+    reference_idx %= n
+    del first_real_slc_idx  # The phase gauge is independent of compression.
 
     evd_eig_vals, evd_eig_vecs = eigh_largest_stack(C_arrays * jnp.abs(C_arrays))
 
@@ -618,7 +621,7 @@ def process_coherence_matrices(
     if compute_crlb:
         # Build X once and do the inverse-free CRLB from X
         X = crlb._build_fisher_from_abs_gamma(Gamma, Gamma_inv, num_looks)
-        crlb_std_dev = crlb._crlb_from_x(X, max(first_real_slc_idx - 1, 0), 0, 1e-6)
+        crlb_std_dev = crlb._crlb_from_x(X, reference_idx, 0, 1e-6)
 
     else:
         crlb_std_dev = jnp.zeros(C_arrays.shape[:-1], dtype=jnp.float32)

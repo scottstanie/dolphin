@@ -220,3 +220,27 @@ def test_crlb_with_empirical_coherence(num_acq: int, neighbor_samples: int) -> N
     assert np.all(std_theoretical[1:]) > 0
     # Allow some tolerance since empirical can vary substantially from theoretical
     assert 0.1 < np.median(std_np[1:]) / np.median(std_theoretical[1:]) < 10.0
+
+
+@pytest.mark.parametrize("use_evd", [True, False])
+@pytest.mark.parametrize("ref,first_real", [(2, 0), (-1, 2), (0, 2)])
+def test_crlb_follows_phase_reference(ref, first_real, use_evd):
+    from dolphin.phase_link._core import process_coherence_matrices
+
+    gamma = _get_example("ar1", 6)
+    phase = np.linspace(-0.3, 0.6, len(gamma))
+    coh = gamma * np.exp(1j * (phase[:, None] - phase[None, :]))
+    linked, _, _, sd = process_coherence_matrices(
+        jnp.asarray(coh)[None, None],
+        use_evd=use_evd,
+        reference_idx=ref,
+        first_real_slc_idx=first_real,
+        num_looks=60,
+    )
+    np.testing.assert_allclose(np.angle(linked[0, 0]), phase - phase[ref], atol=1e-4)
+    # The NumPy calculation references its first date. Put ref there and
+    # undo the permutation to check every marginal in the original order.
+    order = np.roll(np.arange(len(gamma)), -ref)
+    expected = compute_lower_bound_std(gamma[np.ix_(order, order)], 60, 0)
+    assert sd[0, 0, ref] == 0
+    np.testing.assert_allclose(np.asarray(sd)[0, 0, order], expected, rtol=1e-4)

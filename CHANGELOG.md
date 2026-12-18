@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased](https://github.com/isce-framework/dolphin/compare/v0.42.0...HEAD)
+
+### Added
+
+- `compute_crlb`, `compute_lower_bound_std`: add the `reference_idx` argument. `compute_crlb_jax` accepts a negative `reference_idx`.
+
+### Changed
+
+- CRLB: the Fisher information matrix has no diagonal ridge. The default of `fim_jitter` in `compute_crlb_jax` is 0 (was `1e-6`), and phase linking adds no ridge. The CRLB standard deviation is NaN at every date of a pixel that has no finite bound: the coherence magnitude matrix is not positive definite or not symmetric, or the coherence does not connect every acquisition to the reference (for example, after clipping by `zero_correlation_threshold`). For the same inputs, `compute_crlb` raises `numpy.linalg.LinAlgError` or `ValueError`. The workflow writes these pixels to the `crlb_*.tif` rasters as the nodata value 0. Before, the ridge limited the value to about 1000 radians.
+- `compute_crlb`, `compute_crlb_jax`: raise `ValueError` for a `num_looks` that is not positive, a negative `aps_variance` or jitter, and a `reference_idx` out of range.
+
 ## [0.42.0](https://github.com/isce-framework/dolphin/compare/v0.41.0...v0.42.0) - 2025-08-19
 
 ### Added

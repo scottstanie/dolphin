@@ -493,7 +493,7 @@ def process_coherence_matrices(
     beta: float = 0.0,
     zero_correlation_threshold: float = 0.0,
     reference_idx: int = 0,
-    num_looks: int = 1,
+    num_looks: float = 1,
     first_real_slc_idx: int = 0,
     compute_crlb: bool = True,
 ) -> tuple[Array, Array, Array, Array]:
@@ -520,7 +520,7 @@ def process_coherence_matrices(
     reference_idx : int, optional
         The index of the reference acquisition, by default 0
         All outputs are multiplied by the conjugate of the data at this index.
-    num_looks : int, optional
+    num_looks : float, optional
         The number of looks used to form the input correlation data, used
         during CRLB computation.
     first_real_slc_idx : int, optional, default = 0
@@ -543,6 +543,9 @@ def process_coherence_matrices(
         0 = EVD, 1 = EMI
     crlb_std_dev : ndarray[float32], shape = (rows, cols, nslc)
         The CRLB standard deviation at each pixel.
+        NaN at every date of a pixel with no finite bound: the regularized
+        magnitude matrix is not positive definite, or the coherence does not
+        connect every acquisition to the reference.
 
     """
     rows, cols, n, _ = C_arrays.shape
@@ -620,9 +623,10 @@ def process_coherence_matrices(
 
     # Compute CRLB for each pixel
     if compute_crlb:
-        # Build X once and do the inverse-free CRLB from X
+        # No ridge on the Fisher matrix: a ridge is information that is not in
+        # the data, and it limits the bound when the coherence goes to zero.
         X = crlb._build_fisher_from_abs_gamma(Gamma, Gamma_inv, num_looks)
-        crlb_std_dev = crlb._crlb_from_x(X, reference_idx, 0, 1e-6)
+        crlb_std_dev = crlb._crlb_from_x(X, reference_idx, 0, 0)
 
     else:
         crlb_std_dev = jnp.zeros(C_arrays.shape[:-1], dtype=jnp.float32)

@@ -52,7 +52,8 @@ def fill_ps_pixels(
         MLE estimate. If False, use the average of all PS pixels in each look window.
     crlb_std_dev : ndarray, shape = (nslc, rows, cols), optional
         The CRLB standard deviation array. If provided, PS pixel locations are
-        filled with the amplitude dispersion as a proxy for phase std deviation.
+        filled with the amplitude dispersion as a proxy for phase std deviation,
+        and with zero at `reference_idx`.
 
     """
     if avg_mag is None:
@@ -106,16 +107,23 @@ def fill_ps_pixels(
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
             amp_disp = np.nanstd(amp_mag, axis=0) / np.nanmean(amp_mag, axis=0)
-        # Only look within PS pixels (null out non-PS before taking looks)
-        amp_disp[~ps_mask] = np.nan
-        amp_disp_looked = take_looks(
-            amp_disp, *strides, func_type="nanmin", edge_strategy="pad"
-        )
-        amp_disp_looked = amp_disp_looked[
-            : crlb_std_dev.shape[1], : crlb_std_dev.shape[2]
-        ]
-        # Fill all SLC bands with the same per-pixel amp dispersion value
-        crlb_std_dev[:, ps_mask_looked] = amp_disp_looked[ps_mask_looked]
+        if use_max_ps:
+            # Use the dispersion of the PS pixel that supplied the phase
+            proxy = amp_disp[slc_r_idxs, slc_c_idxs]
+        else:
+            # Only look within PS pixels (null out non-PS before taking looks)
+            amp_disp[~ps_mask] = np.nan
+            amp_disp_looked = take_looks(
+                amp_disp, *strides, func_type="nanmin", edge_strategy="pad"
+            )
+            amp_disp_looked = amp_disp_looked[
+                : crlb_std_dev.shape[1], : crlb_std_dev.shape[2]
+            ]
+            proxy = amp_disp_looked[ps_mask_looked]
+        # Fill all SLC bands with the same per-pixel amp dispersion value.
+        # The phase at the reference is zero by definition, as is its deviation.
+        crlb_std_dev[:, ps_mask_looked] = proxy
+        crlb_std_dev[reference_idx, ps_mask_looked] = 0
 
 
 def _amp_or_one(cpx: np.ndarray) -> np.ndarray:

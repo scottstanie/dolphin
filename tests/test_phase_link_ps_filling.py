@@ -163,3 +163,28 @@ def test_average_ps_uses_phase_reference(ref):
         use_max_ps=False,
     )
     npt.assert_allclose(np.angle(linked[:, 0, 0]), phase - phase[ref], atol=1e-12)
+
+
+@pytest.mark.parametrize("use_max_ps", [True, False])
+def test_ps_crlb_proxy(use_max_ps):
+    """Use the PS that supplied the phase for the CRLB, with zero at the reference."""
+    amplitudes = np.ones((3, 2, 2))
+    # The brightest PS has the larger amplitude dispersion.
+    amplitudes[:, 0, 0] = [10, 12, 14]
+    amplitudes[:, 1, 1] = [5.0, 5.1, 4.9]
+    ps_mask = np.array([[True, False], [False, True]])
+    dispersion = amplitudes.std(axis=0) / amplitudes.mean(axis=0)
+    crlb_std_dev = np.full((3, 1, 1), 9.0)
+    fill_ps_pixels(
+        cpx_phase=np.ones((3, 1, 1), dtype=complex),
+        temp_coh=np.zeros((1, 1)),
+        slc_stack=amplitudes.astype(complex),
+        ps_mask=ps_mask,
+        strides=Strides(2, 2),
+        avg_mag=None,
+        reference_idx=1,
+        use_max_ps=use_max_ps,
+        crlb_std_dev=crlb_std_dev,
+    )
+    proxy = dispersion[0, 0] if use_max_ps else dispersion[1, 1]
+    npt.assert_allclose(crlb_std_dev[:, 0, 0], [proxy, 0, proxy])

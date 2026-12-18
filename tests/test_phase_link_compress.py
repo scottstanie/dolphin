@@ -41,3 +41,17 @@ def test_compression(slc_samples, strides):
     )
     assert np.isnan(np.abs(comp_slc)[valid_rows:, :]).all()
     assert np.isnan(np.abs(comp_slc)[:, valid_cols:]).all()
+
+
+def test_zero_angle_and_zero_projection():
+    # Pixels 0 and 1 have phase 0 and pi. Pixel 2 cancels. Pixel 3 has no estimate.
+    slcs = np.array([[[3, -3, 3, 3]], [[5, -5, -3, 5]]], dtype="c8")
+    linked = np.ones_like(slcs)
+    linked[:, 0, 3] = np.nan
+    mean = np.abs(slcs).mean(axis=0)
+    expected = np.array([[4, -4, np.nan, np.nan]], dtype="c8")
+    for value in [None, mean]:
+        result = _compress.compress(slcs, linked, slc_mean=value)
+        npt.assert_allclose(result, expected, atol=1e-6)
+    # The caller's mean amplitude stays unchanged.
+    npt.assert_array_equal(mean, [[4, 4, 3, 4]])

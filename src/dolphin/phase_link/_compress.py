@@ -57,9 +57,10 @@ def compress(
     # by performing a pixel-wise complex dot product
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", message="invalid value encountered")
-        phase = np.angle(np.nansum(slcs * np.conjugate(pl_estimate_upsampled), axis=0))
+        projection = np.nansum(slcs * np.conjugate(pl_estimate_upsampled), axis=0)
     if slc_mean is None:
         slc_mean = np.mean(np.abs(slcs), axis=0)
-    # If the phase is invalid, set the mean to NaN
-    slc_mean[phase == 0] = np.nan
-    return slc_mean * np.exp(1j * phase)
+    # A projection on the positive real axis has the valid phase zero.
+    # Only a projection that cancels, or has no finite sample, has no phase.
+    valid = np.isfinite(projection) & (projection != 0)
+    return np.where(valid, slc_mean, np.nan) * np.exp(1j * np.angle(projection))

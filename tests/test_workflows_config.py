@@ -108,12 +108,59 @@ def test_unwrap_options_defaults():
     assert ww_opts.conncomp_reliability == 0.5
     assert ww_opts.connect_gaps is False
     assert ww_opts.connect_gaps_max_px == 300
+    assert ww_opts.height_model is None
 
 
 @pytest.mark.parametrize("value", [-0.1, 1.1])
 def test_whirlwind_conncomp_min_coherence_bounds(value):
     with pytest.raises(pydantic.ValidationError):
         config.WhirlwindOptions(conncomp_min_coherence=value)
+
+
+def test_whirlwind_height_options_defaults():
+    phase_per_meter = {"20220101": 0.0, "20220113": 0.25}
+    # A nested mapping is the form that a YAML file gives
+    opts = config.UnwrapOptions(
+        unwrap_method="whirlwind",
+        whirlwind_options={
+            "height_model": {"phase_per_meter": phase_per_meter, "max_height": 50}
+        },
+    )
+    height_opts = opts.whirlwind_options.height_model
+    assert isinstance(height_opts, config.WhirlwindHeightOptions)
+    assert height_opts.phase_per_meter == phase_per_meter
+    assert height_opts.max_height == 50
+    assert height_opts.reference_radius == 80
+    assert height_opts.min_coherence == 0.63
+    assert height_opts.min_temporal_coherence == 0.55
+    assert height_opts.neighbor_height_tolerance == 3.5
+    assert config.UnwrapOptions(**opts.model_dump()) == opts
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"max_height": 0},
+        {"max_height": float("inf")},
+        {"phase_per_meter": {"20220101": float("nan")}},
+        {"reference_radius": 0},
+        {"min_coherence": 1.1},
+        {"min_temporal_coherence": -0.1},
+        {"neighbor_height_tolerance": 0},
+        {"unknown_field": 1},
+    ],
+)
+def test_whirlwind_height_options_bounds(changes):
+    valid = {"phase_per_meter": {"20220101": 0.0}, "max_height": 50}
+    with pytest.raises(pydantic.ValidationError):
+        config.WhirlwindHeightOptions(**(valid | changes))
+
+
+def test_whirlwind_height_options_required_fields():
+    with pytest.raises(pydantic.ValidationError):
+        config.WhirlwindHeightOptions(max_height=50)
+    with pytest.raises(pydantic.ValidationError):
+        config.WhirlwindHeightOptions(phase_per_meter={"20220101": 0.0})
 
 
 def test_outputs_defaults():

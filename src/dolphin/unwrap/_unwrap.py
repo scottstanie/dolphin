@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
@@ -24,7 +25,9 @@ from ._constants import (
     DEFAULT_UNW_NODATA,
     UNW_SUFFIX,
     UNW_SUFFIX_ZEROED,
+    WHIRLWIND_HEIGHT_FILENAME,
 )
+from ._height import estimate_height
 from ._snaphu_py import grow_conncomp_snaphu, unwrap_snaphu_py
 from ._tophu import multiscale_unwrap
 from ._unwrap_3d import unwrap_spurt
@@ -89,6 +92,11 @@ def run(
 ) -> tuple[list[Path], list[Path]]:
     """Run snaphu on all interferograms in a directory.
 
+    If `unwrap_options.whirlwind_options.height_model` is set, estimate a height
+    for each pixel from all interferograms before unwrapping, and write it to
+    `output_path`. Each whirlwind unwrap then removes the phase of that height
+    and adds it again after. This needs `temporal_coherence_filename`.
+
     Parameters
     ----------
     ifg_filenames : Sequence[Filename]
@@ -150,6 +158,12 @@ def run(
         raise ValueError(msg)
 
     output_path = Path(output_path)
+    height_options = unwrap_options.whirlwind_options.height_model
+    if (
+        height_options is not None
+        and unwrap_options.unwrap_method != UnwrapMethod.WHIRLWIND
+    ):
+        raise ValueError("`height_model` requires the whirlwind unwrap method")
     if unwrap_options.unwrap_method == UnwrapMethod.SPURT:
         if temporal_coherence_filename is None:
             # TODO: we should make this a mask, instead of requiring this.
@@ -187,6 +201,59 @@ def run(
         cor_files.append(cor)
     logger.info(f"{len(out_files)} left to unwrap")
 
+    # All unwrapped files in `output_path` must use one height raster. The
+    # record holds the inputs that set the raster, so a run that continues
+    # in a directory with unwrapped files can check that they are the same.
+    height_path = output_path / WHIRLWIND_HEIGHT_FILENAME
+    height_record = height_path.with_suffix(".json")
+    height_inputs: dict[str, object] | None = None
+    if height_options is not None:
+        if temporal_coherence_filename is None:
+            raise ValueError("`height_model` requires the temporal coherence file")
+        height_inputs = {
+            "options": height_options.model_dump(mode="json"),
+            "interferograms": sorted(map(str, ifg_filenames)),
+            "date_format": file_date_fmt,
+            "mask": str(mask_filename),
+            "temporal_coherence": str(temporal_coherence_filename),
+        }
+    if len(out_files) < len(all_out_files):
+        recorded = (
+            json.loads(height_record.read_text()) if height_record.exists() else None
+        )
+        if height_inputs != recorded:
+            raise ValueError(
+                "The height model settings differ from the settings of the unwrapped"
+                f" files in {output_path}. Use an empty output directory."
+            )
+    height_corrections: dict[Path, tuple[np.ndarray, float]] = {}
+    if height_options is not None and in_files:
+        assert temporal_coherence_filename is not None
+        # Use all interferograms, also the ones with an existing output, so
+        # that the height does not depend on where a run stopped.
+        height, coefficients = estimate_height(
+            ifg_filenames,
+            temporal_coherence_filename,
+            height_options,
+            file_date_fmt,
+            mask=mask_filename,
+        )
+        io.write_arr(
+            arr=height,
+            output_name=height_path,
+            like_filename=ifg_filenames[0],
+            units="meters",
+            description="Height relative to a local reference for ambiguity selection",
+            nodata=np.nan,
+        )
+        height_record.write_text(json.dumps(height_inputs, indent=2))
+        height_corrections = {
+            path: (height, coefficient) for path, coefficient in coefficients.items()
+        }
+    elif overwrite and height_options is None:
+        height_record.unlink(missing_ok=True)
+        height_path.unlink(missing_ok=True)
+
     if mask_filename:
         mask_filename = Path(mask_filename).resolve()
 
@@ -218,6 +285,7 @@ def run(
                 ccl_nodata=ccl_nodata,
                 scratchdir=cur_scratch,
                 delete_scratch=delete_intermediate,
+                height_correction=height_corrections.get(Path(ifg_file)),
             )
             for ifg_file, out_file, cor_file, cur_scratch in zip(
                 in_files, out_files, cor_files, scratch_dirs, strict=True
@@ -259,6 +327,7 @@ def unwrap(
     ccl_nodata: int | None = DEFAULT_CCL_NODATA,
     scratchdir: Optional[Filename] = None,
     delete_scratch: bool = False,
+    height_correction: tuple[np.ndarray, float] | None = None,
 ) -> tuple[Path, Path]:
     """Unwrap a single interferogram.
 
@@ -293,6 +362,11 @@ def unwrap(
         If None, uses `tophu`'s `/tmp/...` default.
     delete_scratch : bool, default = False
         After unwrapping, delete the contents inside `scratchdir`.
+    height_correction : tuple[np.ndarray, float], optional
+        Height of each pixel in meters and the phase of this interferogram in
+        radians per meter of height. Only whirlwind uses it. `run` supplies it
+        when `whirlwind_options.height_model` is set, because the height
+        estimate needs all interferograms of the network.
 
     Returns
     -------
@@ -303,6 +377,8 @@ def unwrap(
 
     """
     unwrap_method = unwrap_options.unwrap_method
+    if height_correction is not None and unwrap_method != UnwrapMethod.WHIRLWIND:
+        raise ValueError("`height_correction` requires the whirlwind unwrap method")
     preproc_options = unwrap_options.preprocess_options
     # whirlwind applies Goldstein filtering and PS interpolation internally (fast
     # Rust). Running dolphin's slower Python pre-process on the same ifg would
@@ -452,6 +528,11 @@ def unwrap(
         )
     elif unwrap_method == UnwrapMethod.WHIRLWIND:
         ww_opts = unwrap_options.whirlwind_options
+        if ww_opts.height_model is not None and height_correction is None:
+            raise ValueError(
+                "`height_model` needs all interferograms of the network. Call"
+                " `dolphin.unwrap.run`, or pass `height_correction`."
+            )
         # Route dolphin's pre-process request through ww's internal versions
         # (skipped above for whirlwind). `run_goldstein` supplies alpha from the
         # shared `preprocess_options` and takes precedence over ww's own knob.
@@ -485,6 +566,7 @@ def unwrap(
             connect_gaps_max_px=ww_opts.connect_gaps_max_px,
             goldstein_alpha=ww_goldstein_alpha,
             goldstein_psize=ww_opts.goldstein_psize,
+            height_correction=height_correction,
         )
     elif (unwrap_method == UnwrapMethod.ICU) or (unwrap_method == UnwrapMethod.PHASS):
         tophu_opts = unwrap_options.tophu_options

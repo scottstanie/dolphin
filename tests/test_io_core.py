@@ -322,3 +322,15 @@ def test_format_nc_filename():
     with pytest.raises(ValueError):
         # Missing the subdataset name
         io.format_nc_filename("/usr/19990101/20200303_20210101.nc")
+
+
+def test_write_arr_complex128_default_options(tmp_path):
+    arr = np.exp(1j * np.linspace(-2, 2, 35)).reshape(5, 7)
+    assert arr.dtype == np.complex128
+    filename = tmp_path / "complex128.tif"
+
+    io.write_arr(arr=arr, output_name=filename)
+
+    loaded = io.load_gdal(filename)
+    assert loaded.dtype == np.complex128
+    npt.assert_array_equal(loaded, arr)

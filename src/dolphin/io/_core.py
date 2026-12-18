@@ -1013,6 +1013,10 @@ class FileInfo:
                 driver = ds_like.GetDriver().ShortName
         if options is None and driver == "GTiff":
             options = list(DEFAULT_TIFF_OPTIONS)
+            # GDAL refuses to create a GeoTIFF with a predictor for
+            # 128-bit samples.
+            if gdal_dtype == gdal.GDT_CFloat64:
+                options = [v for v in options if not v.startswith("PREDICTOR=")]
         if not options:
             options = []
 

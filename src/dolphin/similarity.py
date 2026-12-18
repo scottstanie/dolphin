@@ -231,6 +231,9 @@ def _create_loop_and_run(
     out_similarity = np.full((rows, cols), fill_value=np.nan, dtype="float32")
     if mask is None:
         mask = np.ones((rows, cols), dtype="bool")
+    else:
+        # Copy, so that the caller's mask does not change
+        mask = np.array(mask, dtype="bool")
     mask[invalid_mask] = False
 
     if mask.shape != (rows, cols):

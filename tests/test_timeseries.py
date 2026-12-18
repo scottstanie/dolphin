@@ -240,6 +240,24 @@ class TestInvert:
         residuals = io.RasterStackReader.from_file_list(out_residuals)[:, :, :]
         npt.assert_allclose(residuals, 0, atol=1e-4)
 
+    @pytest.mark.parametrize("method", ["L1", "L2"])
+    def test_invert_unw_network_keeps_file_order(
+        self, data, unw_files, tmp_path, method
+    ):
+        """Pair each interferogram with its own dates for files in any order."""
+        output_dir = tmp_path / "output"
+        output_dir.mkdir()
+        out_files, _ = timeseries.invert_unw_network(
+            unw_file_list=unw_files[::-1],
+            reference=(0, 0),
+            output_dir=output_dir,
+            method=method,
+            num_threads=1,
+        )
+        solved_stack = io.RasterStackReader.from_file_list(out_files)[:, :, :]
+        sar_phases = data[1]
+        npt.assert_allclose(solved_stack, -1 * sar_phases[1:], atol=1e-5)
+
 
 class TestVelocity:
     @pytest.fixture

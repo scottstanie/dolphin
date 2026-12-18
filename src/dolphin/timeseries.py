@@ -69,6 +69,7 @@ def run(
         Sequence unwrapped interferograms to invert.
     conncomp_paths : Sequence[Path]
         Sequence connected component files, one per file in `unwrapped_paths`
+        and in the same order.
     quality_file: Path | str
         A file with the same size as each raster, like amplitude dispersion or
         temporal coherence
@@ -145,7 +146,12 @@ def run(
     in both ascending and descending tracks imply uplift).
 
     """
-    unwrapped_paths = sorted(unwrapped_paths, key=str)
+    # `invert_unw_network` reads both lists in the order given here, so keep
+    # each connected-component file with its interferogram.
+    order = sorted(range(len(unwrapped_paths)), key=lambda i: str(unwrapped_paths[i]))
+    unwrapped_paths = [unwrapped_paths[i] for i in order]
+    if conncomp_paths is not None and len(conncomp_paths) == len(order):
+        conncomp_paths = [conncomp_paths[i] for i in order]
     output_path = Path(output_dir)
     output_path.mkdir(exist_ok=True, parents=True)
     cols, rows = io.get_raster_xysize(unwrapped_paths[0])
@@ -1081,11 +1087,14 @@ def invert_unw_network(
 
     A = get_incidence_matrix(ifg_pairs=ifg_tuples, sar_idxs=sar_dates)
 
+    # Band `i` of each stack must be the interferogram of row `i` of `A`,
+    # so keep the caller's file order.
     unw_nodataval = io.get_raster_nodata(unw_file_list[0])
     out_vrt_name = Path(output_dir) / "unw_network.vrt"
     unw_reader = io.VRTStack(
         file_list=unw_file_list,
         outfile=out_vrt_name,
+        sort_files=False,
         skip_size_check=True,
         read_masked=True,
     )
@@ -1099,6 +1108,7 @@ def invert_unw_network(
         conncomp_reader = io.VRTStack(
             file_list=conncomp_file_list,
             outfile=conncomp_vrt_name,
+            sort_files=False,
             skip_size_check=True,
             read_masked=True,
         )
@@ -1106,7 +1116,10 @@ def invert_unw_network(
         logger.info("Masking unw pixels during inversion using connected components.")
     elif cor_file_list is not None and method == "L2":
         cor_reader = io.VRTStack(
-            file_list=cor_file_list, outfile=cor_vrt_name, skip_size_check=True
+            file_list=cor_file_list,
+            outfile=cor_vrt_name,
+            sort_files=False,
+            skip_size_check=True,
         )
         readers = [unw_reader, cor_reader]
         logger.info("Using correlation to weight unw inversion")

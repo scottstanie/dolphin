@@ -164,6 +164,9 @@ class BackgroundWriter(BackgroundWorker):
     method.  The writer remains active until `notify_finished` is called.
     Subclasses must define the `write` method.
 
+    If `write` raises an exception, the writer skips the writes that are still
+    queued, and `notify_finished` raises that exception in the calling thread.
+
     Parameters
     ----------
     nq : int
@@ -176,6 +179,8 @@ class BackgroundWriter(BackgroundWorker):
     """
 
     def __init__(self, nq=1, timeout=_DEFAULT_TIMEOUT, **kwargs):
+        # Set before the base class starts the thread that runs `process`.
+        self._failure: Exception | None = None
         super().__init__(
             num_work_queue=nq,
             store_results=False,
@@ -192,9 +197,30 @@ class BackgroundWriter(BackgroundWorker):
         """
         self.queue_work(*args, **kw)
 
-    # rename process -> write
     def process(self, *args, **kw):
-        self.write(*args, **kw)
+        """Write one queued item, and keep the first exception from `write`."""
+        # After a failure, take the remaining items off the queue without
+        # writing them: a producer blocked on a full queue can then continue.
+        if self._failure is not None:
+            return
+        try:
+            self.write(*args, **kw)
+        except Exception as exc:
+            self._failure = exc
+
+    def notify_finished(self, timeout=None):
+        """Signal that all writes are queued, and wait for them to finish.
+
+        Raises
+        ------
+        Exception
+            The first exception that `write` raised in the background thread.
+
+        """
+        super().notify_finished(timeout)
+        if self._failure is not None and not self._thread.is_alive():
+            error, self._failure = self._failure, None
+            raise error
 
     @property
     def num_queued(self):

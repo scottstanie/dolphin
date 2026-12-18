@@ -122,3 +122,23 @@ def test_full_similarity_uses_all_ministacks(tmp_path, slc_file_list, monkeypatc
     )
     assert len(out_files) == len(slc_file_list) > 10
     assert used == [p.name for p in out_files]
+
+
+def test_ministack_vrts_name_moved_compressed_slcs(tmp_path, slc_file_list):
+    """Read each ministack VRT after the compressed SLCs move to the output folder."""
+    import rasterio
+
+    vrt_stack = _readers.VRTStack(slc_file_list, outfile=tmp_path / "slc_stack.vrt")
+    output_folder = tmp_path / "sequential"
+    sequential.run_wrapped_phase_sequential(
+        slc_vrt_stack=vrt_stack,
+        output_folder=output_folder,
+        ministack_size=10,
+        half_window={"x": 1, "y": 1},
+    )
+    ministack_vrts = sorted(output_folder.glob("2*.vrt"))
+    assert len(ministack_vrts) == 3
+    # Each ministack reads one more compressed SLC than the one before it.
+    for num_compressed, vrt_file in enumerate(ministack_vrts):
+        with rasterio.open(vrt_file) as src:
+            assert src.read().shape == (10 + num_compressed, *vrt_stack.shape[1:])

@@ -72,6 +72,27 @@ def test_create_ps(tmp_path, vrt_stack):
     assert io.get_raster_dtype(amp_dispersion_file) == np.float32
 
 
+def test_create_ps_interrupted_leaves_no_ps_file(tmp_path, vrt_stack, monkeypatch):
+    """Check that a failed run leaves no PS file for the next run to use."""
+
+    def fail(*args, **kwargs):
+        msg = "interrupted"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(dolphin.ps._amp_dispersion, "calc_ps_block", fail)
+    ps_mask_file = tmp_path / "ps_pixels.tif"
+    with pytest.raises(RuntimeError, match="interrupted"):
+        dolphin.ps.create_ps(
+            reader=vrt_stack,
+            like_filename=vrt_stack.outfile,
+            output_amp_dispersion_file=tmp_path / "amp_disp.tif",
+            output_amp_mean_file=tmp_path / "amp_mean.tif",
+            output_file=ps_mask_file,
+        )
+    assert not ps_mask_file.exists()
+    assert list(tmp_path.glob("ps_pixels*")) == []
+
+
 @pytest.fixture()
 def vrt_stack_with_nans(tmp_path, raster_with_nan_block):
     vrt_file = tmp_path / "test_with_nans.vrt"

@@ -120,6 +120,18 @@ def unwrap_spurt(
             str(options.solver_settings.num_parallel_tiles),
         ]
     )
+    # Older spurt command lines do not have the spatial cost arguments, so
+    # pass them only when a value is not the default.
+    solver_settings = options.solver_settings
+    if solver_settings.s_cost_type != "constant" or solver_settings.s_cost_scale != 100:
+        cmd.extend(
+            [
+                "--s-cost-type",
+                solver_settings.s_cost_type,
+                "--s-cost-scale",
+                str(solver_settings.s_cost_scale),
+            ]
+        )
 
     # Merger Settings
     cmd.extend(
@@ -188,6 +200,9 @@ def unwrap_spurt(
     # Return paths to output files
     output_path = Path(output_path)
     unw_filenames = sorted(output_path.glob("*[0-9].unw.tif"))
+    if not unw_filenames:
+        msg = f"spurt wrote no unwrapped interferograms to {output_path}"
+        raise RuntimeError(msg)
     # Label the pixels that spurt unwrapped: the 0/1 mask from the temporal
     # coherence, the similarity and the input mask.
     conncomp_filenames = _create_conncomps_from_mask(

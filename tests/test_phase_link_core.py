@@ -314,3 +314,20 @@ def test_run_phase_linking_gaussian_vs_rect(C_truth):
         pl_out_gaussian.temp_coh[5, 5],
         atol=0.1,
     )
+
+
+def test_crlb_is_nan_at_nodata():
+    """Mask the CRLB at the nodata pixels where the linked phase is masked."""
+    rng = np.random.default_rng(0)
+    shape = (6, 12, 12)
+    slc_stack = (rng.normal(size=shape) + 1j * rng.normal(size=shape)).astype("c8")
+    nodata_mask = np.zeros(shape[1:], dtype=bool)
+    nodata_mask[:, 8:] = True
+    slc_stack[:, nodata_mask] = np.nan
+
+    out = _core.run_phase_linking(
+        slc_stack, HalfWindow(2, 2), Strides(1, 1), nodata_mask=nodata_mask.copy()
+    )
+    assert np.isnan(out.cpx_phase[:, nodata_mask]).all()
+    assert np.isnan(out.crlb_std_dev[:, nodata_mask]).all()
+    assert np.isfinite(out.crlb_std_dev[:, ~nodata_mask]).all()

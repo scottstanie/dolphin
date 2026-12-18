@@ -271,6 +271,7 @@ def run_phase_linking(
     cpx_phase[:, mask_looked] = np.nan
     temp_coh[mask_looked] = np.nan
     closure_phase_coh[mask_looked] = np.nan
+    crlb_std_dev[:, mask_looked] = np.nan
 
     return PhaseLinkOutput(
         cpx_phase=cpx_phase,

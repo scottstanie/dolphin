@@ -97,6 +97,21 @@ class TestClosurePhaseCoefficient:
             gamma = float(closure_phase_coefficient(jnp.asarray(C)))
             assert 0.0 <= gamma <= 1.0
 
+    @pytest.mark.parametrize("weight", [0.2, 1e-4])
+    def test_missing_dates_add_no_triplets(self, weight):
+        """A zero row and column (missing date) leaves the coefficient unchanged."""
+        # One triplet with a 60 degree closure phase, and a missing fourth date.
+        c = np.zeros((4, 4), dtype="c8")
+        c[:3, :3] = weight
+        np.fill_diagonal(c[:3, :3], 1)
+        c[2, 0] *= np.exp(1j * np.pi / 3)
+        c[0, 2] = c[2, 0].conjugate()
+        # The second matrix has no valid date at all.
+        batch = jnp.stack([c, np.zeros_like(c)])
+        np.testing.assert_allclose(
+            closure_phase_coefficient(batch), [0.5, 0], atol=1e-6
+        )
+
     def test_batch_shape_and_values(self):
         """Batched (r, c, n, n) input returns matching (r, c) output."""
         r, cc, n = 3, 4, 7

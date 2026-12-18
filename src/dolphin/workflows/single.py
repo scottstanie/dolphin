@@ -177,14 +177,9 @@ def run_wrapped_phase_single(
     # Use the real-SLC date range for output file naming
     start_end = ministack.real_slc_date_range_str
     output_files: dict[str, OutputFile] = {
-        # The compressed SLC does not used strides, but has extra band for dispersion.
-        # A pixel with no estimate is NaN in the two bands. Zero is a valid
-        # amplitude dispersion.
+        # The compressed SLC does not used strides, but has extra band for dispersion
         "compressed_slc": OutputFile(
-            output_folder / comp_slc_info.filename,
-            np.complex64,
-            nbands=2,
-            nodata=np.nan,
+            output_folder / comp_slc_info.filename, np.complex64, nbands=2
         ),
         # but all the rest do:
         "temporal_coherence": OutputFile(
@@ -197,10 +192,7 @@ def run_wrapped_phase_single(
             output_folder / f"shp_counts_{start_end}.tif", np.uint16, strides
         ),
         "eigenvalues": OutputFile(
-            output_folder / f"eigenvalues_{start_end}.tif",
-            np.float32,
-            strides,
-            nodata=np.nan,
+            output_folder / f"eigenvalues_{start_end}.tif", np.float32, strides
         ),
         "estimator": OutputFile(
             output_folder / f"estimator_{start_end}.tif",
@@ -263,9 +255,7 @@ def run_wrapped_phase_single(
         ) = block
         with read_lock:
             cur_data, _ = loader.read(in_rows, in_cols)
-        # An empty block can hold zeros in one file and NaNs in another: the
-        # unwritten part of a compressed SLC is NaN.
-        if np.all((cur_data == 0) | np.isnan(cur_data)):
+        if np.all(cur_data == 0) or np.isnan(cur_data).all():
             return block, None, None, None
 
         cur_data = cur_data.astype(np.complex64)

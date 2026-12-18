@@ -51,6 +51,18 @@ class TestLoad:
         assert block.shape == (100, 10)
         npt.assert_allclose(block, arr[:, 10:20])
 
+    def test_load_half_open_slices(self, raster_100_by_200):
+        arr = io.load_gdal(raster_100_by_200)
+        block = io.load_gdal(
+            raster_100_by_200, rows=slice(None, 10), cols=slice(150, None)
+        )
+        assert block.shape == (10, 50)
+        npt.assert_allclose(block, arr[:10, 150:])
+
+        block = io.load_gdal(raster_100_by_200, rows=slice(90, None))
+        assert block.shape == (10, 200)
+        npt.assert_allclose(block, arr[90:, :])
+
     def test_load_slice_oob(self, raster_100_by_200):
         arr = io.load_gdal(raster_100_by_200)
         block = io.load_gdal(raster_100_by_200, rows=slice(0, 300), cols=slice(0, 300))

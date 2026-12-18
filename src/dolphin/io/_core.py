@@ -210,10 +210,10 @@ def load_gdal(
     if isinstance(subsample_factor, int):
         subsample_factor = (subsample_factor, subsample_factor)
 
-    xoff, yoff = int(cols.start), int(rows.start)
-    row_stop = min(rows.stop, nrows)
-    col_stop = min(cols.stop, ncols)
-    xsize, ysize = int(col_stop - cols.start), int(row_stop - rows.start)
+    xoff, yoff = int(cols.start or 0), int(rows.start or 0)
+    row_stop = nrows if rows.stop is None else min(rows.stop, nrows)
+    col_stop = ncols if cols.stop is None else min(cols.stop, ncols)
+    xsize, ysize = int(col_stop - xoff), int(row_stop - yoff)
     if xsize <= 0 or ysize <= 0:
         msg = (
             f"Invalid row/col slices: {rows}, {cols} for file {filename} of size"

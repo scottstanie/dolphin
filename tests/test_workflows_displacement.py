@@ -210,6 +210,38 @@ def test_separate_workflow_runs(slc_file_list, tmp_path):
     assert [f.name for f in ifgs3_b] == [f.name for f in ifgs3]
 
 
+@pytest.mark.parametrize("mask_input_ps", [False, True])
+def test_mask_input_ps_reaches_phase_linking(
+    slc_file_list, tmp_path, monkeypatch, mask_input_ps
+):
+    """Pass `phase_linking.mask_input_ps` to the phase linking of each block."""
+    from dolphin.workflows import single
+
+    received = []
+    run_phase_linking = single.run_phase_linking
+
+    def record(*args, **kwargs):
+        received.append(kwargs.get("mask_input_ps"))
+        return run_phase_linking(*args, **kwargs)
+
+    monkeypatch.setattr(single, "run_phase_linking", record)
+    cfg = config.DisplacementWorkflow(
+        cslc_file_list=slc_file_list,
+        work_directory=tmp_path,
+        phase_linking={
+            "ministack_size": 500,
+            # The default window is larger than the test rasters.
+            "half_window": {"x": 1, "y": 1},
+            "mask_input_ps": mask_input_ps,
+        },
+        interferogram_network={"reference_idx": 0},
+        unwrap_options={"run_unwrap": False},
+    )
+    displacement.run(cfg)
+    assert received
+    assert all(value is mask_input_ps for value in received)
+
+
 @pytest.mark.parametrize("unwrap_method", ["phass", "spurt"])
 def test_displacement_run_extra_reference_date(
     opera_slc_files: list[Path], tmpdir, unwrap_method: str

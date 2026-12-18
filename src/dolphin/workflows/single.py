@@ -61,6 +61,7 @@ def run_wrapped_phase_single(
     similarity_nearest_n: int | None = None,
     write_closure_phase: bool = True,
     write_crlb: bool = True,
+    mask_input_ps: bool = False,
     nearest_n_coherence: int = 0,
     block_shape: tuple[int, int] = (512, 512),
     baseline_lag: Optional[int] = None,
@@ -289,6 +290,7 @@ def run_wrapped_phase_single(
                 avg_mag=amp_mean[in_rows, in_cols] if amp_mean is not None else None,
                 first_real_slc_idx=ministack.first_real_slc_idx,
                 compute_crlb=write_crlb,
+                mask_input_ps=mask_input_ps,
                 nearest_n_coherence=nearest_n_coherence,
                 flatten=flatten,
             )

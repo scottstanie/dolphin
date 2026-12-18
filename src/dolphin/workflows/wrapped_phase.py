@@ -283,6 +283,7 @@ def run(
             similarity_nearest_n=similarity_nearest_n,
             cslc_date_fmt=cfg.input_options.cslc_date_fmt,
             write_crlb=cfg.phase_linking.write_crlb,
+            mask_input_ps=cfg.phase_linking.mask_input_ps,
             write_closure_phase=cfg.phase_linking.write_closure_phase,
             nearest_n_coherence=cfg.phase_linking.nearest_n_coherence,
             flatten=cfg.phase_linking.flatten,

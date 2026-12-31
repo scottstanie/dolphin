@@ -14,12 +14,25 @@
 - `workflows.config.ParallelDisplacementWorkflow`, `workflows.config.load_workflow`, `workflows.config.workflow_from_dict`, `workflows.parallel_displacement.run` and `run_workflow`: the configuration and the Python entry points of the workflow with segments.
 - `timeseries.select_reference_point`: add the `require_common_component` argument, to raise `ReferencePointError` if the connected components have no common pixel.
 - `timeseries.create_velocity`: add the `overwrite` argument, to fit an existing velocity raster again.
+- `phase_link.simulate_displacement_covariance`: population coherence matrix of a power-weighted mixture of displacement histories, a closure-producing model with time-invariant scattering.
+- `phase_link.compute_two_hop_closure_phases(_batch)`: closure of triplets `(i, i+k, i+2k)` at scale `k` (the "two hops" basis of Zwieback and Biessel, 2024).
+- `phase_linking.two_hop_closure_scales`: write `two_hop_closure_scale{k}_*.tif`, the per-pixel mean two-hop closure phase over the real SLCs at each requested scale. Closure that decays with scale points to a transient nuisance; closure that grows with scale points to unresolved persistent motion.
+- `phase_linking.write_split_half`: write `split_half_ratio_*.tif`, the RMS over dates of the phase disagreement between two disjoint halves of each multilook window divided by its CRLB prediction. Values near 1 mean the reported CRLB matches the sampling scatter; larger values flag heterogeneity or texture the Gaussian model does not describe. Roughly triples phase-linking run time.
+- `phase_linking.crlb_looks`: how the CRLB counts looks. `effective` (default) multiplies the SHP count by an effective-looks fraction measured once per stack from the intensity autocorrelation of sampled blocks (`phase_link.estimate_stack_effective_looks_fraction`), so one value applies to every block and ministack; `shp_count` treats every neighbor as independent; `sqrt_half_window` reproduces the previous output.
+- `phase_linking.write_cumulative_closure_phase` (default True with `write_closure_phase`): the displacement workflow writes `cumulative_closure_phase_<date>.tif` next to the stitched interferograms, in meters when a wavelength is configured. `dolphin.closure.write_cumulative_closure_phase` replaces the body of `scripts/write-cumulative-closure-phase.py`; it orders triplets by their middle date and skips the long-pair triplets that start at a compressed SLC.
+- The two-hop closure and split-half ratio rasters are cropped and stitched into `interferograms/` like the other per-ministack diagnostics, including for azimuth-block (NISAR frame) runs.
+- Tutorial notebook `docs/notebooks/theory-displacement-heterogeneity.ipynb` on closure phase from displacement heterogeneity and what phase linking reports for a mixture.
 
 ### Changed
 
 - CRLB: the Fisher information matrix has no diagonal ridge. The default of `fim_jitter` in `compute_crlb_jax` is 0 (was `1e-6`), and phase linking adds no ridge. The CRLB standard deviation is NaN at every date of a pixel that has no finite bound: the coherence magnitude matrix is not positive definite or not symmetric, or the coherence does not connect every acquisition to the reference (for example, after clipping by `zero_correlation_threshold`). For the same inputs, `compute_crlb` raises `numpy.linalg.LinAlgError` or `ValueError`. The workflow writes these pixels to the `crlb_*.tif` rasters as the nodata value 0. Before, the ridge limited the value to about 1000 radians.
 - `compute_crlb`, `compute_crlb_jax`: raise `ValueError` for a `num_looks` that is not positive, a negative `aps_variance` or jitter, and a `reference_idx` out of range.
 - `DisplacementWorkflow` raises a validation error for the top-level options `segment_options` and `n_workers`. It does not use these options.
+- The CRLB standard deviation rasters now scale with the per-pixel look count (see `crlb_looks`) instead of a constant `sqrt(half_window_y * half_window_x)` looks.
+
+### Fixed
+
+- CRLB standard deviations are referenced to the same acquisition as the linked phases (`reference_idx`); previously the zero entry was placed at the last compressed SLC regardless of the requested reference.
 
 ## [0.42.0](https://github.com/isce-framework/dolphin/compare/v0.41.0...v0.42.0) - 2025-08-19
 

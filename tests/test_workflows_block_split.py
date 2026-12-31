@@ -208,7 +208,8 @@ def _make_nisar_h5(path: Path, *, nx: int = 100, ny: int = 200, epsg: int = 3263
     """Build a minimal NISAR-shaped HDF5 with the projection + coord datasets.
 
     Mirrors the layout dolphin reads: ``/science/LSAR/GSLC/grids/frequencyA/{HH,
-    projection, xCoordinates, yCoordinates, x/yCoordinateSpacing}``.
+    projection, xCoordinates, yCoordinates, x/yCoordinateSpacing,
+    centerFrequency}``.
     """
     dx, dy = 10.0, -5.0
     x0, y0 = 500000.0, 1500000.0
@@ -225,6 +226,8 @@ def _make_nisar_h5(path: Path, *, nx: int = 100, ny: int = 200, epsg: int = 3263
         )
         g.create_dataset("xCoordinateSpacing", data=dx)
         g.create_dataset("yCoordinateSpacing", data=dy)
+        # The workflow config reads the radar wavelength from the carrier
+        g.create_dataset("centerFrequency", data=1.257e9)
 
 
 def test_nisar_metadata_read_via_h5py(tmp_path):

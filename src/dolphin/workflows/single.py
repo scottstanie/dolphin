@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +25,7 @@ from dolphin.phase_link import (
     estimate_phase_uncertainty,
     run_phase_linking,
 )
+from dolphin.phase_link._looks import estimate_stack_effective_looks_fraction
 from dolphin.ps import calc_ps_block
 from dolphin.stack import MiniStackInfo
 from dolphin.utils import DummyProcessPoolExecutor, grow_nodata_region
@@ -69,6 +70,10 @@ def run_wrapped_phase_single(
     write_crlb: bool = True,
     mask_input_ps: bool = False,
     nearest_n_coherence: int = 0,
+    two_hop_closure_scales: Sequence[int] = (),
+    write_split_half: bool = False,
+    crlb_looks: str = "effective",
+    effective_looks_fraction: float | None = None,
     block_shape: tuple[int, int] = (512, 512),
     baseline_lag: Optional[int] = None,
     flatten: bool = True,
@@ -119,6 +124,18 @@ def run_wrapped_phase_single(
         f" {first_real_slc_idx} compressed SLCs. "
     )
     logger.info(msg)
+
+    is_effective = str(getattr(crlb_looks, "value", crlb_looks)) == "effective"
+    if write_crlb and is_effective and effective_looks_fraction is None:
+        # One value for the whole stack: the pixel correlation comes from the
+        # product's oversampling and weighting, not from the scene. Estimating it
+        # per block would print the block grid into the CRLB rasters.
+        effective_looks_fraction = estimate_stack_effective_looks_fraction(
+            vrt_stack, HalfWindow(y=yhalf, x=xhalf), block_shape=block_shape
+        )
+        logger.info(
+            f"Effective looks fraction for CRLB: {effective_looks_fraction:.3f}"
+        )
 
     # Create the background writer for this ministack
     writer = io.BackgroundBlockWriter()
@@ -223,6 +240,17 @@ def run_wrapped_phase_single(
         ),
     }
 
+    for k in two_hop_closure_scales:
+        output_files[f"two_hop_closure_scale{k}"] = OutputFile(
+            output_folder / f"two_hop_closure_scale{k}_{start_end}.tif",
+            np.float32,
+            strides,
+        )
+    if write_split_half:
+        output_files["split_half_ratio"] = OutputFile(
+            output_folder / f"split_half_ratio_{start_end}.tif", np.float32, strides
+        )
+
     for op in output_files.values():
         io.write_arr(
             arr=None,
@@ -314,6 +342,10 @@ def run_wrapped_phase_single(
                 mask_input_ps=mask_input_ps,
                 nearest_n_coherence=nearest_n_coherence,
                 flatten=flatten,
+                two_hop_scales=two_hop_closure_scales,
+                crlb_looks=crlb_looks,
+                effective_looks_fraction=effective_looks_fraction,
+                split_half=write_split_half,
             )
         except PhaseLinkRuntimeError as e:
             # note: this is a warning instead of info, since it should
@@ -361,6 +393,8 @@ def run_wrapped_phase_single(
         np.nan_to_num(pl_output.crlb_std_dev, copy=False)
         np.nan_to_num(pl_output.temp_coh, copy=False)
         np.nan_to_num(pl_output.closure_phase_coh, copy=False)
+        np.nan_to_num(pl_output.two_hop_closure, copy=False)
+        np.nan_to_num(pl_output.split_half_ratio, copy=False)
 
         # Compress the ministack using only the non-compressed SLCs
         # Get the mean to set as pixel magnitudes
@@ -457,6 +491,12 @@ def run_wrapped_phase_single(
                 "eigenvalues": pl_output.eigenvalues,
                 "estimator": pl_output.estimator,
             }
+            for j, k in enumerate(two_hop_closure_scales):
+                out_datas[f"two_hop_closure_scale{k}"] = pl_output.two_hop_closure[
+                    ..., j
+                ]
+            if write_split_half:
+                out_datas["split_half_ratio"] = pl_output.split_half_ratio
             for key, data in out_datas.items():
                 output_file = output_files[key]
                 trimmed_data = data[out_trim_rows, out_trim_cols]

@@ -15,8 +15,9 @@ from opera_utils import get_dates
 from osgeo_utils import gdal_calc
 
 from dolphin import io
-from dolphin._types import Filename
+from dolphin._types import Filename, HalfWindow
 from dolphin.io import VRTStack
+from dolphin.phase_link._looks import estimate_stack_effective_looks_fraction
 from dolphin.similarity import create_similarities
 from dolphin.stack import CompressedSlcPlan, MiniStackPlanner
 
@@ -55,6 +56,9 @@ def run_wrapped_phase_sequential(
     write_crlb: bool = True,
     mask_input_ps: bool = False,
     nearest_n_coherence: int = 0,
+    two_hop_closure_scales: Sequence[int] = (),
+    write_split_half: bool = False,
+    crlb_looks: str = "effective",
     block_shape: tuple[int, int] = (512, 512),
     baseline_lag: Optional[int] = None,
     flatten: bool = True,
@@ -107,6 +111,19 @@ def run_wrapped_phase_sequential(
 
     if shp_nslc is None:
         shp_nslc = slc_vrt_stack.shape[0]
+
+    # Estimate the effective-looks fraction once so every ministack's CRLB uses
+    # the same scale: it describes the product's pixel correlation, not the scene
+    effective_looks_fraction: float | None = None
+    if write_crlb and str(getattr(crlb_looks, "value", crlb_looks)) == "effective":
+        effective_looks_fraction = estimate_stack_effective_looks_fraction(
+            slc_vrt_stack,
+            HalfWindow(y=half_window["y"], x=half_window["x"]),
+            block_shape=block_shape,
+        )
+        logger.info(
+            f"Effective looks fraction for CRLB: {effective_looks_fraction:.3f}"
+        )
 
     # list where each item is extended with output_slc_files from a ministack
     output_slc_files: list[Path] = []
@@ -162,6 +179,10 @@ def run_wrapped_phase_sequential(
                 write_crlb=write_crlb,
                 mask_input_ps=mask_input_ps,
                 nearest_n_coherence=nearest_n_coherence,
+                two_hop_closure_scales=two_hop_closure_scales,
+                write_split_half=write_split_half,
+                crlb_looks=crlb_looks,
+                effective_looks_fraction=effective_looks_fraction,
                 block_shape=block_shape,
                 baseline_lag=baseline_lag,
                 flatten=flatten,
@@ -189,6 +210,13 @@ def run_wrapped_phase_sequential(
         closure_phase_coh_files.append(closure_phase_coh_file)
         similarity_files.append(similarity_file)
         shp_count_files.append(shp_count_file)
+        # Diagnostic rasters that exist only when requested: keep them next to the
+        # other per-ministack scalar outputs
+        for extra in [
+            *cur_output_folder.glob("two_hop_closure_scale*.tif"),
+            *cur_output_folder.glob("split_half_ratio_*.tif"),
+        ]:
+            extra.rename(output_folder / extra.name)
 
     ##############################################
     # Move the per-ministack files into the `output_folder`

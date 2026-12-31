@@ -20,6 +20,7 @@ from pydantic import (
 from dolphin import __version__ as _dolphin_version
 from dolphin._types import Bbox
 from dolphin.io import DEFAULT_HDF5_OPTIONS, DEFAULT_TIFF_OPTIONS
+from dolphin.phase_link._looks import CrlbLooksMethod
 from dolphin.stack import CompressedSlcPlan
 
 from ._enums import PsMethod, ShpMethod
@@ -226,6 +227,17 @@ class PhaseLinkingOptions(BaseModel, extra="forbid"):
             " the coherence matrix."
         ),
     )
+    write_cumulative_closure_phase: bool = Field(
+        True,
+        description=(
+            "After stitching, sum the nearest-triplet closure phase rasters through"
+            " time and write `cumulative_closure_phase_<date>.tif` next to the"
+            " interferograms, in meters (positive toward the sensor) when"
+            " `input_options.wavelength` is set, else radians. The sum equals twice"
+            " the disagreement between the bandwidth-1 and bandwidth-2 phase time"
+            " series. Only used when `write_closure_phase` is True."
+        ),
+    )
     nearest_n_coherence: int = Field(
         0,
         ge=0,
@@ -253,6 +265,35 @@ class PhaseLinkingOptions(BaseModel, extra="forbid"):
             " example [3, 3]. If set, writes the covariance factor and the standard"
             " deviation of the linked phase for each ministack. Requires"
             " `flatten: false`. The default (None) writes no estimate."
+        ),
+    )
+    two_hop_closure_scales: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Scales `k` at which to write the mean two-hop closure phase of triplets"
+            " (i, i+k, i+2k) over the real SLCs, as `two_hop_closure_scale{k}_*.tif`."
+            " Closure that shrinks with scale points to a transient nuisance such as"
+            " soil moisture; closure that grows with scale points to unresolved"
+            " persistent motion. Empty (default) writes nothing."
+        ),
+    )
+    write_split_half: bool = Field(
+        False,
+        description=(
+            "Also link two disjoint halves of every multilook window and write"
+            " `split_half_ratio_*.tif`: the RMS over dates of their phase disagreement"
+            " divided by its CRLB prediction. Near 1 means the CRLB matches the"
+            " sampling scatter; larger values flag heterogeneity or texture that the"
+            " Gaussian model does not describe. Roughly triples phase-linking time."
+        ),
+    )
+    crlb_looks: CrlbLooksMethod = Field(
+        CrlbLooksMethod.EFFECTIVE,
+        description=(
+            "How the CRLB counts looks. `effective` scales the SHP count by an"
+            " effective-looks fraction measured once per stack from the intensity"
+            " autocorrelation; `shp_count` treats every neighbor as independent;"
+            " `sqrt_half_window` reproduces the previous constant."
         ),
     )
 

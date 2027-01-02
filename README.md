@@ -110,10 +110,14 @@ The full set of options is written to the configuration file; you can edit this 
 
 ## Citation
 
-If you use `dolphin` in your research, please cite:
+If you use `dolphin` in your research, please consider citing:
 
 Staniewicz et al., (2024). Dolphin: A Python package for large-scale InSAR PS/DS processing.
 Journal of Open Source Software, 9(103), 6997, https://doi.org/10.21105/joss.06997
+
+Staniewicz, S., Mirzaee, S., Fattahi, H., Oliver-Cabrera, T., Havazli, E., Gunter, G., ... & Bekaert, D. (2026). Near-real-time InSAR phase estimation for large-scale surface displacement monitoring.
+IEEE Transactions on Geoscience and Remote Sensing.
+
 
 ## Contributing
 
